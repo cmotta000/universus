@@ -1,10 +1,14 @@
-# Nome do projeto 
+# Universus
 
 Repositório institucional de Projeto Integrador criado a partir do template do CEUB.
 
-> **Professor(a):** Leia as AS DIRETRIZES INSTITUCIONAIS constantes no repositório [DIRETRIZES](https://github.com/CAMPUSCEUB/DIRETRIZES), em especial o [Guia dos Professores](https://github.com/CAMPUSCEUB/DIRETRIZES/guias/github-enterprise-campus-ceub.md) e o [checklist do GitHub Enterprise](https://github.com/CAMPUSCEUB/DIRETRIZES/guias/github-enterprise-campus-ceub.md).
+> **Professor(a):** Sérgio Cozzeti
 >
-> **Estudante:** Leia o [guia dos alunos](docs/guia-alunos.md).
+> Leia as AS DIRETRIZES INSTITUCIONAIS constantes no repositório [DIRETRIZES](https://github.com/CAMPUSCEUB/DIRETRIZES), em especial o [Guia dos Professores](https://github.com/CAMPUSCEUB/DIRETRIZES/guias/github-enterprise-campus-ceub.md) e o [checklist do GitHub Enterprise](https://github.com/CAMPUSCEUB/DIRETRIZES/guias/github-enterprise-campus-ceub.md).
+>
+> **Estudante:** Dania Sadallah; João César; Thiago França; Luís Miguel; Gabriel Teles
+>
+> Leia o [guia dos alunos](docs/guia-alunos.md).
 
 
 ## Identificação do repositório 
