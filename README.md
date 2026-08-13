@@ -23,15 +23,16 @@ Repositório institucional de Projeto Integrador criado a partir do template do 
 
 ## Problema
 
-- O projeto busca resolver a dificuldade de professores em criar e acompanhar atividades avaliativas de forma dinâmica, além da necessidade de oferecer aos estudantes uma experiência mais interativa e motivadora durante o processo de aprendizagem.
-
 Descreva sucintamente o problema, a oportunidade ou a necessidade que este projeto pretende tratar.
+
+- O projeto busca atender à dificuldade dos professores em criar, aplicar e acompanhar atividades avaliativas de forma dinâmica e eficiente. Ao mesmo tempo, pretende suprir a necessidade de proporcionar aos estudantes uma experiência de aprendizagem mais **interativa, motivadora e envolvente**, utilizando recursos de gamificação para estimular a participação e o acompanhamento do desempenho.
+
 
 ## Solução proposta
 
-- O Universus será uma plataforma de quizzes educacionais gamificados, permitindo que professores criem e gerenciem questionários e que estudantes respondam às atividades, recebam feedback e acompanhem seu desempenho. A plataforma utilizará elementos de gamificação, como pontuação, ranking e recompensas, para aumentar o engajamento dos estudantes.
-
 Descreva sucintamente a solução planejada, o público atendido e o valor esperado.
+
+- O **Universus** será uma plataforma de quizzes educacionais gamificados voltada para professores e estudantes. A solução permitirá a criação e gestão de questionários, participação dos estudantes, feedback e acompanhamento do desempenho. Por meio de recursos como **pontuação, ranking e recompensas**, busca-se aumentar o engajamento, a motivação e a participação dos alunos no processo de aprendizagem. O valor esperado é contribuir para uma experiência educacional mais **interativa, dinâmica e motivadora**.
 
 ## Estrutura deste repositório
 
