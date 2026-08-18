@@ -17,7 +17,7 @@ Repositório institucional de Projeto Integrador criado a partir do template do 
 | --- | --- |
 | Instituição | CEUB |
 | Organização no GitHub | CampusCEUB |
-| Professor(a) responsável pela criação: | [Informar DRT e o(a) nome do professor(a)] |
+| Professor(a) responsável pela criação: | Sérgio Cozzetti |
 | Equipe | Dania Sadallah; João César; Thiago França; Luís Miguel; Gabriel Teles |
 | IDProjeto | Informar o ID do Projeto conforme consta no Portfólio de Projetos de TI do CEUB|
 
