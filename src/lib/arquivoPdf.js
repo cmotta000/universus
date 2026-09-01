@@ -7,7 +7,7 @@
 // do nome, então qualquer arquivo renomeado para `.pdf` chega ao front como
 // "application/pdf" e passa por `validarPdf`. Sem esta checagem o problema só
 // apareceria lá na frente: no modo "importar", como um erro cru do pdf.js; no
-// modo "ia", depois de subir o arquivo inteiro e gastar cota do Gemini.
+// modo "ia", depois de subir o arquivo inteiro e gastar tokens da API.
 
 // Todo PDF começa com "%PDF-" (ISO 32000-1, seção 7.5.2).
 const ASSINATURA = "%PDF-";

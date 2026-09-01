@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
 import {
   alunosDoProfessor,
   desempenhoProfessorPorTema,
+  dificuldadeObservada,
   partidasDoProfessor,
   resumoProfessor,
 } from "../../lib/professor";
@@ -17,6 +18,7 @@ import BarraAproveitamento from "../ui/BarraAproveitamento";
 import AvatarInicial from "../ui/AvatarInicial";
 import EstadoVazio from "../ui/EstadoVazio";
 import DesempenhoTemas from "./DesempenhoTemas";
+import DificuldadeReal from "./DificuldadeReal";
 import {
   PAINEL,
   CORES,
@@ -28,6 +30,12 @@ import {
 
 const LIMITE_PARTIDAS = 50;
 const LIMITE_ALUNOS = 100;
+
+// Quantas respostas uma pergunta precisa ter antes de o painel arriscar
+// dizer que ela é fácil ou difícil. Uma turma tem ~30 alunos, então 10 é
+// cerca de um terço dela: pouco o bastante para o painel servir na
+// primeira semana, alto o bastante para não rotular no ruído.
+const MINIMO_RESPOSTAS = 10;
 
 function SeloEstado({ estado }) {
   const encerrada = estado === "encerrada";
@@ -49,6 +57,7 @@ function ResultadosProfessor() {
   const [resumo, setResumo] = useState(null);
   const [partidas, setPartidas] = useState([]);
   const [temas, setTemas] = useState([]);
+  const [perguntas, setPerguntas] = useState([]);
   const [alunos, setAlunos] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
@@ -60,11 +69,12 @@ function ResultadosProfessor() {
       try {
         setErro("");
 
-        // Quatro consultas independentes: em paralelo a tela abre de uma vez.
-        const [geral, lista, porTema, turma] = await Promise.all([
+        // Consultas independentes: em paralelo a tela abre de uma vez.
+        const [geral, lista, porTema, porPergunta, turma] = await Promise.all([
           resumoProfessor(),
           partidasDoProfessor(LIMITE_PARTIDAS),
           desempenhoProfessorPorTema(),
+          dificuldadeObservada(MINIMO_RESPOSTAS),
           alunosDoProfessor(LIMITE_ALUNOS),
         ]);
 
@@ -73,6 +83,7 @@ function ResultadosProfessor() {
         setResumo(geral ?? null);
         setPartidas(lista ?? []);
         setTemas(porTema ?? []);
+        setPerguntas(porPergunta ?? []);
         setAlunos(turma ?? []);
       } catch (err) {
         if (ativo) setErro(err.message);
@@ -361,6 +372,18 @@ function ResultadosProfessor() {
           </div>
         </>
       )}
+
+      {/* Dificuldade rotulada x observada */}
+      <div className="mb-3">
+        <h5 className="text-white mb-1">O rótulo bateu com a realidade?</h5>
+
+        <p className="text-light small mb-0">
+          Cada pergunta recebe um nível quando é criada — um palpite, seu ou da
+          IA. Aqui ele é comparado com o que a turma de fato acertou.
+        </p>
+      </div>
+
+      <DificuldadeReal linhas={perguntas} minimo={MINIMO_RESPOSTAS} />
 
       {/* Alunos */}
       <div className="mb-3">

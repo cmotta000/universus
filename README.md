@@ -43,6 +43,7 @@ Descreva sucintamente a solução planejada, o público atendido e o valor esper
 | Entregas | [entregas/README.md](entregas/README.md) |
 | Requisitos | [docs/requisitos.md](docs/requisitos.md) |
 | Arquitetura | [docs/arquitetura.md](docs/arquitetura.md) |
+| Docker, testes da imagem e deploy | [docs/DOCKER.md](docs/DOCKER.md) |
 
 ## Como rodar o projeto
 
@@ -56,13 +57,15 @@ Descreva sucintamente a solução planejada, o público atendido e o valor esper
 | 3D / visual | Three.js, React Three Fiber, Drei |
 | Back-end | Supabase (Postgres, Auth, Storage, Edge Functions) |
 | Leitura de PDF | pdf.js (`pdfjs-dist`) |
-| Geração de questões | Edge Function `gerar-questoes` (Google Gemini) |
+| Geração de questões | Edge Function `gerar-questoes` (API da Anthropic) |
+| Classificação de questões | Edge Function `classificar-questoes` (API da Anthropic) |
+| Ambiente de desenvolvimento | Docker + Supabase CLI |
 | Lint | ESLint 10 |
 
 ### Pré-requisitos
 
-- Node.js 20 ou superior
-- Conta e projeto no Supabase
+- **Docker Desktop** rodando — sobe o front e o Supabase local
+- **Node.js** — só para chamar `npm`; a versão que roda o app vem da imagem
 
 ### Passo a passo
 
@@ -71,138 +74,100 @@ Descreva sucintamente a solução planejada, o público atendido e o valor esper
 git clone https://github.com/CAMPUSCEUB/universus.git
 cd universus
 
-# 2. Instalar as dependências
+# 2. Instalar as dependências (traz a CLI do Supabase)
 npm install
 
-# 3. Configurar as variáveis de ambiente
+# 3. Subir o Supabase local — cria o banco a partir de supabase/migrations
+npm run db:start
+
+# 4. Configurar as variáveis de ambiente
 cp .env.example .env
 ```
 
-Preencha o `.env` com as credenciais do projeto Supabase
-(Painel do Supabase → Project Settings → API):
+O passo 3 imprime a `anon key` do ambiente local. Cole no `.env`:
 
 ```
-VITE_SUPABASE_URL=
-VITE_SUPABASE_ANON_KEY=
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_ANON_KEY=<a chave impressa pelo db:start>
 ```
 
 > O arquivo `.env` está no `.gitignore` e **nunca** deve ser commitado.
 > Apenas o `.env.example`, sem valores reais, fica versionado.
 
 ```bash
-# 4. Subir o ambiente de desenvolvimento
-npm run dev
+# 5. Subir o front
+npm run docker:dev
 ```
+
+A aplicação fica em <http://localhost:5173> e o Supabase Studio em
+<http://localhost:54323>.
+
+O banco local começa vazio: crie uma conta de professor pela tela de
+cadastro do próprio app (a confirmação de e-mail está desligada no
+ambiente local).
+
+Para apontar o app para o Supabase **remoto** do time, troque as duas
+variáveis do `.env` pelas credenciais do painel — os dois perfis estão
+comentados no `.env.example`.
+
+Rodar sem Docker (`npm run dev`) continua funcionando, mas aí a versão do
+Node é a da sua máquina — que é justamente o que o Docker resolve.
+
+Comandos do dia a dia, como escrever migrações e problemas comuns:
+[docs/DOCKER.md](docs/DOCKER.md).
 
 ### Scripts disponíveis
 
 | Comando | O que faz |
 | --- | --- |
-| `npm run dev` | Sobe o servidor de desenvolvimento com HMR |
+| `npm run docker:dev` | Sobe o front em Docker com HMR (<http://localhost:5173>) |
+| `npm run docker:build` | Reconstrói a imagem do front (depois de mexer no `package.json`) |
+| `npm run docker:down` | Derruba o front |
+| `npm run db:start` | Sobe o Supabase local e aplica as migrações |
+| `npm run db:stop` | Derruba o Supabase local (os dados continuam lá) |
+| `npm run db:reset` | Apaga o banco local e reaplica todas as migrações do zero |
+| `npm run db:status` | Mostra portas e chaves do ambiente local |
+| `npm run dev` | Sobe o Vite direto na máquina, sem Docker |
 | `npm run build` | Gera o build de produção em `dist/` |
 | `npm run preview` | Serve localmente o build de produção |
 | `npm run lint` | Roda o ESLint em todo o projeto |
 
 ### Banco de dados e Edge Functions
 
-As migrações do Supabase ficam em `supabase/migrations/` e as Edge Functions em
-`supabase/functions/`. Para aplicá-las num projeto novo, use a
-[Supabase CLI](https://supabase.com/docs/guides/local-development):
+`supabase/migrations/` é a **fonte da verdade** do schema: o banco inteiro
+(tabelas, RLS, funções, views) é reconstruível a partir dali com
+`npm run db:reset`. Mudança de banco vira arquivo `.sql` no repositório,
+nunca alteração pelo painel — assim o colega recebe o schema novo no mesmo
+`git pull` que traz o código.
+
+Para publicar no projeto remoto:
 
 ```bash
-supabase link --project-ref <id-do-projeto>
-supabase db push
-supabase functions deploy gerar-questoes
+npx supabase link --project-ref <id-do-projeto>
+npx supabase db push
+npx supabase functions deploy gerar-questoes
+npx supabase functions deploy classificar-questoes
 ```
 
-A function `gerar-questoes` precisa da variável `GEMINI_API_KEY` configurada nos
-secrets do Supabase.
+As duas functions precisam da variável `ANTHROPIC_API_KEY` — nos secrets do
+Supabase para o remoto, em `supabase/.env.local` para o ambiente local.
+Detalhes em [docs/UPLOAD-PDF.md](docs/UPLOAD-PDF.md).
 
-### Organização do código
+### Deploy
 
-| Pasta | Conteúdo |
-| --- | --- |
-| `src/pages/` | Telas da aplicação (Home, Login, Perfil, Ranking, Jogar, Criar Quiz…) |
-| `src/components/` | Componentes reutilizáveis, agrupados por domínio |
-| `src/hooks/` | Hooks customizados (ex.: `usePerfil`) |
-| `src/lib/` | Integrações e regras auxiliares (Supabase, geração de questões, PDF) |
-| `supabase/migrations/` | Migrações SQL do banco |
-| `supabase/functions/` | Edge Functions em Deno |
-| `docs/` | Documentação do projeto e da disciplina |
-
-## Como rodar o projeto
-
-### Stack
-
-| Camada | Tecnologia |
-| --- | --- |
-| Front-end | React 19 + Vite 8 |
-| Roteamento | React Router DOM 6 |
-| Estilo | Bootstrap 5 + CSS próprio |
-| 3D / visual | Three.js, React Three Fiber, Drei |
-| Back-end | Supabase (Postgres, Auth, Storage, Edge Functions) |
-| Leitura de PDF | pdf.js (`pdfjs-dist`) |
-| Geração de questões | Edge Function `gerar-questoes` (Google Gemini) |
-| Lint | ESLint 10 |
-
-### Pré-requisitos
-
-- Node.js 20 ou superior
-- Conta e projeto no Supabase
-
-### Passo a passo
+O mesmo `Dockerfile` gera a imagem de produção: um nginx de ~78 MB servindo
+o build estático, sem Node. Build, roteiro de testes da imagem, envio para a
+VPS, HTTPS automático e atualização de versão estão detalhados em
+[docs/DOCKER.md](docs/DOCKER.md).
 
 ```bash
-# 1. Clonar o repositório
-git clone https://github.com/CAMPUSCEUB/universus.git
-cd universus
-
-# 2. Instalar as dependências
-npm install
-
-# 3. Configurar as variáveis de ambiente
-cp .env.example .env
+docker compose -f docker-compose.prod.yml --env-file .env.producao \
+  --profile tls up -d --build
 ```
 
-Preencha o `.env` com as credenciais do projeto Supabase
-(Painel do Supabase → Project Settings → API):
-
-```
-VITE_SUPABASE_URL=
-VITE_SUPABASE_ANON_KEY=
-```
-
-> O arquivo `.env` está no `.gitignore` e **nunca** deve ser commitado.
-> Apenas o `.env.example`, sem valores reais, fica versionado.
-
-```bash
-# 4. Subir o ambiente de desenvolvimento
-npm run dev
-```
-
-### Scripts disponíveis
-
-| Comando | O que faz |
-| --- | --- |
-| `npm run dev` | Sobe o servidor de desenvolvimento com HMR |
-| `npm run build` | Gera o build de produção em `dist/` |
-| `npm run preview` | Serve localmente o build de produção |
-| `npm run lint` | Roda o ESLint em todo o projeto |
-
-### Banco de dados e Edge Functions
-
-As migrações do Supabase ficam em `supabase/migrations/` e as Edge Functions em
-`supabase/functions/`. Para aplicá-las num projeto novo, use a
-[Supabase CLI](https://supabase.com/docs/guides/local-development):
-
-```bash
-supabase link --project-ref <id-do-projeto>
-supabase db push
-supabase functions deploy gerar-questoes
-```
-
-A function `gerar-questoes` precisa da variável `GEMINI_API_KEY` configurada nos
-secrets do Supabase.
+> As variáveis `VITE_*` são embutidas no bundle **durante o build**. Trocar o
+> `.env.producao` e reiniciar o container não muda nada: é preciso reconstruir
+> a imagem.
 
 ### Organização do código
 

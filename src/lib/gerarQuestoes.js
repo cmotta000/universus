@@ -2,14 +2,18 @@
 
 import { supabase } from "./supabaseClient";
 import { conferirAssinaturaPdf } from "./arquivoPdf";
+import { descreverErro } from "./erroEdgeFunction";
 
 export const TAMANHO_MAXIMO_PDF = 10 * 1024 * 1024; // 10 MB
 
-// Teto para a chamada inteira. A Edge Function desiste do Gemini antes disso
-// (90 s, em `supabase/functions/gerar-questoes/index.ts`) e responde com uma
-// mensagem própria; este limite cobre o caso de ela não responder nada. Sem
-// ele o botão fica em "Gerando..." até a plataforma derrubar a conexão, sem
-// nenhum aviso ao professor.
+// Teto para a chamada inteira. É o de FORA de um par: a Edge Function
+// desiste do modelo em 90 s (`TEMPO_LIMITE_MS` em
+// `supabase/functions/gerar-questoes/index.ts`) e usa os 30 s de folga
+// para responder com uma explicação de verdade. Este limite aqui cobre
+// só o caso de ela não responder nada.
+//
+// Sem o par, o botão fica em "Gerando..." até a plataforma derrubar a
+// conexão — sem corpo de resposta e sem nenhum aviso ao professor.
 export const TEMPO_LIMITE_MS = 120_000;
 
 // O FileReader devolve "data:application/pdf;base64,XXXX" — a API precisa
@@ -45,47 +49,6 @@ export function validarPdf(arquivo) {
   return "";
 }
 
-// O supabase-js devolve o erro como valor, com a resposta HTTP em `context`.
-// Sem isso, qualquer falha vira uma mensagem genérica que não diz o que houve.
-async function descreverErro(error) {
-  const resposta = error.context;
-
-  // Estouro do `timeout` do invoke: o fetch é abortado e chega aqui como
-  // FunctionsFetchError com um AbortError dentro, sem nenhuma resposta HTTP.
-  // Precisa vir antes da checagem abaixo, senão vira "verifique se a função
-  // está publicada" — que manda o professor procurar no lugar errado.
-  if (resposta?.name === "AbortError" || resposta?.name === "TimeoutError") {
-    return "A geração passou de 2 minutos e foi cancelada. Tente um PDF menor, com menos páginas, ou peça menos perguntas.";
-  }
-
-  // Sem status HTTP o navegador bloqueou antes de receber resposta. O caso
-  // mais comum não é falta de internet: quando a função não está publicada,
-  // o preflight OPTIONS recebe 404 sem cabeçalhos CORS e o POST nem chega a
-  // ser enviado — por isso o 404 nunca aparece aqui.
-  if (!resposta || typeof resposta.status !== "number") {
-    return "Não foi possível chamar a função 'gerar-questoes'. Verifique se ela está publicada no Supabase e se você está online.";
-  }
-
-  if (resposta.status === 404) {
-    return "A função 'gerar-questoes' não está publicada no Supabase.";
-  }
-
-  if (resposta.status === 401 || resposta.status === 403) {
-    return "Sem permissão para chamar a função. Faça login novamente.";
-  }
-
-  const corpo = await resposta
-    .clone()
-    .json()
-    .catch(() => null);
-
-  if (corpo?.erro) {
-    return corpo.erro;
-  }
-
-  return `Falha ao gerar as questões (erro ${resposta.status}).`;
-}
-
 // Envia o PDF para a Edge Function e devolve as questões já no formato
 // usado pelo formulário de criação de quiz.
 export async function gerarQuestoesDoPdf({
@@ -94,6 +57,10 @@ export async function gerarQuestoesDoPdf({
   alternativas = 5,
   dificuldade = "Médio",
   categoria = "",
+  // As subcategorias que já existem nesta matéria. Sem elas cada PDF
+  // inventa um rótulo novo ("2ª Guerra", "Segunda Guerra") e o mesmo
+  // assunto vira duas linhas no relatório do professor.
+  subcategoriasSugeridas = [],
 }) {
   const problema = validarPdf(arquivo) || (await conferirAssinaturaPdf(arquivo));
 
@@ -110,12 +77,13 @@ export async function gerarQuestoesDoPdf({
       alternativas,
       dificuldade,
       categoria,
+      subcategoriasSugeridas,
     },
     timeout: TEMPO_LIMITE_MS,
   });
 
   if (error) {
-    throw new Error(await descreverErro(error));
+    throw new Error(await descreverErro(error, "gerar-questoes"));
   }
 
   if (data?.erro) {
@@ -130,5 +98,8 @@ export async function gerarQuestoesDoPdf({
     pergunta: questao.pergunta,
     alternativas: questao.alternativas,
     correta: questao.correta,
+    // Vazios = o formulário deixa a pergunta herdando os valores do quiz.
+    dificuldade: questao.dificuldade ?? "",
+    subcategoria: questao.subcategoria ?? "",
   }));
 }

@@ -22,6 +22,16 @@ const MAX_ALTERNATIVAS = 5;
 
 const LETRAS = ["A", "B", "C", "D", "E"];
 
+// `valor` é exatamente o que o CHECK do banco aceita e o que a IA
+// devolve — sem acento. `rotulo` é o que o professor lê. Manter os dois
+// no mesmo objeto evita o clássico de duas listas paralelas saírem de
+// sincronia quando alguém reordena uma delas.
+const NIVEIS = [
+  { valor: "Facil", rotulo: "Fácil" },
+  { valor: "Medio", rotulo: "Médio" },
+  { valor: "Dificil", rotulo: "Difícil" },
+];
+
 function perguntaEmBranco() {
   return {
     pergunta: "",
@@ -30,8 +40,12 @@ function perguntaEmBranco() {
     // escolher. Sem resposta, o salvamento avisa em vez de aceitar calado.
     alternativas: Array(MAX_ALTERNATIVAS).fill(""),
     correta: null,
-    // Vazia = a pergunta herda a subcategoria do quiz.
+    // Vazias = a pergunta herda a subcategoria e a dificuldade do quiz.
     subcategoria: "",
+    dificuldade: "",
+    // Só para a tela: marca que estes dois campos vieram da IA e merecem
+    // uma conferida. Não é enviado ao banco.
+    sugeridoPelaIa: false,
   };
 }
 
@@ -90,9 +104,12 @@ function CriarQuizPage() {
     setPerguntas(lista);
   }
 
-  function atualizarSubcategoriaDaPergunta(index, valor) {
+  // Mexer num dos dois campos sugeridos já é a conferida que o selo pede,
+  // então ele sai — não faz sentido continuar avisando sobre um valor que
+  // o professor acabou de escolher.
+  function atualizarCampoDaPergunta(index, campo, valor) {
     const lista = [...perguntas];
-    lista[index].subcategoria = valor;
+    lista[index] = { ...lista[index], [campo]: valor, sugeridoPelaIa: false };
     setPerguntas(lista);
   }
 
@@ -157,8 +174,10 @@ function CriarQuizPage() {
         pergunta: item.pergunta.trim(),
         alternativas,
         correta,
-        // Sem subcategoria propria, o back-end herda a do quiz.
+        // Sem valor próprio, o back-end herda o do quiz. `sugeridoPelaIa`
+        // fica de fora: é marca de tela, não dado da pergunta.
         subcategoria: item.subcategoria?.trim() || null,
+        dificuldade: item.dificuldade?.trim() || null,
       });
     });
 
@@ -186,11 +205,18 @@ function CriarQuizPage() {
             alternativas[i] = texto;
           });
 
+        const subcategoria = questao.subcategoria ?? "";
+        const dificuldade = questao.dificuldade ?? "";
+
         return {
           pergunta: questao.pergunta,
           alternativas,
           correta: questao.correta,
-          subcategoria: "",
+          subcategoria,
+          dificuldade,
+          // Só marca quando a IA de fato preencheu alguma coisa: no modo
+          // importar sem rede os dois vêm vazios e não há o que conferir.
+          sugeridoPelaIa: Boolean(subcategoria || dificuldade),
         };
       }),
     ]);
@@ -508,6 +534,9 @@ function CriarQuizPage() {
                 <UploadPdf
                   dificuldade={quiz.dificuldade}
                   categoria={quiz.categoria}
+                  // Guia para a IA reusar um assunto que já existe em vez
+                  // de inventar um rótulo novo a cada PDF.
+                  subcategoriasSugeridas={sugestoesSubcategoria}
                   onQuestoesGeradas={aplicarQuestoesGeradas}
                   vagas={
                     perguntas.every(perguntaVazia)
@@ -533,17 +562,36 @@ function CriarQuizPage() {
                           Pergunta {indice + 1}
                         </h4>
 
-                        {perguntas.length > 1 && (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-danger"
-                            onClick={() =>
-                              removerPergunta(indice)
-                            }
-                          >
-                            Remover
-                          </button>
-                        )}
+                        <div className="d-flex align-items-center gap-2">
+                          {/* Sem isto o professor não sabe o que revisar —
+                              e a conferência humana, que é a camada que
+                              corrige a IA, simplesmente não acontece. */}
+                          {item.sugeridoPelaIa && (
+                            <span
+                              className="badge"
+                              style={{
+                                background: "rgba(124,58,237,.25)",
+                                border: "1px solid rgba(167,139,250,.5)",
+                                color: "#C4B5FD",
+                                fontWeight: 500,
+                              }}
+                            >
+                              ✨ sugerido pela IA — confira
+                            </span>
+                          )}
+
+                          {perguntas.length > 1 && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger"
+                              onClick={() =>
+                                removerPergunta(indice)
+                              }
+                            >
+                              Remover
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <input
@@ -558,25 +606,57 @@ function CriarQuizPage() {
                         }
                       />
 
-                      {/* Um quiz de Matemática pode misturar assuntos: aqui a
-                          pergunta pode ter o seu. Em branco, herda a do quiz. */}
-                      <input
-                        className="form-control form-control-sm mb-3"
-                        list={LISTA_SUBCATEGORIAS}
-                        aria-label={`Subcategoria da pergunta ${indice + 1}`}
-                        placeholder={
-                          quiz.subcategoria
-                            ? `Subcategoria (opcional — herda "${quiz.subcategoria}")`
-                            : "Subcategoria da pergunta (opcional)"
-                        }
-                        value={item.subcategoria}
-                        onChange={(e) =>
-                          atualizarSubcategoriaDaPergunta(
-                            indice,
-                            e.target.value
-                          )
-                        }
-                      />
+                      {/* Um quiz de Matemática pode misturar assuntos e
+                          níveis: aqui cada pergunta pode ter o seu. Em
+                          branco, herda o do quiz. */}
+                      <div className="row g-2 mb-3">
+                        <div className="col-md-8">
+                          <input
+                            className="form-control form-control-sm"
+                            list={LISTA_SUBCATEGORIAS}
+                            aria-label={`Subcategoria da pergunta ${indice + 1}`}
+                            placeholder={
+                              quiz.subcategoria
+                                ? `Subcategoria (opcional — herda "${quiz.subcategoria}")`
+                                : "Subcategoria da pergunta (opcional)"
+                            }
+                            value={item.subcategoria}
+                            onChange={(e) =>
+                              atualizarCampoDaPergunta(
+                                indice,
+                                "subcategoria",
+                                e.target.value
+                              )
+                            }
+                          />
+                        </div>
+
+                        <div className="col-md-4">
+                          <select
+                            className="form-select form-select-sm"
+                            style={{ position: "relative", zIndex: 9999 }}
+                            aria-label={`Dificuldade da pergunta ${indice + 1}`}
+                            value={item.dificuldade}
+                            onChange={(e) =>
+                              atualizarCampoDaPergunta(
+                                indice,
+                                "dificuldade",
+                                e.target.value
+                              )
+                            }
+                          >
+                            <option value="">
+                              Herda do quiz ({quiz.dificuldade})
+                            </option>
+
+                            {NIVEIS.map((nivel) => (
+                              <option key={nivel.valor} value={nivel.valor}>
+                                {nivel.rotulo}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
 
                       {item.alternativas.map((alt, i) => (
                         <div
