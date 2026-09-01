@@ -43,7 +43,6 @@ Descreva sucintamente a solução planejada, o público atendido e o valor esper
 | Entregas | [entregas/README.md](entregas/README.md) |
 | Requisitos | [docs/requisitos.md](docs/requisitos.md) |
 | Arquitetura | [docs/arquitetura.md](docs/arquitetura.md) |
-| Docker, testes da imagem e deploy | [docs/DOCKER.md](docs/DOCKER.md) |
 
 ## Como rodar o projeto
 
@@ -59,13 +58,12 @@ Descreva sucintamente a solução planejada, o público atendido e o valor esper
 | Leitura de PDF | pdf.js (`pdfjs-dist`) |
 | Geração de questões | Edge Function `gerar-questoes` (API da Anthropic) |
 | Classificação de questões | Edge Function `classificar-questoes` (API da Anthropic) |
-| Ambiente de desenvolvimento | Docker + Supabase CLI |
+| Ambiente de desenvolvimento | Vite + Supabase CLI |
 | Lint | ESLint 10 |
 
 ### Pré-requisitos
 
-- **Docker Desktop** rodando — sobe o front e o Supabase local
-- **Node.js** — só para chamar `npm`; a versão que roda o app vem da imagem
+- **Node.js 20+** — roda o front (Vite) e a CLI do Supabase
 
 ### Passo a passo
 
@@ -84,6 +82,10 @@ npm run db:start
 cp .env.example .env
 ```
 
+> O `db:start` sobe o Supabase local pela CLI oficial. Se preferir não rodar
+> nada local, pule os passos 3 e 5 e aponte o `.env` para o projeto remoto do
+> time (ver abaixo).
+
 O passo 3 imprime a `anon key` do ambiente local. Cole no `.env`:
 
 ```
@@ -96,7 +98,7 @@ VITE_SUPABASE_ANON_KEY=<a chave impressa pelo db:start>
 
 ```bash
 # 5. Subir o front
-npm run docker:dev
+npm run dev
 ```
 
 A aplicação fica em <http://localhost:5173> e o Supabase Studio em
@@ -110,24 +112,15 @@ Para apontar o app para o Supabase **remoto** do time, troque as duas
 variáveis do `.env` pelas credenciais do painel — os dois perfis estão
 comentados no `.env.example`.
 
-Rodar sem Docker (`npm run dev`) continua funcionando, mas aí a versão do
-Node é a da sua máquina — que é justamente o que o Docker resolve.
-
-Comandos do dia a dia, como escrever migrações e problemas comuns:
-[docs/DOCKER.md](docs/DOCKER.md).
-
 ### Scripts disponíveis
 
 | Comando | O que faz |
 | --- | --- |
-| `npm run docker:dev` | Sobe o front em Docker com HMR (<http://localhost:5173>) |
-| `npm run docker:build` | Reconstrói a imagem do front (depois de mexer no `package.json`) |
-| `npm run docker:down` | Derruba o front |
 | `npm run db:start` | Sobe o Supabase local e aplica as migrações |
 | `npm run db:stop` | Derruba o Supabase local (os dados continuam lá) |
 | `npm run db:reset` | Apaga o banco local e reaplica todas as migrações do zero |
 | `npm run db:status` | Mostra portas e chaves do ambiente local |
-| `npm run dev` | Sobe o Vite direto na máquina, sem Docker |
+| `npm run dev` | Sobe o front com HMR em <http://localhost:5173> |
 | `npm run build` | Gera o build de produção em `dist/` |
 | `npm run preview` | Serve localmente o build de produção |
 | `npm run lint` | Roda o ESLint em todo o projeto |
@@ -155,19 +148,17 @@ Detalhes em [docs/UPLOAD-PDF.md](docs/UPLOAD-PDF.md).
 
 ### Deploy
 
-O mesmo `Dockerfile` gera a imagem de produção: um nginx de ~78 MB servindo
-o build estático, sem Node. Build, roteiro de testes da imagem, envio para a
-VPS, HTTPS automático e atualização de versão estão detalhados em
-[docs/DOCKER.md](docs/DOCKER.md).
+`npm run build` gera o site estático em `dist/` — HTML, CSS e JS prontos para
+qualquer hospedagem de arquivos estáticos (Vercel, Netlify, GitHub Pages ou um
+servidor web da VPS).
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.producao \
-  --profile tls up -d --build
+npm run build
+npm run preview   # confere o build localmente antes de publicar
 ```
 
 > As variáveis `VITE_*` são embutidas no bundle **durante o build**. Trocar o
-> `.env.producao` e reiniciar o container não muda nada: é preciso reconstruir
-> a imagem.
+> `.env` depois não muda nada: é preciso rodar `npm run build` de novo.
 
 ### Organização do código
 

@@ -440,7 +440,7 @@ supabase functions deploy classificar-questoes
 
 4. Aplicar a migration `20260816120000_dificuldade_por_pergunta.sql`.
 
-No **ambiente local** ([docs/DOCKER.md](DOCKER.md)) a chave nao passa pelo painel:
+No **ambiente local** a chave nao passa pelo painel:
 coloque-a em `supabase/.env.local` (ignorado pelo git) e o `npm run db:start` a
 injeta nas duas funcoes — ver o bloco `[edge_runtime.secrets]` em
 `supabase/config.toml`. Sem a chave, so a geracao por IA para; o resto do app
