@@ -3,10 +3,16 @@
 Como o professor transforma um PDF em perguntas do quiz, o que cada modo exige do
 arquivo e onde cada regra vive no código.
 
+> Para a visão geral da entrega de dificuldade/subcategoria — o que mudou e por
+> quê — comece por `docs/DIFICULDADE-POR-PERGUNTA.md`.
+
 - **Componente:** `src/components/UploadPdf.jsx` (usado em `CriarQuizPage`)
-- **Modo "importar":** `src/lib/questoesPdf.js` — roda no navegador, sem rede
-- **Modo "ia":** `src/lib/gerarQuestoes.js` → `supabase/functions/gerar-questoes/index.ts` → Google Gemini
+- **Modo "importar":** `src/lib/questoesPdf.js` — leitura no navegador
+- **Modo "ia":** `src/lib/gerarQuestoes.js` → `supabase/functions/gerar-questoes/index.ts`
+- **Classificação (os dois modos):** `supabase/functions/classificar-questoes/index.ts`
+- **Rubrica compartilhada:** `supabase/functions/_shared/dificuldade.ts`
 - **Checagem comum:** `src/lib/arquivoPdf.js`
+- **Erros de Edge Function:** `src/lib/erroEdgeFunction.js`
 
 ---
 
@@ -18,20 +24,22 @@ qual resultado o professor quer.
 | | **Questões prontas no PDF** (`importar`) | **Gerar com IA** (`ia`) |
 |---|---|---|
 | O arquivo é | uma prova, lista de exercícios, simulado | material de estudo: apostila, slide, resumo, capítulo |
-| Quem escreve as perguntas | ninguém — elas já existem, só são lidas | o Gemini, a partir do conteúdo |
-| Onde processa | no navegador do professor (pdf.js) | Edge Function do Supabase → API do Gemini |
-| O arquivo sai da máquina | **não** | **sim** |
-| Precisa de internet | não | sim |
+| Quem escreve as perguntas | ninguém — elas já existem, só são lidas | a IA, a partir do conteúdo |
+| Onde processa | leitura no navegador do professor (pdf.js), classificação na Edge Function | Edge Function do Supabase → API da Anthropic |
+| **O PDF** sai da máquina | **não** | **sim** |
+| **O texto das questões** sai da máquina | **sim** — vai para classificação | sim |
+| Precisa de internet | só para classificar (falha não impede a importação) | sim |
 | Precisa de camada de texto | **sim** | não — página escaneada funciona |
 | Tamanho máximo | 20 MB | 10 MB |
 | Nº de perguntas | quantas o PDF tiver (o quiz corta em 10) | o professor escolhe: 3, 5, 8 ou 10 |
-| Alternativas por questão | 2 a 5, como estiverem no arquivo | sempre 5 |
-| Gabarito | precisa estar no arquivo | o Gemini define |
-| Custo | zero | consome cota gratuita do Gemini |
+| Alternativas por questão | 2 a 5, como estiverem no arquivo | sempre 4 |
+| Gabarito | precisa estar no arquivo | a IA define |
+| Dificuldade e subcategoria | a IA classifica; o professor ajusta | a IA classifica; o professor ajusta |
+| Custo | uma chamada curta, só de texto | uma chamada com o PDF inteiro |
 
-> **Regra prática:** se o PDF **já tem perguntas numeradas**, use *importar* — é
-> instantâneo, gratuito e não manda o arquivo para lugar nenhum. Se ele é
-> **texto corrido**, use *IA*.
+> **Regra prática:** se o PDF **já tem perguntas numeradas**, use *importar* — o
+> arquivo fica na sua máquina e a leitura é instantânea. Se ele é **texto
+> corrido**, use *IA*.
 
 ---
 
@@ -219,19 +227,23 @@ asterisco. A questão 2 entra com 4 alternativas — o formulário aceita.
 
 ## 4. Modo "Gerar com IA"
 
-### 4.1 Como o arquivo chega ao Gemini
+### 4.1 Como o arquivo chega ao modelo
 
 1. `lerComoBase64` converte o PDF com `FileReader.readAsDataURL` e corta o
    prefixo `data:application/pdf;base64,`. **O arquivo cresce ~33% aqui**: 10 MB
    viram ~13,4 MB de string JSON.
 2. `supabase.functions.invoke("gerar-questoes")` envia com `timeout: 120_000`.
+   Junto vai `subcategoriasSugeridas` — os assuntos que já existem naquela
+   matéria, para o modelo reusar um em vez de inventar um rótulo novo.
 3. A Edge Function revalida o tamanho pelo próprio base64 (`length * 3 / 4`) —
    o front é burlável, o servidor não pode confiar nele.
-4. O PDF vai ao Gemini como `inline_data` com `mime_type: "application/pdf"`,
-   junto do prompt de instruções.
-5. `responseSchema` obriga a resposta a voltar como
-   `{ questoes: [{ pergunta, alternativas, correta }] }`.
-6. `ehQuestaoValida` descarta qualquer questão fora do formato antes de devolver.
+4. O PDF vai como bloco `document` com `media_type: "application/pdf"`, junto do
+   prompt de instruções e da rubrica de dificuldade (§4.6).
+5. `output_config.format` (JSON Schema estrito) obriga a resposta a voltar como
+   `{ questoes: [{ pergunta, alternativas, correta, dificuldade, subcategoria }] }`.
+6. A validação final descarta questão sem enunciado, alternativas ou gabarito —
+   mas **normaliza** dificuldade e subcategoria em vez de descartar: perder uma
+   questão boa por causa de um `"Médio"` com acento seria o pior dos dois mundos.
 
 ### 4.2 O que o arquivo precisa ter
 
@@ -247,52 +259,75 @@ material didático, transcrição de aula.
 com imagens sem legenda, ficha com pouco texto.
 
 **PDF escaneado funciona.** Esta é a diferença prática mais importante em relação
-ao modo importar: o Gemini processa cada página como imagem, então uma
+ao modo importar: o modelo processa cada página como imagem, então uma
 digitalização legível dá certo. Não está dito na interface, mas é justamente o
 caso em que o professor deve escolher IA.
 
-### 4.3 Limites do Gemini (não checados pelo nosso código)
+### 4.3 Limites da API (não checados pelo nosso código)
 
 | Limite | Valor | O que acontece ao estourar |
 |---|---|---|
-| Payload com `inline_data` | ~20 MB no total da requisição | Nossos 10 MB → ~13,4 MB: cabe, com pouca folga |
-| Páginas por PDF | ~1000 | Erro 400 vindo da API |
-| Custo em tokens | ~258 tokens por página | Cota gratuita acaba mais rápido |
-| Requisições no plano gratuito | cota diária/por minuto | **429** → mensagem repassada ao professor |
-| Filtro de conteúdo | — | **422** *"O conteúdo do PDF foi bloqueado pelos filtros do Gemini"* |
+| Tamanho da requisição | 32 MB | Nossos 10 MB → ~13,4 MB em base64: cabe com folga |
+| Páginas por PDF | 600 | Erro 400 vindo da API |
+| Custo em tokens | ~1500–3000 tokens por página | A conta sobe rápido em PDF grande |
+| Limite de requisições da conta | por minuto e por dia | **429** → mensagem repassada ao professor |
+| Classificadores de segurança | — | `stop_reason: "refusal"` → **422** ao professor |
 
-Um PDF de 300 páginas cabe nos 10 MB e consome ~77 mil tokens de uma vez.
-Tecnicamente funciona; na prática esgota a cota gratuita depressa e demora.
-Recortar o capítulo relevante dá perguntas melhores e mais rápidas.
+Um PDF de 300 páginas cabe nos 10 MB e consome centenas de milhares de tokens de
+uma vez. Tecnicamente funciona; na prática é caro e demorado. Recortar o capítulo
+relevante dá perguntas melhores e mais rápidas.
 
-### 4.4 Os dois timeouts
+### 4.4 Os timeouts, aos pares
 
-Encadeados de propósito, o de dentro mais curto que o de fora:
+Cada modo tem **dois** limites encadeados, e o de dentro é sempre menor:
 
-| Camada | Limite | Resposta |
-|---|---|---|
-| Edge Function → Gemini | 90 s (`AbortSignal.timeout`) | **504** *"O Gemini passou de 90 segundos sem responder..."* |
-| Navegador → Edge Function | 120 s (`timeout` do `invoke`) | *"A geração passou de 2 minutos e foi cancelada..."* |
+| Modo | Edge Function → modelo | Navegador → Edge Function | Folga |
+|---|---|---|---|
+| `ia` | **90 s** | 120 s | 30 s |
+| `importar` | **45 s** | 60 s | 15 s |
 
-Os 90 s ficam abaixo dos 120 s para que a Edge Function consiga **responder com
-uma explicação** antes de o cliente desistir. Sem eles, um PDF grande fazia a
-função bater no teto da plataforma, que derruba a conexão sem corpo de resposta
-— e o botão ficava em *"Gerando..."* indefinidamente.
+**Por que dois.** Se só o navegador tivesse limite, um PDF grande faria a função
+bater no teto da plataforma Supabase — que derruba a conexão **sem corpo de
+resposta**. O professor via só *"a operação passou do tempo limite"*, sem saber se
+o problema foi o PDF, a rede ou a chave da API. Com o limite de dentro, a função
+desiste primeiro e usa a folga para responder **504** com uma explicação de
+verdade: *"Tente um PDF menor, com menos páginas, ou peça menos perguntas."* —
+que é a única coisa que o professor consegue resolver sozinho.
+
+**A pegadinha do `maxRetries`.** O `timeout` do SDK vale **por tentativa**, não
+pelo relógio total, e o padrão é 2 tentativas extras. Deixar o padrão faria os
+90 s virarem até 270 s — mais do que o dobro do limite do cliente, ou seja,
+**pior do que não ter limite nenhum**. Por isso as duas funções passam
+`maxRetries: 0` junto com o `timeout`. O efeito colateral é que um 429 (cota) ou
+5xx chega na hora ao professor em vez de ser tentado de novo — o que é melhor:
+ele recebe a notícia em 2 segundos em vez de esperar 4 minutos pela mesma coisa.
+
+> Unidade: no SDK **TypeScript** o `timeout` é em **milissegundos** (no de Python
+> é em segundos). Trocar os dois aqui daria um limite de 90 mil segundos — ou
+> seja, limite nenhum, sem erro nenhum para avisar.
+
+O reconhecimento do estouro fica em `supabase/functions/_shared/tempo.ts`
+(`ehTimeout`). Ele confere por classe **e** por nome porque o mesmo estouro chega
+de três jeitos diferentes: `APIConnectionTimeoutError` do SDK, `AbortError` do
+`fetch` do Deno, ou uma classe renomeada numa versão futura do SDK — esta última
+quebraria um `instanceof` caladamente.
 
 ### 4.5 Erros possíveis e o que significam
 
 | Mensagem | Origem | Causa |
 |---|---|---|
 | *"A função 'gerar-questoes' não está publicada no Supabase"* | front | 404 — falta `supabase functions deploy` |
+| *"A função 'classificar-questoes' não está publicada no Supabase"* | front | idem, para a função de classificação — vira **aviso**, não erro |
 | *"Não foi possível chamar a função... verifique se ela está publicada"* | front | Preflight CORS falhou: função ausente ou usuário offline |
 | *"Sem permissão para chamar a função"* | front | 401/403 — sessão expirada |
-| *"GEMINI_API_KEY não configurada"* | Edge Function | Falta o secret em *Project Settings → Edge Functions → Secrets* |
+| *"ANTHROPIC_API_KEY não configurada"* | Edge Function | Falta o secret em *Project Settings → Edge Functions → Secrets* |
 | *"PDF maior que 10 MB"* | Edge Function | 413 — front burlado |
-| *"O conteúdo do PDF foi bloqueado pelos filtros do Gemini"* | Edge Function | 422 — `promptFeedback.blockReason` |
-| *"Não foi possível gerar questões a partir deste PDF"* | Edge Function | 422 — o modelo respondeu, mas nada passou em `ehQuestaoValida` |
-| *"A IA não retornou questões"* | Edge Function | 502 — resposta sem `parts[0].text` |
-| *"...is no longer available to new users"* | API do Gemini (repassada) | 502 — o nome em `MODELO` foi aposentado; ver §6 |
-| *"A geração passou de 2 minutos e foi cancelada"* | front | Timeout do `invoke` |
+| *"O conteúdo do PDF não pôde ser processado"* | Edge Function | 422 — `stop_reason: "refusal"` |
+| *"Não foi possível gerar questões a partir deste PDF"* | Edge Function | 422 — o modelo respondeu, mas nada passou na validação |
+| *"A IA não retornou questões"* | Edge Function | 502 — resposta sem bloco de texto |
+| *"A IA passou de 90 segundos sem responder..."* | Edge Function | 504 — timeout interno (§4.4) |
+| *"A classificação passou de 45 segundos..."* | Edge Function | 504 — vira **aviso**, não erro |
+| *"A operação passou do tempo limite e foi cancelada"* | front | Timeout do `invoke` — a função não respondeu nada |
 
 ---
 
@@ -304,9 +339,22 @@ Formato idêntico, consumido por `onQuestoesGeradas` em `CriarQuizPage`:
 {
   pergunta: "Qual é a capital do Brasil?",
   alternativas: ["São Paulo", "Rio de Janeiro", "Brasília"],
-  correta: 2   // índice na lista; null quando o modo importar não achou o gabarito
+  correta: 2,             // índice na lista; null quando o importar não achou o gabarito
+  dificuldade: "Medio",   // "Facil" | "Medio" | "Dificil"; "" = herda a do quiz
+  subcategoria: "Capitais" // "" = herda a do quiz
 }
 ```
+
+`dificuldade` e `subcategoria` vêm **sem acento** de propósito: são exatamente os
+valores que o `CHECK` de `perguntas.dificuldade` aceita, então nada precisa
+converter no meio do caminho. Vazio é sinal de "herda o valor do quiz" — a mesma
+convenção que `criar_quiz_completo` já usava para a subcategoria.
+
+No formulário, cada pergunta ganha um `<select>` de dificuldade e um campo de
+subcategoria. O que veio da IA aparece com o selo **✨ sugerido pela IA — confira**,
+que some assim que o professor mexe em qualquer um dos dois. Sem esse selo, o
+professor não sabe o que revisar e a conferência humana — a camada que corrige a
+IA — simplesmente não acontece.
 
 O quiz aceita **no máximo 10 perguntas**. Se o PDF trouxer mais, o excedente é
 descartado e a tela avisa: *"7 de 15 questões importadas do PDF (o quiz aceita no
@@ -314,37 +362,112 @@ máximo 10)."* Com o quiz cheio, o input é desabilitado.
 
 ---
 
-## 6. Configuração necessária
+## 6. Como a dificuldade é decidida
 
-Só o modo IA precisa de configuração. O modo importar funciona de fábrica.
+Em três camadas, da mais barata para a mais confiável. A justificativa completa
+(incluindo por que **não** usamos Machine Learning) está em
+`docs/decisoes/0001-dificuldade-sem-machine-learning.md`.
 
-1. Chave gratuita em <https://aistudio.google.com/>
-2. Supabase → *Project Settings → Edge Functions → Secrets* → `GEMINI_API_KEY`
-3. `supabase functions deploy gerar-questoes`
+| Camada | Fonte | Quando age |
+|---|---|---|
+| 1. Rótulo *a priori* | LLM, ao gerar ou importar | Antes de o quiz existir |
+| 2. Correção | Professor, no `<select>` por pergunta | Antes de salvar — é a fonte da verdade |
+| 3. Dificuldade *observada* | `sala_respostas`, índice **p** | Depois das partidas |
 
-Modelo em uso: `gemini-3.6-flash` (constante `MODELO`, `index.ts:19`). O secret
-opcional `GEMINI_MODELO` tem prioridade sobre ela — trocar de modelo é editar
-esse secret, sem redeploy.
+### 6.1 A rubrica (camada 1)
 
-Nomes de modelo envelhecem: o `gemini-2.5-flash`, usado até 2026-08, passou a
-responder *"is no longer available to new users"* para chaves criadas depois de
-ele ser fechado a projetos novos. A lista atual fica em
-<https://ai.google.dev/gemini-api/docs/models>; para ver o que a **sua** chave
-enxerga:
+Vive em `supabase/functions/_shared/dificuldade.ts` e é usada pelas **duas**
+Edge Functions. Se cada uma tivesse a sua, o mesmo PDF sairia "Médio" por um
+caminho e "Difícil" pelo outro, e o relatório compararia coisas medidas com
+régua diferente.
 
-```bash
-curl -s "https://generativelanguage.googleapis.com/v1beta/models?key=SUA_CHAVE" \
-  | grep '"name"'
+- **Facil** — a resposta está literalmente no material; um único passo;
+  vocabulário do próprio texto.
+- **Medio** — exige relacionar duas informações do material, ou aplicar um
+  conceito a um caso novo.
+- **Dificil** — exige inferência, comparar trechos distantes entre si, ou
+  cálculo de vários passos.
+
+A rubrica termina pedindo explicitamente que o modelo **distribua** os níveis.
+Sem essa linha, um classificador de três níveis rotula quase tudo como "Medio" —
+o meio é sempre a aposta segura.
+
+### 6.2 A dificuldade observada (camada 3)
+
+`dificuldade_observada_professor` calcula o **índice de dificuldade (p)** da
+teoria clássica dos testes: a proporção de alunos que acertou a questão.
+
 ```
+p = acertos / respondidas
+
+p ≥ 70%   →  Facil     (quase todo mundo acertou)
+40% a 69% →  Medio
+p < 40%   →  Dificil
+```
+
+O índice **inverte a intuição** — p alto significa questão *fácil*. Por isso a
+tela nunca mostra o número sozinho: sempre vem com a palavra ao lado.
+
+Abaixo de **10 respostas** a RPC devolve `dificuldade_observada` nula em vez de
+arriscar um veredito. Três alunos acertando não fazem uma pergunta ser fácil, e
+um rótulo errado é pior que nenhum: o professor mudaria a prova por causa de
+ruído.
+
+O resultado aparece no painel *"O rótulo bateu com a realidade?"* em Resultados,
+com as perguntas divergentes primeiro — são as únicas que pedem ação.
 
 ---
 
-## 7. Arquivos
+## 7. Configuração necessária
+
+Os dois modos precisam de configuração agora, porque os dois classificam.
+
+> ⚠️ **Estado em 2026-08-16:** a `gerar-questoes` **publicada** ainda é a versão
+> antiga, que usa o **Google Gemini** e o secret `GEMINI_API_KEY`. A migração
+> para a Anthropic está commitada mas nunca foi publicada, e o secret
+> `ANTHROPIC_API_KEY` ainda **não existe** no projeto. Criar o secret é o passo
+> 2 abaixo, e ele precisa vir **antes** do deploy — senão a geração por IA, que
+> hoje funciona, para. Contexto completo em `docs/DIFICULDADE-POR-PERGUNTA.md` §4.3.
+
+1. Chave em <https://console.anthropic.com/>
+2. Supabase → *Project Settings → Edge Functions → Secrets* → `ANTHROPIC_API_KEY`
+3. Publicar as duas funções:
+
+```bash
+supabase functions deploy gerar-questoes
+supabase functions deploy classificar-questoes
+```
+
+4. Aplicar a migration `20260816120000_dificuldade_por_pergunta.sql`.
+
+No **ambiente local** ([docs/DOCKER.md](DOCKER.md)) a chave nao passa pelo painel:
+coloque-a em `supabase/.env.local` (ignorado pelo git) e o `npm run db:start` a
+injeta nas duas funcoes — ver o bloco `[edge_runtime.secrets]` em
+`supabase/config.toml`. Sem a chave, so a geracao por IA para; o resto do app
+continua funcionando.
+
+Modelo em uso: `claude-opus-5`, escrito direto nas duas funções. `gerar-questoes`
+roda com `effort: "medium"` (redigir questão nova); `classificar-questoes` com
+`effort: "low"` — classificar com uma rubrica pronta é trabalho bem mais raso.
+
+**Se `classificar-questoes` não estiver publicada**, o modo importar continua
+funcionando: as questões entram herdando os valores do quiz e um aviso amarelo
+explica o que faltou. A importação nunca é desfeita por causa da classificação.
+
+---
+
+## 8. Arquivos
 
 | Arquivo | Papel |
 |---|---|
 | `src/components/UploadPdf.jsx` | Tela: escolha do modo, input, validação na seleção, mensagens |
 | `src/lib/arquivoPdf.js` | `conferirAssinaturaPdf` — usada pelos dois modos |
 | `src/lib/questoesPdf.js` | Modo importar: parser puro + leitura via pdf.js |
-| `src/lib/gerarQuestoes.js` | Modo IA: base64, `invoke` com timeout, tradução dos erros |
-| `supabase/functions/gerar-questoes/index.ts` | Prompt, chamada ao Gemini, schema, validação da saída |
+| `src/lib/gerarQuestoes.js` | Modo IA: base64, `invoke` com timeout |
+| `src/lib/classificarQuestoes.js` | Classificação do modo importar — **nunca lança** |
+| `src/lib/erroEdgeFunction.js` | Traduz falha de `invoke` em frase acionável (as duas libs) |
+| `supabase/functions/_shared/dificuldade.ts` | Rubrica, fragmentos de schema e normalizadores |
+| `supabase/functions/_shared/tempo.ts` | `ehTimeout` — distingue estouro de tempo de erro comum |
+| `supabase/functions/gerar-questoes/index.ts` | Prompt, chamada com o PDF, schema, validação |
+| `supabase/functions/classificar-questoes/index.ts` | Classificação só de texto |
+| `src/components/resultados/DificuldadeReal.jsx` | Painel rotulada × observada |

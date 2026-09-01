@@ -2,7 +2,7 @@
 
 import { Link, NavLink } from "react-router-dom";
 import { usePerfil } from "../hooks/usePerfil";
-import "../styles/Sidebar.css";
+import "../styles/sidebar.css";
 
 function Sidebar() {
   const { perfil } = usePerfil();

@@ -3,12 +3,13 @@
 // Dois jeitos de tirar perguntas de um PDF, na mesma tela:
 //
 //   "importar" — o PDF já traz as questões prontas (prova, lista de
-//     exercícios). Lido no próprio navegador com o pdf.js: nada sai da
-//     máquina do professor e não depende de nenhum serviço externo.
+//     exercícios). O arquivo é lido no próprio navegador com o pdf.js e
+//     não sai da máquina; depois disso, o **texto** das questões lidas é
+//     enviado para a IA classificar dificuldade e subcategoria.
 //
-//   "ia" — o PDF é material de estudo e as questões são criadas pelo Gemini
-//     (plano gratuito) na Edge Function `gerar-questoes`. Aqui o arquivo é
-//     enviado para o Supabase.
+//   "ia" — o PDF é material de estudo e as questões são escritas pela IA
+//     na Edge Function `gerar-questoes`. Aqui o arquivo inteiro é enviado
+//     para o Supabase.
 //
 // Os dois caminhos entregam o mesmo formato para o formulário do quiz.
 
@@ -21,6 +22,7 @@ import {
   gerarQuestoesDoPdf,
   validarPdf as validarPdfIa,
 } from "../lib/gerarQuestoes";
+import { classificarQuestoes } from "../lib/classificarQuestoes";
 import { conferirAssinaturaPdf } from "../lib/arquivoPdf";
 
 const MODOS = {
@@ -40,7 +42,13 @@ const MODOS = {
   },
 };
 
-function UploadPdf({ dificuldade, categoria, onQuestoesGeradas, vagas = 10 }) {
+function UploadPdf({
+  dificuldade,
+  categoria,
+  subcategoriasSugeridas = [],
+  onQuestoesGeradas,
+  vagas = 10,
+}) {
   const inputRef = useRef(null);
 
   const [modo, setModo] = useState("importar");
@@ -50,6 +58,10 @@ function UploadPdf({ dificuldade, categoria, onQuestoesGeradas, vagas = 10 }) {
   const [resumo, setResumo] = useState("");
   const [avisos, setAvisos] = useState([]);
   const [carregando, setCarregando] = useState(false);
+  // Qual etapa está rodando. O modo importar tem duas (ler o PDF e
+  // classificar) e elas demoram coisas bem diferentes — sem isso a tela
+  // fica dizendo "Lendo o PDF..." enquanto espera a rede.
+  const [etapa, setEtapa] = useState("");
 
   const config = MODOS[modo];
 
@@ -122,20 +134,36 @@ function UploadPdf({ dificuldade, categoria, onQuestoesGeradas, vagas = 10 }) {
       setCarregando(true);
 
       if (modo === "importar") {
+        setEtapa("Lendo o PDF...");
+
         const { questoes, avisos: encontrados } = await extrairQuestoesDoPdf(
           arquivo
         );
 
-        setAvisos(encontrados);
-
         if (questoes.length === 0) {
+          setAvisos(encontrados);
           setErro("Nenhuma questão pôde ser importada deste PDF.");
           return;
         }
 
-        aplicar(questoes, "importadas do PDF");
+        setEtapa("Classificando as questões...");
+
+        // `classificarQuestoes` não lança: se a rede falhar, devolve as
+        // questões como vieram e um aviso. A importação em si já deu
+        // certo neste ponto e não pode ser desfeita por causa disso.
+        const { questoes: classificadas, aviso } = await classificarQuestoes({
+          questoes,
+          categoria,
+          subcategoriasSugeridas,
+        });
+
+        setAvisos(aviso ? [...encontrados, aviso] : encontrados);
+
+        aplicar(classificadas, "importadas do PDF");
         return;
       }
+
+      setEtapa("Enviando o PDF e criando as perguntas...");
 
       const questoes = await gerarQuestoesDoPdf({
         arquivo,
@@ -143,6 +171,7 @@ function UploadPdf({ dificuldade, categoria, onQuestoesGeradas, vagas = 10 }) {
         alternativas: 5,
         dificuldade,
         categoria,
+        subcategoriasSugeridas,
       });
 
       aplicar(questoes, "geradas pela IA");
@@ -150,6 +179,7 @@ function UploadPdf({ dificuldade, categoria, onQuestoesGeradas, vagas = 10 }) {
       setErro(err.message);
     } finally {
       setCarregando(false);
+      setEtapa("");
     }
   }
 
@@ -200,13 +230,27 @@ function UploadPdf({ dificuldade, categoria, onQuestoesGeradas, vagas = 10 }) {
         </div>
 
         {modo === "importar" && (
-          <p className="text-light mb-4">
-            As questões precisam estar numeradas (1., 2., ...) com alternativas
-            de <strong>a)</strong> a <strong>e)</strong>. A resposta correta é
-            reconhecida como <em>“Resposta: C”</em> abaixo da questão, num bloco{" "}
-            <em>GABARITO</em> no fim do arquivo, ou com <strong>*</strong> na
-            alternativa certa.
-          </p>
+          <>
+            <p className="text-light mb-2">
+              As questões precisam estar numeradas (1., 2., ...) com
+              alternativas de <strong>a)</strong> a <strong>e)</strong>. A
+              resposta correta é reconhecida como <em>“Resposta: C”</em> abaixo
+              da questão, num bloco <em>GABARITO</em> no fim do arquivo, ou com{" "}
+              <strong>*</strong> na alternativa certa.
+            </p>
+
+            {/* O professor precisa saber disso ANTES de clicar: o PDF fica
+                na máquina dele, mas o texto lido não. */}
+            <p className="text-light mb-4">
+              <small>
+                O PDF é lido aqui no seu navegador e não é enviado a lugar
+                nenhum. Depois da leitura, o <strong>texto das questões</strong>{" "}
+                vai para a IA classificar a dificuldade e o assunto de cada uma.
+                Se não houver internet, as questões entram mesmo assim, com os
+                valores do quiz.
+              </small>
+            </p>
+          </>
         )}
 
         {erro && <div className="alert alert-danger">{erro}</div>}
@@ -292,9 +336,7 @@ function UploadPdf({ dificuldade, categoria, onQuestoesGeradas, vagas = 10 }) {
 
         {carregando && (
           <p className="text-light mt-3 mb-0">
-            {modo === "importar"
-              ? "Lendo o PDF..."
-              : "Enviando o PDF e criando as perguntas. Isso pode levar alguns segundos..."}
+            {etapa} Isso pode levar alguns segundos...
           </p>
         )}
       </div>

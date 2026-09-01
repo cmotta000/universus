@@ -51,6 +51,19 @@ export async function desempenhoProfessorPorTema() {
   return (await chamar("desempenho_professor_por_tema")) ?? [];
 }
 
+// Uma linha por pergunta ja respondida nas salas do professor, com o
+// rotulo que ela recebeu ao ser criada e a dificuldade que a turma
+// mostrou na pratica (indice p = acertos / respondidas). As divergentes
+// vem primeiro - sao as unicas que pedem acao.
+//
+// `minimo` e o piso de respostas para arriscar um veredito: abaixo dele
+// o banco devolve dificuldade_observada nula em vez de rotular no ruido.
+export async function dificuldadeObservada(minimo = 10) {
+  return (
+    (await chamar("dificuldade_observada_professor", { p_minimo: minimo })) ?? []
+  );
+}
+
 // Todos os alunos que ja passaram pelas salas do professor, somados.
 export async function alunosDoProfessor(limite = 100) {
   return (await chamar("alunos_do_professor", { p_limite: limite })) ?? [];

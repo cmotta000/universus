@@ -1,0 +1,45 @@
+# =====================================================================
+# Universus - ambiente de desenvolvimento do front.
+#
+#   docker compose up        (ou npm run docker:dev)  -> http://localhost:5173
+#
+# O banco, a autenticacao e as edge functions sobem separado, pela CLI
+# do Supabase: npm run db:start. Ela cria e gerencia os proprios
+# containers, entao nao adianta declara-los aqui.
+# =====================================================================
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # O Dockerfile tem tres estagios; sem apontar o alvo, o compose
+      # construiria o ultimo (prod, o nginx) em vez do de desenvolvimento.
+      target: dev
+    container_name: universus-web-dev
+    ports:
+      - "5173:5173"
+
+    # As chaves ficam so no .env local de cada um (o arquivo e ignorado
+    # pelo git). Copie de .env.example na primeira vez.
+    env_file:
+      - .env
+
+    volumes:
+      # Codigo montado do host: salvar um arquivo no editor recarrega a
+      # pagina, sem rebuild da imagem.
+      - .:/app
+      # Volume anonimo por cima: preserva o node_modules instalado
+      # DENTRO da imagem (Linux) e impede que o do host (Windows/macOS)
+      # o sobrescreva pela montagem acima.
+      - /app/node_modules
+
+    environment:
+      # Bind mount no Windows e no macOS nao propaga eventos de
+      # filesystem para o container; sem polling o hot reload nao
+      # dispara. Lido pelo vite.config.js.
+      VITE_USE_POLLING: "true"
+
+    # Mantem o processo em primeiro plano respondendo a Ctrl+C.
+    stdin_open: true
+    tty: true

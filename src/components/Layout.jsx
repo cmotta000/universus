@@ -7,7 +7,7 @@ import Topbar from "./Topbar";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
 
-import "../styles/Layout.css";
+import "../styles/layout.css";
 
 function Layout() {
   const navigate = useNavigate();

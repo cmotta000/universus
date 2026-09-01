@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import "../styles/Topbar.css";
+import "../styles/topbar.css";
 
 function Topbar({ onLogout, perfil }) {
   const navigate = useNavigate();

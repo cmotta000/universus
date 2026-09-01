@@ -1,0 +1,83 @@
+# =====================================================================
+# Universus - producao (VPS).
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env.producao up -d --build
+#
+# Repare no --env-file: o compose so le o arquivo `.env` automaticamente,
+# e esse e o do ambiente de desenvolvimento. Passar o arquivo errado
+# aqui significa construir a imagem apontando para o Supabase local -
+# um site que nao fala com banco nenhum.
+#
+# Passo a passo completo em docs/DEPLOY-VPS.md.
+# =====================================================================
+
+services:
+  web:
+    build:
+      context: .
+      target: prod
+      # Variaveis do Vite entram no BUILD, nao no container: o valor e
+      # embutido no bundle. Trocar o .env.producao e reiniciar nao muda
+      # nada - tem que reconstruir (--build).
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
+
+    image: universus-web:latest
+    container_name: universus-web
+    restart: unless-stopped
+
+    # Publicado so no loopback da VPS: quem fala com a internet e o
+    # proxy abaixo, que cuida do HTTPS. Para expor direto na porta 80
+    # (sem TLS, apenas para teste), troque por "80:80".
+    ports:
+      - "127.0.0.1:8080:80"
+
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # HTTPS automatico (Let's Encrypt). Sobe apenas com o perfil `tls`:
+  #
+  #   docker compose -f docker-compose.prod.yml --env-file .env.producao \
+  #     --profile tls up -d --build
+  #
+  # Precisa do dominio ja apontando para o IP da VPS e das portas 80 e
+  # 443 liberadas no firewall - a emissao do certificado depende disso.
+  proxy:
+    image: caddy:2-alpine
+    container_name: universus-proxy
+    restart: unless-stopped
+    profiles: ["tls"]
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMINIO: ${DOMINIO}
+      EMAIL_TLS: ${EMAIL_TLS}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Os certificados vivem aqui. Sem este volume, cada restart pede
+      # um certificado novo e o Let's Encrypt aplica limite de emissao.
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:
