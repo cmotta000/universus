@@ -427,7 +427,16 @@ function ResultadosProfessor({ turmaFixa = null }) {
                           mover(partida.sala_id, evento.target.value)
                         }
                       >
-                        <option value="">🎓 Sem turma</option>
+                        {/* "Sem turma" só aparece para as salas que já
+                            estão lá — abertas antes da turma virar
+                            obrigatória. É `disabled` porque o caminho é
+                            de mão única: elas entram numa turma, mas
+                            nenhuma sala volta a ficar solta. */}
+                        {!partida.turma_id && (
+                          <option value="" disabled>
+                            📥 Sem turma (antiga)
+                          </option>
+                        )}
 
                         {turmas.map((item) => (
                           <option key={item.turma_id} value={item.turma_id}>

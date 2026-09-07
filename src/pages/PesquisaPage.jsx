@@ -1,10 +1,11 @@
 // src/pages/PesquisaPage.jsx
 
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
 import { criarSala } from "../lib/partida";
+import { minhasTurmas } from "../lib/turmas";
 
 // Cores usadas só para dar identidade visual aos cards.
 const CORES = ["#7C3AED", "#2563EB", "#EC4899", "#10B981", "#F59E0B"];
@@ -22,6 +23,12 @@ function PesquisaPage() {
   const [carregando, setCarregando] = useState(true);
   const [abrindo, setAbrindo] = useState(null);
   const [erro, setErro] = useState("");
+
+  // Era daqui que saíam as salas órfãs: esta tela abria sala sem
+  // perguntar nada. Agora toda sala nasce numa turma, então a escolha
+  // precisa existir aqui também — senão o botão só produziria erro.
+  const [turmas, setTurmas] = useState([]);
+  const [turma, setTurma] = useState("");
 
   const termo = searchParams.get("q") ?? "";
 
@@ -66,6 +73,26 @@ function PesquisaPage() {
     };
   }, [termo]);
 
+  useEffect(() => {
+    if (!ehProfessor) return undefined;
+
+    let ativo = true;
+
+    minhasTurmas()
+      .then((lista) => {
+        if (ativo) setTurmas(lista ?? []);
+      })
+      // Falhar aqui não derruba a busca: o professor continua vendo os
+      // quizzes, só não consegue abrir sala sem a lista de turmas.
+      .catch(() => {
+        if (ativo) setTurmas([]);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [ehProfessor]);
+
   function pesquisar(e) {
     e.preventDefault();
 
@@ -78,7 +105,7 @@ function PesquisaPage() {
       setErro("");
       setAbrindo(quiz.id);
 
-      const sala = await criarSala(quiz.id);
+      const sala = await criarSala(quiz.id, turma);
 
       navigate(`/dashboard/sala/${sala.codigo}`);
     } catch (err) {
@@ -113,6 +140,42 @@ function PesquisaPage() {
           }}
         />
       </form>
+
+      {/* Só o professor abre sala, então só ele vê a escolha da turma. */}
+      {ehProfessor && (
+        <div className="d-flex flex-wrap justify-content-center align-items-center gap-2 mb-4">
+          <label htmlFor="turma-pesquisa" className="text-light small mb-0">
+            🎓 Abrir as salas para:
+          </label>
+
+          <select
+            id="turma-pesquisa"
+            className="form-select form-select-sm bg-dark text-white border-secondary"
+            style={{ maxWidth: "240px" }}
+            value={turma}
+            disabled={turmas.length === 0}
+            onChange={(evento) => setTurma(evento.target.value)}
+          >
+            <option value="">
+              {turmas.length === 0
+                ? "Você ainda não tem turmas"
+                : "Escolha uma turma..."}
+            </option>
+
+            {turmas.map((item) => (
+              <option key={item.turma_id} value={item.turma_id}>
+                {item.nome}
+              </option>
+            ))}
+          </select>
+
+          {turmas.length === 0 && (
+            <Link to="/dashboard/turmas" className="btn btn-sm btn-outline-light">
+              + Criar uma turma
+            </Link>
+          )}
+        </div>
+      )}
 
       {erro && <div className="alert alert-danger">{erro}</div>}
 
@@ -168,7 +231,10 @@ function PesquisaPage() {
                       <button
                         className="btn btn-light mt-3"
                         style={{ borderRadius: "20px" }}
-                        disabled={abrindo === quiz.id}
+                        disabled={abrindo === quiz.id || !turma}
+                        title={
+                          !turma ? "Escolha a turma no topo da página" : undefined
+                        }
                         onClick={() => abrirSala(quiz)}
                       >
                         {abrindo === quiz.id

@@ -177,22 +177,31 @@ Toda funcao devolve dado pronto e lanca `Error` com mensagem em portugues quando
 
 ## 3. Professor: publicar e administrar
 
-### RPC `criar_sala_aberta(p_quiz_id uuid, p_abre_em timestamptz default null, p_fecha_em timestamptz default null)`
+### RPC `criar_sala_aberta(p_quiz_id uuid, p_abre_em timestamptz default null, p_fecha_em timestamptz default null, p_turma_id uuid default null)`
 
 Retorna a linha de `public.salas` criada (`modo = 'assincrono'`, `estado = 'aberta'`).
 
 Regras:
 
 - exige `auth.uid()`;
+- **`p_turma_id` e obrigatorio** e precisa ser uma turma do proprio professor — toda
+  sala nasce dentro de uma turma (ver [ADR 0003](decisoes/0003-turma-como-container.md));
 - o quiz precisa ser do professor **ou** ter `visibilidade = 'publico'` (mesma regra de `criar_sala`);
 - o quiz precisa ter pelo menos uma pergunta;
 - `p_fecha_em`, quando informado, precisa ser maior que `now()` e maior que `p_abre_em`;
 - gera `codigo` de 6 caracteres pelo mesmo alfabeto sem ambiguidade de `criar_sala`;
 - `total_perguntas` e `tempo_por_pergunta` copiados do quiz, igual ao ao vivo.
 
+O parametro mantem `default null` de proposito: se ele fosse obrigatorio na
+assinatura, uma chamada sem o campo morreria com `function not found` (404 do
+PostgREST, em ingles). Com o default mais o `raise`, quem chamar errado recebe uma
+frase que a tela pode mostrar.
+
 Erros (mensagens exatas, o front so repassa):
 
 - `'Voce precisa estar logado para publicar um quiz.'`
+- `'Escolha uma turma para publicar o quiz. Todo quiz aberto fica dentro de uma turma.'`
+- `'Essa turma nao e sua.'`
 - `'Quiz nao encontrado.'`
 - `'Esse quiz e privado. Peca ao criador para publicar.'`
 - `'Esse quiz ainda nao tem perguntas.'`
@@ -276,15 +285,45 @@ participantes      int
 meu_status         text          -- 'nao_comecou' | 'em_andamento' | 'finalizado'
 meus_pontos        int           -- 0 quando ainda nao comecou
 minha_pergunta_index int         -- 0 quando ainda nao comecou
+sou_anfitriao      boolean       -- o professor tambem ve o proprio quiz na vitrine
+turma_id           uuid | null   -- null so nas salas anteriores a turma obrigatoria
+turma_nome         text | null
 ```
 
 Antes de responder, a funcao fecha preguicosamente as salas que passaram do `fecha_em`
 (ver 6.1), entao uma sala vencida nunca aparece na vitrine.
 
+**Filtro de visibilidade.** A vitrine nao anuncia quiz de turma **privada** para quem
+nao e membro. Uma sala aparece quando:
+
+- nao tem turma (`turma_id is null`, salas anteriores a regra); **ou**
+- a turma e `publica`; **ou**
+- quem chama e o anfitriao; **ou**
+- quem chama e membro da turma (`turma_alunos`).
+
+Isso e sobre **listar**, nao sobre **entrar**: `entrar_sala` continua aceitando o
+codigo de qualquer sala, de qualquer turma. Quem for endurecer o acesso um dia precisa
+mexer em `entrar_sala`, nao aqui.
+
+### RPC `quizzes_da_turma(p_turma_id uuid)`
+
+Os quizzes abertos de **uma** turma, no **mesmo formato de linha** de `salas_abertas`
+(menos `turma_id`/`turma_nome`, que seriam repetidos em toda linha) — de proposito, para
+as duas telas usarem o mesmo card.
+
+Listar o conteudo de uma turma privada exige ser membro ou dono; turma publica lista
+para qualquer um, para o aluno poder espiar antes de entrar.
+
+Erros:
+
+- `'Voce precisa estar logado para ver os quizzes da turma.'`
+- `'Essa turma e privada. Peca o convite ao professor.'`
+
 ### JS
 
 ```js
-salasAbertas(limite = 60)  // -> linhas acima
+salasAbertas(limite = 60)   // lib/salaAberta.js -> linhas acima
+quizzesDaTurma(turmaId)     // lib/turmas.js     -> mesmo formato, uma turma so
 ```
 
 ---

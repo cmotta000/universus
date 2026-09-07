@@ -492,9 +492,8 @@ function SalasPage() {
       <h2 className="h4 mb-1">Meus quizzes</h2>
 
       <p className="text-light small mb-3">
-        A sala nasce dentro da turma escolhida abaixo — é o que separa os
-        resultados de cada uma. Dá para mudar depois, pelo painel de
-        resultados.
+        Toda sala fica dentro de uma turma — é o que mantém os resultados
+        separados e dá ao aluno um lugar com todos os seus quizzes.
       </p>
 
       <div className="partida-painel p-3 mb-4">
@@ -511,9 +510,17 @@ function SalasPage() {
             className="form-select form-select-sm bg-dark text-white border-secondary"
             style={{ maxWidth: "240px" }}
             value={turma}
+            disabled={turmas.length === 0}
             onChange={(evento) => setTurma(evento.target.value)}
           >
-            <option value="">Sem turma</option>
+            {/* Placeholder, não opção válida: sem turma não há sala, e
+                deixar "Sem turma" selecionável só levaria ao erro que o
+                banco devolve. */}
+            <option value="">
+              {turmas.length === 0
+                ? "Você ainda não tem turmas"
+                : "Escolha uma turma..."}
+            </option>
 
             {turmas.map((item) => (
               <option key={item.turma_id} value={item.turma_id}>
@@ -522,13 +529,18 @@ function SalasPage() {
             ))}
           </select>
 
-          <Link
-            to="/dashboard/turmas"
-            className="btn btn-sm btn-outline-light"
-          >
+          <Link to="/dashboard/turmas" className="btn btn-sm btn-outline-light">
             {turmas.length === 0 ? "+ Criar uma turma" : "Gerenciar turmas"}
           </Link>
         </div>
+
+        {!turma && (
+          <p className="small mb-0 mt-2 text-warning">
+            {turmas.length === 0
+              ? "Crie uma turma antes de abrir a sala — é onde os alunos vão encontrar o quiz."
+              : "Escolha a turma acima para liberar os botões de abrir e publicar."}
+          </p>
+        )}
       </div>
 
       {carregando ? (
@@ -568,10 +580,15 @@ function SalasPage() {
                 </p>
 
                 <div className="mt-auto d-flex flex-column gap-2">
+                  {/* Sem turma escolhida os dois caminhos estão fechados:
+                      o banco recusaria de qualquer jeito, e um botão que
+                      só serve para produzir erro é pior do que um botão
+                      desligado com o motivo escrito acima. */}
                   <button
                     type="button"
                     className="partida-botao"
-                    disabled={abrindo === quiz.id}
+                    disabled={abrindo === quiz.id || !turma}
+                    title={!turma ? "Escolha uma turma primeiro" : undefined}
                     onClick={() => abrirSala(quiz)}
                   >
                     {abrindo === quiz.id ? "Abrindo..." : "🚀 Abrir sala ao vivo"}
@@ -580,6 +597,8 @@ function SalasPage() {
                   <button
                     type="button"
                     className="partida-botao partida-botao-claro"
+                    disabled={!turma}
+                    title={!turma ? "Escolha uma turma primeiro" : undefined}
                     onClick={() =>
                       setFormQuiz(formQuiz === quiz.id ? null : quiz.id)
                     }
