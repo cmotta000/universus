@@ -58,6 +58,31 @@ relatórios. O racional está no
 back-end e front-end em
 [docs/CONTRATO-QUIZ-ABERTO.md](docs/CONTRATO-QUIZ-ABERTO.md).
 
+## Turmas
+
+**Toda sala nasce dentro de uma turma.** É o que mantém os resultados de cada
+grupo separados e dá ao aluno um lugar com todos os seus quizzes, em vez de um
+código avulso por vez.
+
+| | Professor | Aluno |
+| --- | --- | --- |
+| **Criar / entrar** | Cria a turma e escolhe se ela é privada 🔒 ou pública 🌐 | Entra pelo **convite** (código de 8 caracteres) ou pela **vitrine** de turmas públicas |
+| **Dentro dela** | Painel de resultados só daquela turma + lista de quem entrou | Todos os quizzes abertos da turma, para jogar quando quiser |
+
+Duas regras que valem a pena saber de cor:
+
+- **A turma organiza a navegação, não tranca a porta.** O código da *sala*
+  (6 caracteres) continua funcionando sempre, para qualquer sala, sem precisar
+  ser membro de nada. O que `privada` muda é a vitrine: os quizzes de uma turma
+  privada não são anunciados para quem não foi convidado.
+- **Código de turma tem 8 caracteres; o de sala tem 6.** Eles vivem em tabelas
+  diferentes e poderiam colidir — os tamanhos distintos evitam a ambiguidade.
+
+Salas abertas antes desta regra continuam em "Sem turma", com o histórico
+intacto; o professor pode arquivá-las uma a uma pelo painel de resultados. O
+racional completo está no
+[ADR 0003](docs/decisoes/0003-turma-como-container.md).
+
 ## Como rodar o projeto
 
 ### Stack
