@@ -66,12 +66,17 @@ export function resumoDoHistorico(historico) {
 }
 
 // Detalhe de uma partida: o que o aluno marcou em cada pergunta, qual era a
-// resposta certa e a explicacao. So abre com a partida encerrada, senao
-// viraria gabarito no meio do jogo.
+// resposta certa e a explicacao.
+//
+// O gabarito so abre quando ele nao pode mais servir de cola: com a
+// partida encerrada, ou com ESTE aluno ja finalizado. A segunda condicao
+// e o que o quiz aberto precisa - a sala fica aberta por dias para o
+// resto da turma, mas quem terminou tem direito de rever as proprias
+// respostas na hora, sem esperar o prazo acabar.
 export async function meuDetalhePartida(salaId, perfilId) {
   const { data: jogador, error: erroJogador } = await supabase
     .from("sala_jogadores")
-    .select("id, pontos, acertos, melhor_streak")
+    .select("id, pontos, acertos, melhor_streak, finalizado_em")
     .eq("sala_id", salaId)
     .eq("player_id", perfilId)
     .maybeSingle();
@@ -90,7 +95,7 @@ export async function meuDetalhePartida(salaId, perfilId) {
 
   if (erroSala) throw new Error(erroSala.message);
 
-  if (sala.estado !== "encerrada") {
+  if (sala.estado !== "encerrada" && !jogador.finalizado_em) {
     throw new Error(
       "Essa partida ainda está em andamento. As respostas aparecem quando ela terminar."
     );

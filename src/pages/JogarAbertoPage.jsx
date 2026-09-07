@@ -1,0 +1,664 @@
+// src/pages/JogarAbertoPage.jsx
+//
+// Partida do modo assincrono: o aluno joga sozinho, no proprio ritmo,
+// enquanto a janela do professor estiver aberta. Cada passo e um clique
+// dele — nao existe Realtime nem polling aqui, porque ninguem mais
+// participa desta partida.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { usePerfil } from "../hooks/usePerfil";
+import BarraTempo from "../components/partida/BarraTempo";
+import CartaoAlternativa from "../components/partida/CartaoAlternativa";
+import SeloCombo from "../components/partida/SeloCombo";
+import { entrarSala, nivelDoXp, progressoDoNivel, XP_POR_NIVEL } from "../lib/partida";
+import {
+  finalizarParticipacao,
+  perguntaAberta,
+  responderAberta,
+} from "../lib/salaAberta";
+import {
+  descreverAbertura,
+  descreverPrazo,
+  formatarDataHora,
+} from "../components/ui/prazo";
+import { rotuloTema } from "../components/ui/formato";
+
+import "../styles/partida.css";
+import "../styles/quizAberto.css";
+
+// Erros de corrida entre o clique e o cronometro: o banco ja registrou a
+// resposta, entao a tela so precisa ressincronizar em vez de assustar.
+const CORRIDA = /j[áa] respondeu|j[áa] terminou|encerrad/i;
+
+// "Depois eu volto" e o comportamento mais natural do modo assincrono: o
+// aluno abre a pergunta, tranca o celular e volta com o cronometro do
+// servidor ja estourado — pergunta_aberta devolve o mesmo iniciada_em de
+// proposito. Nesse caso a barra nao pode disparar sozinha: queimaria a
+// pergunta antes de a tela terminar de pintar.
+function tempoJaEstourado(iniciadaEm, tempo) {
+  if (!iniciadaEm) return false;
+
+  const inicio = new Date(iniciadaEm).getTime();
+
+  if (Number.isNaN(inicio)) return false;
+
+  return Date.now() - inicio > (tempo ?? 0) * 1000;
+}
+
+function JogarAbertoPage() {
+  const { codigo } = useParams();
+  const { perfil } = usePerfil();
+
+  const [salaId, setSalaId] = useState(null);
+  const [dados, setDados] = useState(null);
+  const [escolhida, setEscolhida] = useState(null);
+  const [resultado, setResultado] = useState(null);
+  const [xpFinal, setXpFinal] = useState(null);
+  const [xpAnimado, setXpAnimado] = useState(false);
+  const [carregando, setCarregando] = useState(true);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState("");
+
+  // Ligado quando a pergunta chega do servidor com o tempo ja vencido.
+  // Fica em estado, e nao em calculo de render, para nao virar sozinho
+  // quando o relogio da tela cruzar o limite: aqui so interessa como a
+  // pergunta CHEGOU.
+  const [vencidaNaAbertura, setVencidaNaAbertura] = useState(false);
+
+  // As acoes do aluno (responder, avancar, encerrar) resolvem fora do
+  // ciclo do React: sem esta trava elas escreveriam estado depois que a
+  // tela ja saiu.
+  const ativoRef = useRef(true);
+
+  useEffect(() => {
+    ativoRef.current = true;
+
+    return () => {
+      ativoRef.current = false;
+    };
+  }, []);
+
+  const status = dados?.status;
+  const sala = dados?.sala;
+  const jogador = dados?.jogador;
+  const pergunta = dados?.pergunta;
+  const finalizado = status === "finalizado";
+
+  const perguntaIniciadaEm = pergunta?.iniciada_em ?? null;
+  const perguntaTempo = pergunta?.tempo ?? null;
+  const perguntaIndex = pergunta?.index ?? null;
+
+  useEffect(() => {
+    setVencidaNaAbertura(tempoJaEstourado(perguntaIniciadaEm, perguntaTempo));
+  }, [perguntaIniciadaEm, perguntaTempo]);
+
+  const carregarPergunta = useCallback(async (id) => {
+    try {
+      setOcupado(true);
+
+      const payload = await perguntaAberta(id);
+
+      if (!ativoRef.current) return;
+
+      setDados(payload);
+      setEscolhida(null);
+      setResultado(null);
+      setErro("");
+    } catch (err) {
+      if (ativoRef.current) setErro(err.message);
+    } finally {
+      if (ativoRef.current) {
+        setCarregando(false);
+        setOcupado(false);
+      }
+    }
+  }, []);
+
+  // entrar_sala e a unica porta de entrada por codigo, nos dois modos;
+  // logo depois, pergunta_aberta serve a tela inteira numa chamada so.
+  useEffect(() => {
+    let ativo = true;
+
+    async function abrir() {
+      try {
+        const info = await entrarSala(codigo);
+        const payload = await perguntaAberta(info.sala_id);
+
+        if (!ativo) return;
+
+        setSalaId(info.sala_id);
+        setDados(payload);
+        setErro("");
+      } catch (err) {
+        if (ativo) setErro(err.message);
+      } finally {
+        if (ativo) setCarregando(false);
+      }
+    }
+
+    abrir();
+
+    return () => {
+      ativo = false;
+    };
+  }, [codigo]);
+
+  const responder = useCallback(
+    async (alternativaId) => {
+      if (!salaId || escolhida || ocupado) return;
+
+      try {
+        setOcupado(true);
+        setEscolhida(alternativaId ?? "tempo-esgotado");
+
+        // O indice vai junto para o banco recusar uma resposta atrasada
+        // que cairia gravada na pergunta seguinte.
+        const retorno = await responderAberta(salaId, alternativaId, perguntaIndex);
+
+        if (!ativoRef.current) return;
+
+        setResultado(retorno);
+
+        if (retorno.finalizado) {
+          setXpFinal({
+            ganho: retorno.xp_ganho,
+            total: retorno.xp_total,
+            nivel: retorno.nivel,
+          });
+        }
+      } catch (err) {
+        if (!ativoRef.current) return;
+
+        if (CORRIDA.test(err.message)) {
+          // Com o await a tela continua travada ate o refetch terminar:
+          // sem ele o `finally` daqui desligaria o `ocupado` que a
+          // recarga acabou de ligar.
+          await carregarPergunta(salaId);
+          return;
+        }
+
+        setEscolhida(null);
+        setErro(err.message);
+      } finally {
+        if (ativoRef.current) setOcupado(false);
+      }
+    },
+    [salaId, escolhida, ocupado, perguntaIndex, carregarPergunta]
+  );
+
+  // O relogio de verdade e o do banco (pergunta_iniciada_em); a barra so
+  // avisa quando estourou COM A TELA ABERTA, e a passada em branco vai
+  // como resposta nula. Se ja chegou vencida, quem decide e o aluno.
+  const tempoEsgotado = useCallback(() => {
+    if (escolhida || ocupado || vencidaNaAbertura) return;
+
+    responder(null);
+  }, [escolhida, ocupado, vencidaNaAbertura, responder]);
+
+  async function encerrar() {
+    if (!salaId || ocupado) return;
+
+    const confirmado = window.confirm(
+      "Encerrar e ver seu resultado? As perguntas que faltam contam como não respondidas."
+    );
+
+    if (!confirmado) return;
+
+    try {
+      setOcupado(true);
+
+      const info = await finalizarParticipacao(salaId);
+
+      if (!ativoRef.current) return;
+
+      setXpFinal({ ganho: info.xp_ganho, total: info.xp_total, nivel: info.nivel });
+
+      await carregarPergunta(salaId);
+    } catch (err) {
+      if (!ativoRef.current) return;
+
+      setErro(err.message);
+      setOcupado(false);
+    }
+  }
+
+  // Na volta de quem ja tinha terminado nao existe xp_ganho para animar:
+  // o perfil ja carrega o total creditado, e a barra so nao pula.
+  const xpTotal = xpFinal?.total ?? perfil?.xp ?? 0;
+  const xpGanho = xpFinal?.ganho ?? null;
+  const nivel = xpFinal?.nivel ?? perfil?.nivel ?? nivelDoXp(xpTotal);
+
+  // A barra entra no XP de antes da partida e so entao corre ate o total,
+  // para o aluno ver o ganho acontecendo.
+  useEffect(() => {
+    if (!finalizado) return;
+
+    const animacao = setTimeout(() => setXpAnimado(true), 400);
+
+    return () => clearTimeout(animacao);
+  }, [finalizado]);
+
+  const xpAntes = xpGanho === null ? xpTotal : Math.max(0, xpTotal - xpGanho);
+  const larguraXp = progressoDoNivel(xpAnimado ? xpTotal : xpAntes) * 100;
+
+  if (erro && !dados) {
+    return (
+      <div className="container-fluid aberto-secao">
+        <div className="alert alert-danger">{erro}</div>
+
+        <div className="d-flex flex-wrap gap-3">
+          <Link to="/dashboard/quizzes-abertos" className="partida-botao">
+            🚪 Ver quizzes abertos
+          </Link>
+
+          <Link
+            to="/dashboard/entrar-sala"
+            className="partida-botao partida-botao-claro"
+          >
+            🔑 Tentar outro código
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (carregando || !dados) {
+    return <p className="text-light">Abrindo o quiz...</p>;
+  }
+
+  const prazo = descreverPrazo(sala?.fecha_em);
+  const total = resultado?.total_perguntas ?? sala?.total_perguntas ?? 0;
+
+  // O cabecalho fala da pergunta que esta NA TELA (`pergunta.index`); a
+  // barra fala do que ja foi respondido — e logo depois de responder isso
+  // e o `proximo_index` do retorno, nao o `jogador` que ficou para tras.
+  const indice = perguntaIndex ?? jogador?.pergunta_index ?? 0;
+  const respondidas = resultado?.proximo_index ?? indice;
+  const progresso = total > 0 ? Math.min(100, (respondidas / total) * 100) : 0;
+
+  // O gabarito so existe depois de responder: CartaoAlternativa espera o
+  // campo `correta`, que aqui e derivado do correta_id que o banco devolveu.
+  const alternativas = (pergunta?.alternativas ?? []).map((alternativa) => ({
+    ...alternativa,
+    correta: resultado ? alternativa.id === resultado.correta_id : null,
+  }));
+
+  const perdeuOTempo = vencidaNaAbertura && !resultado;
+
+  return (
+    <div className="container-fluid aberto-secao">
+      {erro && <div className="alert alert-danger">{erro}</div>}
+
+      {/* ---------------- AINDA NAO ABRIU ---------------- */}
+      {status === "agendada" && (
+        <div className="row justify-content-center">
+          <div className="col-lg-8">
+            <div className="partida-painel-forte p-5 text-center">
+              <div style={{ fontSize: "3.5rem", lineHeight: 1 }} aria-hidden="true">
+                🗓️
+              </div>
+
+              <h1 className="h3 fw-bold text-white mt-3 mb-2">
+                Esse quiz ainda não abriu
+              </h1>
+
+              <p className="text-light mb-1">{sala?.quiz_titulo}</p>
+
+              <p className="text-light mb-4">
+                {descreverAbertura(sala?.abre_em) ??
+                  "O professor ainda não liberou a entrada"}
+                {sala?.abre_em ? ` (${formatarDataHora(sala.abre_em)})` : ""}. Guarde
+                o código <strong>{sala?.codigo ?? codigo}</strong> e volte na hora.
+              </p>
+
+              <div className="d-flex flex-wrap justify-content-center gap-3">
+                <Link to="/dashboard/quizzes-abertos" className="partida-botao">
+                  🚪 Ver quizzes abertos
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------------- JANELA VENCIDA ---------------- */}
+      {status === "fechada" && (
+        <div className="row justify-content-center">
+          <div className="col-lg-8">
+            <div className="partida-painel-forte p-5 text-center">
+              <div style={{ fontSize: "3.5rem", lineHeight: 1 }} aria-hidden="true">
+                🔒
+              </div>
+
+              <h1 className="h3 fw-bold text-white mt-3 mb-2">
+                Esse quiz foi encerrado
+              </h1>
+
+              <p className="text-light mb-1">{sala?.quiz_titulo}</p>
+
+              <p className="text-light mb-4">
+                {sala?.fecha_em
+                  ? `A janela fechou em ${formatarDataHora(sala.fecha_em)}.`
+                  : "O professor encerrou o quiz."}{" "}
+                O que você respondeu antes do prazo já foi contabilizado.
+              </p>
+
+              <div className="d-flex flex-wrap justify-content-center gap-3">
+                <Link
+                  to={`/dashboard/resultados/${sala?.id ?? salaId}`}
+                  className="partida-botao"
+                >
+                  📄 Ver minhas respostas
+                </Link>
+
+                <Link
+                  to="/dashboard/quizzes-abertos"
+                  className="partida-botao partida-botao-claro"
+                >
+                  🚪 Outros quizzes abertos
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Em andamento sem pergunta nao deveria acontecer, mas tela em
+          branco nao explica nada a quem esta no meio do quiz. */}
+      {status === "em_andamento" && !pergunta && (
+        <div className="row justify-content-center">
+          <div className="col-lg-8">
+            <div className="partida-painel-forte p-5 text-center">
+              <h1 className="h4 fw-bold text-white mb-2">
+                Não consegui carregar a próxima pergunta
+              </h1>
+
+              <p className="text-light mb-4">
+                Sua participação está salva. Tente de novo em alguns segundos.
+              </p>
+
+              <div className="d-flex flex-wrap justify-content-center gap-3">
+                <button
+                  type="button"
+                  className="partida-botao"
+                  disabled={ocupado}
+                  onClick={() => carregarPergunta(salaId)}
+                >
+                  {ocupado ? "Carregando..." : "🔄 Tentar de novo"}
+                </button>
+
+                <Link
+                  to="/dashboard/quizzes-abertos"
+                  className="partida-botao partida-botao-claro"
+                >
+                  🚪 Outros quizzes abertos
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------------- PERGUNTA ---------------- */}
+      {status === "em_andamento" && pergunta && (
+        <div className="row justify-content-center g-4">
+          <div className="col-lg-9">
+            <div className="partida-painel px-4 py-3 mb-3">
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-2">
+                <span className="text-light fw-semibold">
+                  Pergunta {indice + 1} de {total}
+                </span>
+
+                <div className="d-flex flex-wrap align-items-center gap-3">
+                  <span className={`aberto-selo aberto-selo-${prazo.urgencia}`}>
+                    ⏳ {prazo.texto}
+                  </span>
+
+                  {/* Depois de responder, o placar da faixa ja vem do
+                      retorno: nao espera a proxima pergunta para subir. */}
+                  <SeloCombo streak={resultado?.streak ?? jogador?.streak ?? 0} />
+
+                  <span className="fw-bold text-white" style={{ fontSize: "1.2rem" }}>
+                    {resultado?.total_pontos ?? jogador?.pontos ?? 0} pts
+                  </span>
+                </div>
+              </div>
+
+              <div className="aberto-progresso" role="presentation">
+                <div
+                  className="aberto-progresso-preenchimento"
+                  style={{ width: `${progresso}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="partida-painel-forte p-4 mb-4">
+              <BarraTempo
+                key={pergunta.pergunta_id}
+                iniciadaEm={pergunta.iniciada_em}
+                tempo={pergunta.tempo}
+                congelado={Boolean(escolhida) || vencidaNaAbertura}
+                aoEsgotar={tempoEsgotado}
+              />
+            </div>
+
+            {/* Tempo estourado longe da tela: nada e gravado antes de o
+                aluno confirmar, e a barra fica congelada em 0. */}
+            {perdeuOTempo && (
+              <div className="alert alert-warning" role="alert">
+                <p className="fw-bold mb-1">
+                  ⏰ O tempo desta pergunta acabou enquanto você estava fora
+                </p>
+
+                <p className="mb-3">
+                  O cronômetro começa quando a pergunta é aberta e não para quando
+                  você fecha o app. Esta pergunta vai contar como não respondida —
+                  as próximas continuam valendo normalmente.
+                </p>
+
+                <button
+                  type="button"
+                  className="partida-botao"
+                  disabled={ocupado}
+                  onClick={() => responder(null)}
+                >
+                  {ocupado ? "Registrando..." : "➡️ Passar para a próxima"}
+                </button>
+              </div>
+            )}
+
+            <div className="partida-painel-forte p-4 mb-4">
+              <h2 className="text-white mb-0">{pergunta.enunciado}</h2>
+
+              {pergunta.imagem_url && (
+                <img
+                  src={pergunta.imagem_url}
+                  alt=""
+                  className="mt-3 rounded d-block"
+                  style={{ maxHeight: "240px", margin: "0 auto" }}
+                />
+              )}
+            </div>
+
+            <div className="row g-3">
+              {alternativas.map((alternativa, posicao) => (
+                <div key={alternativa.id} className="col-md-6">
+                  <CartaoAlternativa
+                    alternativa={alternativa}
+                    indice={posicao}
+                    escolhida={escolhida === alternativa.id}
+                    revelando={Boolean(resultado)}
+                    desabilitada={Boolean(escolhida) || ocupado || perdeuOTempo}
+                    aoEscolher={(alvo) => responder(alvo.id)}
+                  />
+                </div>
+              ))}
+            </div>
+
+            {/* ---------------- FEEDBACK ---------------- */}
+            {resultado && (
+              <div
+                className="partida-painel p-4 mt-4 partida-pontos-ganhos"
+                style={{
+                  border: `1px solid ${
+                    resultado.correta ? "rgba(16,185,129,.5)" : "rgba(239,68,68,.4)"
+                  }`,
+                }}
+              >
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                  <div>
+                    <h3 className="h4 mb-1">
+                      {resultado.correta
+                        ? "🎯 Acertou!"
+                        : escolhida === "tempo-esgotado"
+                          ? "⏰ Tempo esgotado"
+                          : "❌ Não foi dessa vez"}
+                    </h3>
+
+                    {resultado.correta && (
+                      <p className="text-light mb-0 small">
+                        100 base + {resultado.bonus_tempo} de velocidade ×{" "}
+                        {Number(resultado.multiplicador).toFixed(1)} de combo
+                      </p>
+                    )}
+                  </div>
+
+                  <div
+                    className="partida-numerao"
+                    style={{
+                      color: resultado.correta ? "#10B981" : "rgba(255,255,255,.55)",
+                    }}
+                  >
+                    +{resultado.pontos ?? 0}
+                  </div>
+                </div>
+
+                {resultado.explicacao && (
+                  <p className="text-light mb-0 mt-3">💡 {resultado.explicacao}</p>
+                )}
+
+                <button
+                  type="button"
+                  className="partida-botao w-100 mt-4"
+                  disabled={ocupado}
+                  onClick={() => carregarPergunta(salaId)}
+                >
+                  {ocupado
+                    ? "Carregando..."
+                    : resultado.finalizado
+                      ? "🏁 Ver meu resultado"
+                      : "➡️ Próxima pergunta"}
+                </button>
+              </div>
+            )}
+
+            {!resultado && (
+              <div className="d-flex justify-content-end mt-4">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-light"
+                  disabled={ocupado}
+                  onClick={encerrar}
+                >
+                  Encerrar e ver resultado
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ---------------- RESULTADO FINAL ---------------- */}
+      {finalizado && (
+        <div className="row justify-content-center">
+          <div className="col-lg-8">
+            <div className="partida-painel-forte p-5 text-center">
+              <div style={{ fontSize: "3.5rem", lineHeight: 1 }} aria-hidden="true">
+                🎉
+              </div>
+
+              <h1 className="h2 fw-bold text-white mt-3 mb-1">Quiz concluído!</h1>
+
+              <p className="text-light mb-4">
+                {sala?.quiz_titulo} ·{" "}
+                {rotuloTema(sala?.categoria, sala?.subcategoria)}
+              </p>
+
+              <div className="row g-3 text-center mb-4">
+                <div className="col-4">
+                  <div className="partida-painel p-3">
+                    <div className="partida-numerao" style={{ color: "#7C3AED" }}>
+                      {jogador?.pontos ?? 0}
+                    </div>
+
+                    <p className="text-light small mb-0 mt-2">pontos</p>
+                  </div>
+                </div>
+
+                <div className="col-4">
+                  <div className="partida-painel p-3">
+                    <div className="partida-numerao" style={{ color: "#10B981" }}>
+                      {jogador?.acertos ?? 0}/{total}
+                    </div>
+
+                    <p className="text-light small mb-0 mt-2">acertos</p>
+                  </div>
+                </div>
+
+                <div className="col-4">
+                  <div className="partida-painel p-3">
+                    <div className="partida-numerao" style={{ color: "#F59E0B" }}>
+                      🔥 {jogador?.melhor_streak ?? 0}
+                    </div>
+
+                    <p className="text-light small mb-0 mt-2">melhor sequência</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="partida-painel p-4 text-start">
+                <div className="d-flex justify-content-between align-items-end mb-2">
+                  <strong className="text-white">Nível {nivel}</strong>
+
+                  {xpGanho !== null && (
+                    <span className="text-warning fw-bold">+{xpGanho} XP</span>
+                  )}
+                </div>
+
+                <div className="partida-xp">
+                  <div
+                    className="partida-xp-preenchimento"
+                    style={{ width: `${larguraXp}%` }}
+                  />
+                </div>
+
+                <p className="text-light small mb-0 mt-2">
+                  {xpTotal % XP_POR_NIVEL} / {XP_POR_NIVEL} XP para o próximo nível
+                </p>
+              </div>
+
+              <div className="d-flex flex-wrap gap-3 mt-4">
+                <Link
+                  to={`/dashboard/resultados/${sala?.id ?? salaId}`}
+                  className="partida-botao flex-grow-1 text-center"
+                >
+                  📄 Ver minhas respostas
+                </Link>
+
+                <Link
+                  to="/dashboard/quizzes-abertos"
+                  className="partida-botao partida-botao-claro flex-grow-1 text-center"
+                >
+                  🚪 Outros quizzes abertos
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default JogarAbertoPage;

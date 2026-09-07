@@ -44,6 +44,20 @@ Descreva sucintamente a solução planejada, o público atendido e o valor esper
 | Requisitos | [docs/requisitos.md](docs/requisitos.md) |
 | Arquitetura | [docs/arquitetura.md](docs/arquitetura.md) |
 
+## Modos de jogo
+
+| Modo | Como funciona | Quando usar |
+| --- | --- | --- |
+| **Ao vivo** | O professor abre uma sala, projeta o código e conduz a partida pergunta a pergunta. A turma responde junto, em tempo real. | Durante a aula, com todo mundo presente |
+| **Quiz aberto** | O professor publica o quiz com uma janela de tempo. Cada aluno joga quando quiser, no próprio ritmo, e retoma de onde parou. | Atividade para casa, revisão, quem faltou |
+
+Os dois modos pontuam pela mesma fórmula (100 base + até 100 de bônus por
+velocidade × combo de até 2.0x) e alimentam o mesmo ranking e os mesmos
+relatórios. O racional está no
+[ADR 0002](docs/decisoes/0002-quiz-aberto-assincrono.md) e o contrato entre
+back-end e front-end em
+[docs/CONTRATO-QUIZ-ABERTO.md](docs/CONTRATO-QUIZ-ABERTO.md).
+
 ## Como rodar o projeto
 
 ### Stack

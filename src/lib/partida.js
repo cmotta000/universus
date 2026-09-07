@@ -56,8 +56,16 @@ function primeiro(retorno) {
 
 // --- Anfitriao ---------------------------------------------------------
 
-export async function criarSala(quizId) {
-  return primeiro(await chamar("criar_sala", { p_quiz_id: quizId }));
+// `turmaId` e a turma em que a sala vai nascer, ou null para deixar em
+// "Sem turma". Depois de criada, a sala ainda pode ser movida por
+// moverSalaParaTurma (lib/professor.js).
+export async function criarSala(quizId, turmaId = null) {
+  return primeiro(
+    await chamar("criar_sala", {
+      p_quiz_id: quizId,
+      p_turma_id: turmaId || null,
+    })
+  );
 }
 
 export function iniciarPartida(salaId) {
@@ -78,6 +86,17 @@ export function encerrarPartida(salaId) {
 
 // --- Aluno -------------------------------------------------------------
 
+// Única porta de entrada por código, para os dois modos de jogo: o aluno
+// digita o código sem saber de que tipo é a sala, então quem descobre
+// isso é o banco.
+//
+// Devolve `{ sala_id, jogador_id, codigo, modo, estado, finalizado }`.
+// `modo` é `"ao_vivo"` ou `"assincrono"` e é por ele que a tela roteia —
+// ao vivo vai para a partida, assíncrono vai para o quiz aberto.
+// `estado` é o da sala (`lobby`, `pergunta`, `revelacao`, `aberta`,
+// `encerrada`) e `finalizado` diz se este aluno já terminou; no quiz
+// aberto quem já terminou entra normalmente com `finalizado: true` e a
+// tela mostra o resultado, em vez de dar erro.
 export function entrarSala(codigo) {
   return chamar("entrar_sala", { p_codigo: codigo });
 }
