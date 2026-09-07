@@ -1,0 +1,499 @@
+# Contrato: Quiz Aberto (modo assincrono)
+
+Documento de acordo entre back-end (Supabase) e front-end (React). O back-end **entrega**
+exatamente estas funcoes; o front-end **consome** exatamente estes nomes e campos. Ninguem
+inventa campo novo sem atualizar este arquivo.
+
+Mesmo formato do `CONTRATO-RANKING-RESULTADOS.md`.
+
+---
+
+## 0. Por que existe
+
+A partida ao vivo (`salas` em modo `ao_vivo`) exige professor e turma na mesma hora: o
+professor avanca a pergunta e todo mundo responde junto. A P.O. definiu que o quiz **nao
+precisa ser em tempo real** e que a feature principal e o quiz **ficar aberto** para o aluno
+jogar quando quiser, dentro de uma **janela de tempo** definida pelo professor.
+
+Decisao de arquitetura: **reaproveitar as mesmas tabelas** (`salas`, `sala_jogadores`,
+`sala_respostas`) com uma coluna `modo`, em vez de criar um segundo modelo de dados. Assim
+ranking (`ranking_geral`), historico do aluno (`meu_historico`), desempenho por tema
+(`meu_desempenho_temas`) e o painel do professor (`detalhe_sala_professor`,
+`partidas_do_professor`) continuam funcionando **sem alteracao**, porque todos leem dessas
+tres tabelas e nenhum deles filtra por `estado`.
+
+Vocabulario:
+
+- **sala ao vivo** — o que ja existe. `modo = 'ao_vivo'`.
+- **quiz aberto / sala aberta** — o novo modo. `modo = 'assincrono'`, `estado = 'aberta'`.
+- **janela** — o par `abre_em` / `fecha_em` da sala aberta.
+
+---
+
+## 1. Schema
+
+### 1.1 Colunas novas
+
+| Tabela           | Coluna                 | Tipo        | Observacao                                                              |
+| ---------------- | ---------------------- | ----------- | ----------------------------------------------------------------------- |
+| `salas`          | `modo`                 | text        | `'ao_vivo'` (default) ou `'assincrono'`. NOT NULL, com CHECK             |
+| `salas`          | `abre_em`              | timestamptz | nullable. `null` = ja esta aberto                                       |
+| `salas`          | `fecha_em`             | timestamptz | nullable. `null` = sem prazo, so fecha quando o professor encerrar       |
+| `sala_jogadores` | `pergunta_index`       | int         | NOT NULL default 0. Progresso **individual** do aluno no modo assincrono |
+| `sala_jogadores` | `pergunta_iniciada_em` | timestamptz | nullable. Quando a pergunta atual foi entregue para **este** aluno       |
+| `sala_jogadores` | `finalizado_em`        | timestamptz | nullable. Preenchido quando o aluno termina (ou e finalizado no prazo)   |
+
+### 1.2 Alteracao de constraint
+
+`salas.estado` passa a aceitar o valor `'aberta'`:
+
+```sql
+alter table public.salas drop constraint if exists salas_estado_check;
+alter table public.salas add constraint salas_estado_check
+  check (estado in ('lobby', 'pergunta', 'revelacao', 'encerrada', 'aberta'));
+```
+
+Estados por modo:
+
+| modo          | estados possiveis                            |
+| ------------- | -------------------------------------------- |
+| `ao_vivo`     | `lobby` -> `pergunta` <-> `revelacao` -> `encerrada` |
+| `assincrono`  | `aberta` -> `encerrada`                      |
+
+No modo assincrono `salas.pergunta_index` e `salas.pergunta_iniciada_em` **nao sao usados**
+(ficam em 0/null). Quem manda e o `pergunta_index` de cada linha de `sala_jogadores`.
+
+### 1.3 Indices
+
+```sql
+create index if not exists salas_abertas_idx
+  on public.salas (modo, estado, fecha_em);
+```
+
+### 1.4 Correcao de RLS (gabarito) — DUAS policies, nao uma
+
+Fechar so `sala_respostas` **nao resolve** o vazamento: fecha o caminho indireto (ler o
+que os colegas marcaram) e deixa o direto aberto. `alternativas_select`, criada em
+`20260729002716_rls_policies_perguntas_quiz.sql`, e um `using (true)` disfarcado:
+
+```sql
+using (exists (select 1 from public.perguntas p where p.id = pergunta_id))
+```
+
+O `EXISTS` e verdadeiro para toda alternativa cuja pergunta exista. Qualquer autenticado
+faz `GET /rest/v1/alternativas?select=pergunta_id,correta` e leva o gabarito inteiro. E o
+achado **B3** de `VISIBILIDADE-ALUNO.md`, ja catalogado como critico e nunca implementado.
+
+No ao vivo a janela de exploracao era ~30 s com o professor na sala. No quiz aberto sao
+dias sem supervisao, alimentando o **mesmo** `ranking_geral` e o **mesmo** XP. Por isso a
+correcao entra junto com esta feature.
+
+```sql
+-- Gabarito so para o dono da pergunta ou para quem ja nao pode mais colar com ele.
+create or replace function private.alternativa_revelada(p_alternativa uuid)
+returns boolean language sql stable security definer
+set search_path = public, pg_temp
+as $$
+  select
+    -- assincrono: este aluno ja respondeu esta pergunta
+    exists (
+      select 1
+        from public.alternativas a
+        join public.sala_respostas sr on sr.pergunta_id = a.pergunta_id
+        join public.sala_jogadores sj on sj.id = sr.jogador_id
+       where a.id = p_alternativa and sj.player_id = auth.uid()
+    )
+    -- ao vivo: a sala em que ele joga ja revelou ou encerrou
+    or exists (
+      select 1
+        from public.alternativas a
+        join public.quiz_perguntas qp on qp.pergunta_id = a.pergunta_id
+        join public.salas s           on s.quiz_id = qp.quiz_id
+        join public.sala_jogadores sj on sj.sala_id = s.id
+       where a.id = p_alternativa
+         and sj.player_id = auth.uid()
+         and s.estado in ('revelacao', 'encerrada')
+    );
+$$;
+
+revoke all on function private.alternativa_revelada(uuid) from public, anon, authenticated;
+
+drop policy if exists alternativas_select on public.alternativas;
+create policy alternativas_select on public.alternativas
+  for select to authenticated
+  using (private.is_pergunta_owner(pergunta_id) or private.alternativa_revelada(id));
+```
+
+Nao quebra nada porque quem serve pergunta durante o jogo (`pergunta_da_sala`,
+`pergunta_aberta`) e `SECURITY DEFINER` e ignora RLS. O unico leitor direto da tabela e
+`meuDetalhePartida` (`src/lib/relatorios.js`), que so le perguntas que o aluno **ja
+respondeu** — coberto pelo primeiro ramo.
+
+### 1.5 Correcao de RLS (respostas dos colegas)
+
+`sala_respostas` hoje tem `select ... using (true)`: qualquer autenticado le qualquer
+resposta, inclusive a coluna `correta` e o `alternativa_id`. No modo ao vivo isso era pouco
+explorado porque a turma inteira estava na mesma pergunta. **No modo assincrono vira
+vazamento de gabarito**: quem entra depois consulta as respostas de quem ja terminou, filtra
+`correta = true` e sabe a alternativa certa antes de responder.
+
+A policy passa a ser:
+
+```sql
+drop policy if exists sala_respostas_select on public.sala_respostas;
+create policy sala_respostas_select on public.sala_respostas
+  for select to authenticated
+  using (
+    exists (
+      select 1 from public.sala_jogadores sj
+       where sj.id = sala_respostas.jogador_id and sj.player_id = auth.uid()
+    )
+    or exists (
+      select 1 from public.salas s
+       where s.id = sala_respostas.sala_id and s.host_id = auth.uid()
+    )
+  );
+```
+
+Consumidores atuais continuam funcionando: `contarRespostas` roda como anfitriao,
+`meuDetalhePartida` le so as proprias respostas, e o painel do professor usa RPC
+`SECURITY DEFINER` (nao passa por RLS).
+
+---
+
+## 2. Camada JS (dona: back-end)
+
+O front-end **nunca** chama `supabase.rpc` direto. Modulo novo:
+
+- `src/lib/salaAberta.js` — tudo do quiz aberto (professor e aluno)
+
+`src/lib/partida.js` continua sendo o modulo do ao vivo e **nao muda**, com uma unica
+excecao: `entrarSala` passa a devolver `modo`/`estado`/`finalizado` (campos novos, nada
+removido).
+
+Toda funcao devolve dado pronto e lanca `Error` com mensagem em portugues quando falha.
+
+---
+
+## 3. Professor: publicar e administrar
+
+### RPC `criar_sala_aberta(p_quiz_id uuid, p_abre_em timestamptz default null, p_fecha_em timestamptz default null)`
+
+Retorna a linha de `public.salas` criada (`modo = 'assincrono'`, `estado = 'aberta'`).
+
+Regras:
+
+- exige `auth.uid()`;
+- o quiz precisa ser do professor **ou** ter `visibilidade = 'publico'` (mesma regra de `criar_sala`);
+- o quiz precisa ter pelo menos uma pergunta;
+- `p_fecha_em`, quando informado, precisa ser maior que `now()` e maior que `p_abre_em`;
+- gera `codigo` de 6 caracteres pelo mesmo alfabeto sem ambiguidade de `criar_sala`;
+- `total_perguntas` e `tempo_por_pergunta` copiados do quiz, igual ao ao vivo.
+
+Erros (mensagens exatas, o front so repassa):
+
+- `'Voce precisa estar logado para publicar um quiz.'`
+- `'Quiz nao encontrado.'`
+- `'Esse quiz e privado. Peca ao criador para publicar.'`
+- `'Esse quiz ainda nao tem perguntas.'`
+- `'A data de fechamento precisa ser no futuro.'`
+- `'A data de fechamento precisa ser depois da abertura.'`
+
+### RPC `atualizar_janela_sala(p_sala_id uuid, p_abre_em timestamptz, p_fecha_em timestamptz)`
+
+Retorna a linha de `public.salas` atualizada. So o anfitriao, so `modo = 'assincrono'`, so
+enquanto `estado = 'aberta'`. Mesmas validacoes de data.
+
+### RPC `encerrar_sala_aberta(p_sala_id uuid)`
+
+Fecha antes do prazo. So o anfitriao. Finaliza **todos** os alunos que ainda nao
+finalizaram (grava `quiz_attempts` e credita XP do que ja tinham feito) e poe
+`estado = 'encerrada'`. Idempotente.
+
+```json
+{ "ok": true, "finalizados": 12, "ja_encerrada": false }
+```
+
+### RPC `minhas_salas_abertas(p_limite int default 50)`
+
+Lista para o painel do professor, mais recente primeiro.
+
+```
+sala_id          uuid
+codigo           text
+quiz_id          uuid
+quiz_titulo      text
+categoria        text
+subcategoria     text | null
+dificuldade      text
+estado           text          -- 'aberta' | 'encerrada'
+abre_em          timestamptz | null
+fecha_em         timestamptz | null
+total_perguntas  int
+participantes    int           -- entraram
+finalizados      int           -- terminaram
+media_pontos     int
+media_aproveitamento int       -- 0..100
+created_at       timestamptz
+```
+
+### JS — `src/lib/salaAberta.js`
+
+```js
+criarSalaAberta(quizId, { abreEm, fechaEm })  // -> sala
+atualizarJanelaSala(salaId, { abreEm, fechaEm }) // -> sala
+encerrarSalaAberta(salaId)                    // -> { ok, finalizados }
+minhasSalasAbertas(limite = 50)               // -> linhas acima
+```
+
+`abreEm` / `fechaEm` sao `Date` ou string ISO ou `null`.
+
+---
+
+## 4. Aluno: descobrir os quizzes abertos
+
+### RPC `salas_abertas(p_limite int default 60)`
+
+Vitrine. Devolve todas as salas com `modo = 'assincrono'` e `estado = 'aberta'`, incluindo
+as ainda **agendadas** (`abre_em` no futuro) — quem decide como mostrar e a tela. Ordem:
+as que fecham primeiro na frente (`fecha_em` ascendente, `null` por ultimo), depois as mais
+novas.
+
+```
+sala_id            uuid
+codigo             text
+quiz_id            uuid
+quiz_titulo        text
+categoria          text
+subcategoria       text | null
+dificuldade        text
+total_perguntas    int
+tempo_por_pergunta int
+abre_em            timestamptz | null
+fecha_em           timestamptz | null
+professor          text          -- profiles.name do host
+participantes      int
+meu_status         text          -- 'nao_comecou' | 'em_andamento' | 'finalizado'
+meus_pontos        int           -- 0 quando ainda nao comecou
+minha_pergunta_index int         -- 0 quando ainda nao comecou
+```
+
+Antes de responder, a funcao fecha preguicosamente as salas que passaram do `fecha_em`
+(ver 6.1), entao uma sala vencida nunca aparece na vitrine.
+
+### JS
+
+```js
+salasAbertas(limite = 60)  // -> linhas acima
+```
+
+---
+
+## 5. Aluno: jogar
+
+### RPC `entrar_sala(p_codigo text)` — **alterada**
+
+Continua sendo a unica porta de entrada por codigo, para os dois modos. O retorno ganha
+campos (nenhum campo antigo sai):
+
+```json
+{
+  "sala_id": "uuid",
+  "jogador_id": "uuid",
+  "codigo": "ABC123",
+  "modo": "ao_vivo | assincrono",
+  "estado": "lobby | pergunta | revelacao | aberta | encerrada",
+  "finalizado": false
+}
+```
+
+Comportamento no modo `assincrono`:
+
+- entra a qualquer momento enquanto a janela estiver aberta (nao existe "a partida ja comecou");
+- reentrada sempre permitida — o aluno retoma de onde parou;
+- quem **ja terminou** entra normalmente com `finalizado: true` (a tela mostra o resultado, nao da erro);
+- antes de `abre_em`: erro `'Esse quiz ainda nao abriu. Ele abre em <data>.'`;
+- depois de `fecha_em` ou com `estado = 'encerrada'`: erro `'Esse quiz ja foi encerrado.'`;
+- o anfitriao continua sem poder jogar a propria sala.
+
+O comportamento do modo `ao_vivo` **nao muda**.
+
+### RPC `pergunta_aberta(p_sala_id uuid)`
+
+Estado completo da participacao do aluno + a pergunta em que ele esta. Serve a tela inteira
+com **uma** chamada. Tambem e o que **inicia o cronometro** daquele aluno: na primeira vez
+que a pergunta do indice atual e entregue, grava `sala_jogadores.pergunta_iniciada_em = now()`.
+Nas chamadas seguintes (F5, reconexao) devolve o mesmo `iniciada_em` — recarregar a pagina
+**nao** zera o tempo.
+
+```json
+{
+  "status": "em_andamento",
+  "sala": {
+    "id": "uuid", "codigo": "ABC123", "estado": "aberta", "modo": "assincrono",
+    "abre_em": null, "fecha_em": "2026-09-13T23:59:00Z",
+    "total_perguntas": 10, "tempo_por_pergunta": 30,
+    "quiz_titulo": "Revolucao Francesa", "categoria": "Historia",
+    "subcategoria": "Idade Moderna", "dificuldade": "Medio"
+  },
+  "jogador": {
+    "id": "uuid", "pontos": 430, "acertos": 3, "streak": 2,
+    "melhor_streak": 2, "pergunta_index": 3, "finalizado_em": null
+  },
+  "pergunta": {
+    "pergunta_id": "uuid", "index": 3, "total": 10,
+    "enunciado": "...", "imagem_url": null,
+    "tempo": 30, "iniciada_em": "2026-09-06T14:03:11Z",
+    "alternativas": [{ "id": "uuid", "texto": "...", "ordem": 0 }]
+  }
+}
+```
+
+- `status`: `'em_andamento'` | `'finalizado'` | `'agendada'` (antes de `abre_em`) | `'fechada'` (janela vencida/encerrada).
+- `pergunta` vem `null` quando `status != 'em_andamento'`.
+- As alternativas **nunca** trazem `correta`, e a pergunta **nunca** traz `explicacao`.
+  O gabarito so aparece na resposta de `responder_aberta`.
+- Se o aluno ainda nao esta na sala, a funcao devolve erro; a tela chama `entrar_sala` antes.
+
+### RPC `responder_aberta(p_sala_id uuid, p_alternativa_id uuid)`
+
+Unica porta de escrita da resposta. `p_alternativa_id` pode ser `null` (tempo esgotado).
+
+Pontuacao **identica** a do ao vivo, para o ranking continuar comparavel:
+
+- base 100;
+- bonus de tempo de ate +100, proporcional ao tempo que sobrou do limite **daquele aluno**
+  (`now() - sala_jogadores.pergunta_iniciada_em`);
+- combo de 1.0x a 2.0x (`+0.2x` por acerto seguido);
+- tolerancia de 1500 ms; passou disso, conta como erro (0 ponto) mas **avanca** — assim
+  quem fecha o navegador no meio nao trava a participacao.
+
+Efeitos: grava em `sala_respostas` com `pergunta_index` do **aluno**, atualiza pontos/
+acertos/streak, incrementa `sala_jogadores.pergunta_index`, zera `pergunta_iniciada_em`.
+Se era a ultima pergunta, finaliza a participacao (secao 6.2).
+
+```json
+{
+  "correta": true,
+  "pontos": 168,
+  "bonus_tempo": 40,
+  "multiplicador": 1.2,
+  "streak": 3,
+  "correta_id": "uuid",
+  "explicacao": "texto ou null",
+  "tempo_ms": 18240,
+  "total_pontos": 598,
+  "acertos": 4,
+  "proximo_index": 4,
+  "total_perguntas": 10,
+  "finalizado": false,
+  "xp_ganho": null,
+  "xp_total": null,
+  "nivel": null
+}
+```
+
+`xp_ganho` / `xp_total` / `nivel` so vem preenchidos quando `finalizado = true`.
+
+Erros:
+
+- `'Voce nao esta neste quiz.'`
+- `'Esse quiz ja foi encerrado.'`
+- `'Voce ja terminou esse quiz.'`
+- `'Voce ja respondeu esta pergunta.'`
+- `'Abra a pergunta antes de responder.'` — sem `pergunta_iniciada_em` nao ha relogio, e
+  aceitar a resposta daria bonus de tempo maximo para quem pula `pergunta_aberta`
+- `'Esse quiz ainda nao abriu.'`
+
+### RPC `finalizar_participacao(p_sala_id uuid)`
+
+O aluno entrega o que fez e sai (botao "Encerrar e ver resultado"). Idempotente.
+
+```json
+{ "ok": true, "ja_finalizado": false, "pontos": 598, "acertos": 4,
+  "total_perguntas": 10, "respondidas": 5, "xp_ganho": 59, "xp_total": 1240, "nivel": 3 }
+```
+
+### JS
+
+```js
+perguntaAberta(salaId)                 // -> payload da secao acima
+responderAberta(salaId, alternativaId) // -> payload da secao acima
+finalizarParticipacao(salaId)          // -> { ok, pontos, ... }
+```
+
+---
+
+## 6. Regras de ciclo de vida
+
+### 6.1 Fechamento preguicoso
+
+Nao ha cron. Uma sala aberta cuja `fecha_em` ja passou e fechada na primeira chamada que
+tocar nela. Fechar significa: finalizar quem ficou pelo caminho (6.2) e por
+`estado = 'encerrada'`.
+
+**Detectar e fechar sao coisas diferentes.** Um `raise exception` em plpgsql aborta a
+transacao inteira da RPC — inclusive o fechamento que ela mesma acabou de gravar. Entao:
+
+| Funcao | O que faz |
+| ------ | --------- |
+| `pergunta_aberta`, `finalizar_participacao`, `salas_abertas`, `minhas_salas_abertas` | **fecham** de fato (retornam normalmente, o commit persiste) |
+| `entrar_sala`, `responder_aberta` | so **detectam** (`fecha_em <= now()`) e levantam o erro. Nunca chamam o fechamento antes de um `raise`, senao o trabalho seria revertido e a sala ficaria eternamente `'aberta'` |
+
+Sem essa separacao, 30 alunos abrindo o link de uma sala vencida rodariam o fechamento 30
+vezes e o desfariam 30 vezes, e a sala nunca sairia de `'aberta'`.
+
+### 6.3 Guardas e permissoes
+
+Toda funcao publica leva `revoke all ... from public, anon` + `grant execute ... to
+authenticated`. Isso vale tambem para as duas funcoes do ao vivo que esta migration
+reescreve (`entrar_sala`, `encerrar_partida`), que nasceram sem `grant` e portanto com
+`EXECUTE` para `PUBLIC`.
+
+Guarda de sessao: `auth.uid()` **nunca** pode ser comparado sozinho. `v_sala.host_id <>
+auth.uid()` com `auth.uid()` nulo devolve `NULL`, e `if NULL then` nao dispara — a
+verificacao de dono passa direto para quem chama sem token. A forma correta e
+`if auth.uid() is null or v_sala.host_id <> auth.uid() then raise ...`.
+
+### 6.2 Finalizacao de um aluno (helper `private.finalizar_jogador`)
+
+Idempotente por `finalizado_em`: se ja tem valor, nao faz nada (nunca credita XP duas vezes).
+Caso contrario:
+
+1. insere `quiz_attempts` (`score` = pontos, `total_questions` = total da sala,
+   `correct_answers` = acertos, `status = 'concluido'`, `pergunta_atual_index` = quantas
+   respondeu, `completed_at = now()`);
+2. credita XP no perfil: `xp += round(pontos / 10)`, `nivel = floor(xp / 500) + 1` — mesma
+   conta de `encerrar_partida` e de `xpDaPartida` no JS;
+3. grava `finalizado_em = now()`.
+
+`encerrar_partida` (ao vivo) passa a usar o mesmo helper, o que de quebra torna o encerramento
+da partida ao vivo idempotente.
+
+---
+
+## 7. Impacto no que ja existe
+
+| Consumidor                                        | Impacto                                                                            |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `ranking_geral`, `minha_posicao_ranking`          | nenhum — le `sala_jogadores`, sem filtro de estado. Quiz aberto entra no ranking    |
+| `meu_historico`, `meu_desempenho_temas`           | nenhum — idem                                                                      |
+| `partidas_do_professor`, `resumo_professor`       | nenhum — as salas abertas passam a aparecer junto                                  |
+| `detalhe_sala_professor`                          | nenhum — agrega das mesmas tabelas                                                 |
+| `meuDetalhePartida` (`src/lib/relatorios.js`)     | **muda**: hoje exige `sala.estado === 'encerrada'`. Passa a liberar tambem quando o aluno tem `finalizado_em` |
+| `pergunta_da_sala`, `responder_pergunta` (ao vivo)| nenhum — o modo assincrono tem funcoes proprias                                    |
+| `SalasPage`                                       | ganha a secao de quizzes abertos; a listagem de salas ao vivo filtra `modo = 'ao_vivo'` |
+
+---
+
+## 8. Telas (dona: front-end)
+
+| Rota                              | Arquivo                            | Quem       |
+| --------------------------------- | ---------------------------------- | ---------- |
+| `/dashboard/quizzes-abertos`      | `src/pages/QuizzesAbertosPage.jsx`  | todos      |
+| `/dashboard/quiz-aberto/:codigo`  | `src/pages/JogarAbertoPage.jsx`     | aluno      |
+| `/dashboard/salas`                | `src/pages/SalasPage.jsx` (alterada) | professor  |
+| `/dashboard/entrar-sala`          | `src/pages/EntrarSalaPage.jsx` (alterada) | todos |
+
+`EntrarSalaPage` passa a rotear pelo `modo` devolvido por `entrar_sala`: `ao_vivo` vai para
+`/dashboard/jogar/:codigo`, `assincrono` vai para `/dashboard/quiz-aberto/:codigo`.

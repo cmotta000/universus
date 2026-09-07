@@ -3,7 +3,7 @@
 // Lado do aluno: digita o código que o professor projetou e cai no lobby.
 
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { entrarSala } from "../lib/partida";
 
 import "../styles/partida.css";
@@ -38,9 +38,13 @@ function EntrarSalaPage() {
       setErro("");
       setEntrando(true);
 
-      await entrarSala(limpo);
+      const info = await entrarSala(limpo);
 
-      navigate(`/dashboard/jogar/${limpo}`);
+      // O mesmo código serve aos dois modos: quem manda no destino é o
+      // `modo` que o banco devolveu, não a tela de onde o aluno veio.
+      const destino = info?.modo === "assincrono" ? "quiz-aberto" : "jogar";
+
+      navigate(`/dashboard/${destino}/${limpo}`);
     } catch (err) {
       setErro(err.message);
       setEntrando(false);
@@ -88,8 +92,11 @@ function EntrarSalaPage() {
             </form>
 
             <p className="text-light small mt-5 mb-0">
-              Ainda não tem código? Peça para o professor abrir uma sala em{" "}
-              <strong>Salas</strong>.
+              Ainda não tem código? Veja o que dá para jogar agora em{" "}
+              <Link to="/dashboard/quizzes-abertos" className="text-white">
+                Quizzes Abertos
+              </Link>
+              .
             </p>
           </div>
         </div>

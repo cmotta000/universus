@@ -318,6 +318,38 @@ max_frequency = "5s"
 # Use an external OAuth provider. The full list of providers are: `apple`, `azure`, `bitbucket`,
 # `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
 # `twitter`, `x`, `slack`, `spotify`, `workos`, `zoom`.
+# Login com Google no ambiente local.
+#
+# O painel do Supabase configura isso no projeto remoto, mas o stack
+# local nao herda nada de la: sem este bloco, o GoTrue responde
+# "Unsupported provider: provider is not enabled".
+#
+# Para ligar sao dois passos:
+#
+#   1. Coloque as credenciais em supabase/.env.local (ignorado pelo git):
+#        SUPABASE_AUTH_GOOGLE_CLIENT_ID=...apps.googleusercontent.com
+#        SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=GOCSPX-...
+#      Sao as MESMAS credenciais ja usadas no projeto remoto - estao no
+#      painel, em Authentication > Providers > Google.
+#
+#   2. No Google Cloud Console, no mesmo OAuth Client, acrescente esta
+#      URL em "Authorized redirect URIs":
+#        http://127.0.0.1:54321/auth/v1/callback
+#      Sem isso o Google recusa o retorno com redirect_uri_mismatch.
+#
+# Depois: npm run db:stop && npm run db:start
+#
+# Enquanto nao fizer os dois passos, deixe enabled = false e use
+# e-mail/senha no local - o resto do app nao depende disso.
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+redirect_uri = ""
+url = ""
+# Necessario para o fluxo de login com Google funcionar localmente.
+skip_nonce_check = true
+
 [auth.external.apple]
 enabled = false
 client_id = ""
