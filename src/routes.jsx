@@ -21,6 +21,8 @@ import DetalheSalaProfessorPage from "./pages/DetalheSalaProfessorPage";
 import TemasPage from "./pages/TemasPage";
 import RankingPage from "./pages/RankingPage";
 import SalasPage from "./pages/SalasPage";
+import TurmasPage from "./pages/TurmasPage";
+import DetalheTurmaPage from "./pages/DetalheTurmaPage";
 import PerfilPage from "./pages/PerfilPage";
 import PersonagemPage from "./pages/PersonagemPage";
 import ConfiguracoesPage from "./pages/ConfiguracoesPage";
@@ -29,6 +31,10 @@ import EntrarSalaPage from "./pages/EntrarSalaPage";
 // Partida ao vivo
 import SalaHostPage from "./pages/SalaHostPage";
 import JogarPage from "./pages/JogarPage";
+
+// Quiz aberto (assíncrono)
+import QuizzesAbertosPage from "./pages/QuizzesAbertosPage";
+import JogarAbertoPage from "./pages/JogarAbertoPage";
 
 export const router = createBrowserRouter([
   // Login
@@ -115,9 +121,39 @@ export const router = createBrowserRouter([
           </RotaProtegida>
         ),
       },
+
+      // Turmas atende os dois papéis, como "resultados": o professor
+      // administra as que criou, o aluno vê as que entrou e a vitrine
+      // das públicas. Sem RotaProtegida, portanto — quem decide o que
+      // mostrar é a própria página, e o banco só devolve o que é de
+      // quem chamou.
+      {
+        path: "turmas",
+        element: <TurmasPage />,
+      },
+
+      // :turmaId aceita também o pseudo-id "sem-turma", que abre para o
+      // professor as salas que ficaram sem turma nenhuma.
+      {
+        path: "turmas/:turmaId",
+        element: <DetalheTurmaPage />,
+      },
       {
         path: "entrar-sala",
         element: <EntrarSalaPage />,
+      },
+
+      // Vitrine dos quizzes abertos: aluno e professor veem a mesma lista
+      {
+        path: "quizzes-abertos",
+        element: <QuizzesAbertosPage />,
+      },
+
+      // Partida assíncrona. Sem RotaProtegida: quem publicou a sala é
+      // barrado pelo próprio banco, em entrar_sala.
+      {
+        path: "quiz-aberto/:codigo",
+        element: <JogarAbertoPage />,
       },
 
       // Painel do professor durante a partida
