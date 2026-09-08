@@ -68,6 +68,18 @@ function Sidebar() {
           </NavLink>
         )}
 
+        {/* Turmas serve aos dois: o professor administra, o aluno entra
+            pelo convite e joga os quizzes de dentro. */}
+        <NavLink to="/dashboard/turmas" className="sidebar-link">
+          <i className="fas fa-graduation-cap"></i>
+          <span>Turmas</span>
+        </NavLink>
+
+        <NavLink to="/dashboard/quizzes-abertos" className="sidebar-link">
+          <i className="fas fa-door-open"></i>
+          <span>Quizzes Abertos</span>
+        </NavLink>
+
         <NavLink to="/dashboard/entrar-sala" className="sidebar-link">
           <i className="fas fa-gamepad"></i>
           <span>Entrar em Sala</span>

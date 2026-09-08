@@ -4,6 +4,9 @@
 // auth.uid() dentro do banco, entao o professor so enxerga as proprias
 // salas e o aluno que chamar recebe lista vazia - nao existe parametro
 // de "de quem sao os dados" para alguem forjar.
+//
+// A turma (public.turmas) apenas refina POR CIMA desse recorte: entrar
+// numa turma nunca amplia o que o professor ve, so estreita.
 
 import { supabase } from "./supabaseClient";
 
@@ -15,10 +18,38 @@ async function chamar(nome, parametros) {
   return data;
 }
 
+// O recorte viaja pela tela como um valor unico de <select> ou como um
+// parametro de rota, porque os dois so carregam um valor. Sao tres
+// estados e o banco os recebe como um par de parametros:
+//
+//   TODAS     ("" ou null) -> nenhum filtro
+//   SEM_TURMA              -> so as salas soltas
+//   "<uuid>"               -> so as salas daquela turma
+//
+// Traduzir num lugar so evita a tela ter que lembrar da combinacao
+// (p_turma_id, p_sem_turma) em cinco chamadas diferentes.
+export const TODAS = "";
+export const SEM_TURMA = "sem-turma";
+
+function filtroDeTurma(turma) {
+  if (turma === SEM_TURMA) {
+    return { p_turma_id: null, p_sem_turma: true };
+  }
+
+  return { p_turma_id: turma || null, p_sem_turma: false };
+}
+
+// As turmas em si (criar, convidar, administrar, entrar) moram em
+// lib/turmas.js: elas atendem os dois papeis, e aqui so vivem os
+// relatorios do professor.
+//
+// "Todas" e "Sem turma" nao sao turmas: sao recortes que a tela
+// acrescenta ao seletor, nao linhas de public.turmas.
+
 // KPIs do topo do painel. Vem como jsonb unico para a tela nao precisar
 // somar nada.
-export async function resumoProfessor() {
-  const resumo = await chamar("resumo_professor");
+export async function resumoProfessor(turma = TODAS) {
+  const resumo = await chamar("resumo_professor", filtroDeTurma(turma));
 
   return (
     resumo ?? {
@@ -36,8 +67,13 @@ export async function resumoProfessor() {
 
 // Uma linha por sala aberta pelo professor, da mais recente para a mais
 // antiga.
-export async function partidasDoProfessor(limite = 50) {
-  return (await chamar("partidas_do_professor", { p_limite: limite })) ?? [];
+export async function partidasDoProfessor(limite = 50, turma = TODAS) {
+  return (
+    (await chamar("partidas_do_professor", {
+      p_limite: limite,
+      ...filtroDeTurma(turma),
+    })) ?? []
+  );
 }
 
 // Placar da sala + acerto por pergunta + distribuicao das alternativas.
@@ -47,8 +83,10 @@ export function detalheSalaProfessor(salaId) {
 }
 
 // Aproveitamento da turma por materia/subcategoria, pior primeiro.
-export async function desempenhoProfessorPorTema() {
-  return (await chamar("desempenho_professor_por_tema")) ?? [];
+export async function desempenhoProfessorPorTema(turma = TODAS) {
+  return (
+    (await chamar("desempenho_professor_por_tema", filtroDeTurma(turma))) ?? []
+  );
 }
 
 // Uma linha por pergunta ja respondida nas salas do professor, com o
@@ -58,13 +96,21 @@ export async function desempenhoProfessorPorTema() {
 //
 // `minimo` e o piso de respostas para arriscar um veredito: abaixo dele
 // o banco devolve dificuldade_observada nula em vez de rotular no ruido.
-export async function dificuldadeObservada(minimo = 10) {
+export async function dificuldadeObservada(minimo = 10, turma = TODAS) {
   return (
-    (await chamar("dificuldade_observada_professor", { p_minimo: minimo })) ?? []
+    (await chamar("dificuldade_observada_professor", {
+      p_minimo: minimo,
+      ...filtroDeTurma(turma),
+    })) ?? []
   );
 }
 
 // Todos os alunos que ja passaram pelas salas do professor, somados.
-export async function alunosDoProfessor(limite = 100) {
-  return (await chamar("alunos_do_professor", { p_limite: limite })) ?? [];
+export async function alunosDoProfessor(limite = 100, turma = TODAS) {
+  return (
+    (await chamar("alunos_do_professor", {
+      p_limite: limite,
+      ...filtroDeTurma(turma),
+    })) ?? []
+  );
 }

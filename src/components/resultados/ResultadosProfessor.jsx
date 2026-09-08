@@ -6,12 +6,15 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  SEM_TURMA,
+  TODAS,
   alunosDoProfessor,
   desempenhoProfessorPorTema,
   dificuldadeObservada,
   partidasDoProfessor,
   resumoProfessor,
 } from "../../lib/professor";
+import { minhasTurmas, moverSalaParaTurma } from "../../lib/turmas";
 import { formatarData } from "../../lib/relatorios";
 import CartaoKpi from "../ui/CartaoKpi";
 import BarraAproveitamento from "../ui/BarraAproveitamento";
@@ -37,23 +40,38 @@ const LIMITE_ALUNOS = 100;
 // primeira semana, alto o bastante para não rotular no ruído.
 const MINIMO_RESPOSTAS = 10;
 
-function SeloEstado({ estado }) {
+// A tabela mistura os dois modos de jogo, então o selo precisa dizer de
+// qual se trata: uma sala assíncrona no ar não está "ao vivo".
+function SeloEstado({ estado, modo }) {
   const encerrada = estado === "encerrada";
+  const aberto = !encerrada && modo === "assincrono";
+
+  const texto = encerrada ? "encerrada" : aberto ? "aberto" : "ao vivo";
 
   return (
     <span
       className="badge"
       style={{
-        background: encerrada ? "rgba(255,255,255,.12)" : "rgba(16,185,129,.25)",
+        background: encerrada
+          ? "rgba(255,255,255,.12)"
+          : aberto
+            ? "rgba(59,130,246,.25)"
+            : "rgba(16,185,129,.25)",
         color: "#fff",
       }}
     >
-      {encerrada ? "encerrada" : "ao vivo"}
+      {texto}
     </span>
   );
 }
 
-function ResultadosProfessor() {
+// `turmaFixa` trava o painel numa turma e some com o seletor: é assim
+// que a página de uma turma reaproveita este componente inteiro, em vez
+// de existir um segundo painel quase igual que sai de sincronia com este
+// no primeiro ajuste.
+//
+// Sem ela, o painel é o global de sempre, com o seletor no topo.
+function ResultadosProfessor({ turmaFixa = null }) {
   const [resumo, setResumo] = useState(null);
   const [partidas, setPartidas] = useState([]);
   const [temas, setTemas] = useState([]);
@@ -62,21 +80,59 @@ function ResultadosProfessor() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
 
+  const [turmas, setTurmas] = useState([]);
+  const [turmaEscolhida, setTurmaEscolhida] = useState(TODAS);
+
+  // Arquivar uma sala muda a lista embaixo dela, então o painel precisa
+  // recarregar depois. O contador é a única coisa que a função de mover
+  // toca — quem sabe como recarregar continua sendo o efeito.
+  const [recarga, setRecarga] = useState(0);
+  const [movendo, setMovendo] = useState(null);
+
+  // Derivada, não copiada para dentro de um state: se `turmaFixa` fosse
+  // só o valor inicial de um useState, navegar de uma turma para outra
+  // mantinha o painel na primeira, porque o estado já estava
+  // inicializado e o novo parâmetro de rota era ignorado.
+  const turma = turmaFixa ?? turmaEscolhida;
+  const fixa = turmaFixa !== null;
+
+  // A lista de turmas não depende do recorte escolhido, mas depende do
+  // `recarga`: mover uma sala muda a contagem de salas de duas turmas.
+  useEffect(() => {
+    let ativo = true;
+
+    minhasTurmas()
+      .then((lista) => {
+        if (ativo) setTurmas(lista ?? []);
+      })
+      // A falha aqui não derruba o painel: sem a lista o professor perde
+      // o seletor, mas continua vendo os resultados das salas.
+      .catch(() => {
+        if (ativo) setTurmas([]);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [recarga]);
+
   useEffect(() => {
     let ativo = true;
 
     async function carregar() {
       try {
         setErro("");
+        setCarregando(true);
 
         // Consultas independentes: em paralelo a tela abre de uma vez.
-        const [geral, lista, porTema, porPergunta, turma] = await Promise.all([
-          resumoProfessor(),
-          partidasDoProfessor(LIMITE_PARTIDAS),
-          desempenhoProfessorPorTema(),
-          dificuldadeObservada(MINIMO_RESPOSTAS),
-          alunosDoProfessor(LIMITE_ALUNOS),
-        ]);
+        const [geral, lista, porTema, porPergunta, participantes] =
+          await Promise.all([
+            resumoProfessor(turma),
+            partidasDoProfessor(LIMITE_PARTIDAS, turma),
+            desempenhoProfessorPorTema(turma),
+            dificuldadeObservada(MINIMO_RESPOSTAS, turma),
+            alunosDoProfessor(LIMITE_ALUNOS, turma),
+          ]);
 
         if (!ativo) return;
 
@@ -84,7 +140,7 @@ function ResultadosProfessor() {
         setPartidas(lista ?? []);
         setTemas(porTema ?? []);
         setPerguntas(porPergunta ?? []);
-        setAlunos(turma ?? []);
+        setAlunos(participantes ?? []);
       } catch (err) {
         if (ativo) setErro(err.message);
       } finally {
@@ -97,32 +153,140 @@ function ResultadosProfessor() {
     return () => {
       ativo = false;
     };
-  }, []);
+  }, [turma, recarga]);
+
+  async function mover(salaId, destino) {
+    try {
+      setErro("");
+      setMovendo(salaId);
+
+      await moverSalaParaTurma(salaId, destino || null);
+
+      setRecarga((n) => n + 1);
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setMovendo(null);
+    }
+  }
+
+  // O seletor fica FORA de todos os retornos antecipados. Se ele sumisse
+  // junto com o painel, escolher uma turma vazia prenderia o professor
+  // nela: não sobraria nada na tela para voltar a "Todas".
+  //
+  // Na página de uma turma ele não existe: quem manda ali é a rota, e
+  // trocar de turma é navegar, não filtrar.
+  const seletor = fixa ? null : (
+    <div className="d-flex flex-wrap align-items-center gap-2 mb-4">
+      <label
+        htmlFor="filtro-turma"
+        className="text-light small mb-0 text-nowrap"
+      >
+        🎓 Turma:
+      </label>
+
+      <select
+        id="filtro-turma"
+        className="form-select form-select-sm bg-dark text-white border-secondary"
+        style={{ maxWidth: "260px" }}
+        value={turmaEscolhida}
+        onChange={(evento) => setTurmaEscolhida(evento.target.value)}
+      >
+        <option value={TODAS}>Todas as salas</option>
+
+        {turmas.map((item) => (
+          <option key={item.turma_id} value={item.turma_id}>
+            {item.nome} ({item.salas})
+          </option>
+        ))}
+
+        <option value={SEM_TURMA}>Sem turma</option>
+      </select>
+
+      {turmaEscolhida !== TODAS && (
+        <>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-light"
+            onClick={() => setTurmaEscolhida(TODAS)}
+          >
+            Limpar filtro
+          </button>
+
+          {turmaEscolhida !== SEM_TURMA && (
+            <Link
+              to={`/dashboard/turmas/${turmaEscolhida}`}
+              className="btn btn-sm btn-outline-light"
+            >
+              Abrir a turma →
+            </Link>
+          )}
+        </>
+      )}
+    </div>
+  );
 
   if (carregando) {
-    return <p className="text-light">Carregando os dados da turma...</p>;
+    return (
+      <>
+        {seletor}
+        <p className="text-light">Carregando os dados da turma...</p>
+      </>
+    );
   }
 
   if (erro) {
-    return <div className="alert alert-danger">{erro}</div>;
+    return (
+      <>
+        {seletor}
+        <div className="alert alert-danger">{erro}</div>
+      </>
+    );
   }
 
-  const semNada = !resumo || (resumo.quizzes === 0 && resumo.salas === 0);
+  // Com uma turma escolhida, "quizzes criados" não entra na conta: o
+  // quiz é do professor e pode ter sido usado em várias turmas, então o
+  // vazio de uma turma é medido só pelas salas dela.
+  const recortado = turma !== TODAS;
+
+  const semNada = !resumo || (recortado
+    ? resumo.salas === 0
+    : resumo.quizzes === 0 && resumo.salas === 0);
 
   if (semNada) {
     return (
-      <EstadoVazio
-        icone="🧑‍🏫"
-        titulo="Sua turma ainda não jogou"
-        texto="O caminho é: criar um quiz, abrir uma sala com ele e passar o código para os alunos. Os resultados aparecem aqui assim que a primeira partida rodar."
-        acao={{ para: "/dashboard/criar-quiz", texto: "➕ Criar Quiz" }}
-      >
-        <div className="mt-3">
-          <Link to="/dashboard/jogos" className="btn btn-outline-light btn-sm">
-            Ver meus quizzes
-          </Link>
-        </div>
-      </EstadoVazio>
+      <>
+        {seletor}
+
+        {recortado ? (
+          <EstadoVazio
+            icone="🎓"
+            titulo={
+              turma === SEM_TURMA
+                ? "Nenhuma sala solta"
+                : "Essa turma ainda está vazia"
+            }
+            texto="Abra uma sala escolhendo esta turma, ou mova para cá uma sala que já existe pelo painel de resultados."
+            acao={{ para: "/dashboard/salas", texto: "🚪 Abrir uma sala" }}
+          />
+        ) : (
+          <EstadoVazio
+            icone="🧑‍🏫"
+            titulo="Sua turma ainda não jogou"
+            texto="O caminho é: criar um quiz, abrir uma sala com ele e passar o código para os alunos. Os resultados aparecem aqui assim que a primeira partida rodar."
+            acao={{ para: "/dashboard/criar-quiz", texto: "➕ Criar Quiz" }}
+          >
+            <div className="mt-3">
+              <Link
+                to="/dashboard/jogos"
+                className="btn btn-outline-light btn-sm"
+              >
+                Ver meus quizzes
+              </Link>
+            </div>
+          </EstadoVazio>
+        )}
+      </>
     );
   }
 
@@ -132,16 +296,24 @@ function ResultadosProfessor() {
 
   return (
     <>
+      {seletor}
+
       {/* KPIs da turma */}
       <div className="row g-3 mb-4">
-        <div className="col-6 col-lg-2">
-          <CartaoKpi
-            icone="📝"
-            valor={resumo.quizzes}
-            rotulo="Quizzes criados"
-            cor={CORES.lilas}
-          />
-        </div>
+        {/* Um quiz não pertence a turma nenhuma: o mesmo quiz pode ter
+            sido usado em várias. Com o recorte ligado, este KPI seria o
+            único número da linha que ignora a turma escolhida, então ele
+            sai em vez de mentir. */}
+        {!recortado && (
+          <div className="col-6 col-lg-2">
+            <CartaoKpi
+              icone="📝"
+              valor={resumo.quizzes}
+              rotulo="Quizzes criados"
+              cor={CORES.lilas}
+            />
+          </div>
+        )}
 
         <div className="col-6 col-lg-2">
           <CartaoKpi
@@ -239,6 +411,39 @@ function ResultadosProfessor() {
                         sala {partida.codigo} · {partida.total_perguntas}{" "}
                         perguntas
                       </span>
+
+                      {/* É aqui que a sala é arquivada. Um seletor no
+                          lugar de um selo estático: mostrar a turma da
+                          sala e deixar mudá-la são a mesma informação, e
+                          separar as duas em um selo mais um botão em
+                          outro canto só faria o professor procurar. */}
+                      <select
+                        className="form-select form-select-sm bg-dark text-white border-secondary mt-1"
+                        style={{ maxWidth: "180px", fontSize: ".75rem" }}
+                        value={partida.turma_id ?? ""}
+                        disabled={movendo === partida.sala_id}
+                        aria-label={`Turma da sala ${partida.codigo}`}
+                        onChange={(evento) =>
+                          mover(partida.sala_id, evento.target.value)
+                        }
+                      >
+                        {/* "Sem turma" só aparece para as salas que já
+                            estão lá — abertas antes da turma virar
+                            obrigatória. É `disabled` porque o caminho é
+                            de mão única: elas entram numa turma, mas
+                            nenhuma sala volta a ficar solta. */}
+                        {!partida.turma_id && (
+                          <option value="" disabled>
+                            📥 Sem turma (antiga)
+                          </option>
+                        )}
+
+                        {turmas.map((item) => (
+                          <option key={item.turma_id} value={item.turma_id}>
+                            🎓 {item.nome}
+                          </option>
+                        ))}
+                      </select>
                     </td>
 
                     <td className="text-light small">
@@ -250,7 +455,7 @@ function ResultadosProfessor() {
                         {formatarData(partida.criada_em)}
                       </span>
 
-                      <SeloEstado estado={partida.estado} />
+                      <SeloEstado estado={partida.estado} modo={partida.modo} />
                     </td>
 
                     <td className="text-end text-white">

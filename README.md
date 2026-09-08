@@ -43,7 +43,45 @@ Descreva sucintamente a solução planejada, o público atendido e o valor esper
 | Entregas | [entregas/README.md](entregas/README.md) |
 | Requisitos | [docs/requisitos.md](docs/requisitos.md) |
 | Arquitetura | [docs/arquitetura.md](docs/arquitetura.md) |
-| Docker, testes da imagem e deploy | [docs/DOCKER.md](docs/DOCKER.md) |
+
+## Modos de jogo
+
+| Modo | Como funciona | Quando usar |
+| --- | --- | --- |
+| **Ao vivo** | O professor abre uma sala, projeta o código e conduz a partida pergunta a pergunta. A turma responde junto, em tempo real. | Durante a aula, com todo mundo presente |
+| **Quiz aberto** | O professor publica o quiz com uma janela de tempo. Cada aluno joga quando quiser, no próprio ritmo, e retoma de onde parou. | Atividade para casa, revisão, quem faltou |
+
+Os dois modos pontuam pela mesma fórmula (100 base + até 100 de bônus por
+velocidade × combo de até 2.0x) e alimentam o mesmo ranking e os mesmos
+relatórios. O racional está no
+[ADR 0002](docs/decisoes/0002-quiz-aberto-assincrono.md) e o contrato entre
+back-end e front-end em
+[docs/CONTRATO-QUIZ-ABERTO.md](docs/CONTRATO-QUIZ-ABERTO.md).
+
+## Turmas
+
+**Toda sala nasce dentro de uma turma.** É o que mantém os resultados de cada
+grupo separados e dá ao aluno um lugar com todos os seus quizzes, em vez de um
+código avulso por vez.
+
+| | Professor | Aluno |
+| --- | --- | --- |
+| **Criar / entrar** | Cria a turma e escolhe se ela é privada 🔒 ou pública 🌐 | Entra pelo **convite** (código de 8 caracteres) ou pela **vitrine** de turmas públicas |
+| **Dentro dela** | Painel de resultados só daquela turma + lista de quem entrou | Todos os quizzes abertos da turma, para jogar quando quiser |
+
+Duas regras que valem a pena saber de cor:
+
+- **A turma organiza a navegação, não tranca a porta.** O código da *sala*
+  (6 caracteres) continua funcionando sempre, para qualquer sala, sem precisar
+  ser membro de nada. O que `privada` muda é a vitrine: os quizzes de uma turma
+  privada não são anunciados para quem não foi convidado.
+- **Código de turma tem 8 caracteres; o de sala tem 6.** Eles vivem em tabelas
+  diferentes e poderiam colidir — os tamanhos distintos evitam a ambiguidade.
+
+Salas abertas antes desta regra continuam em "Sem turma", com o histórico
+intacto; o professor pode arquivá-las uma a uma pelo painel de resultados. O
+racional completo está no
+[ADR 0003](docs/decisoes/0003-turma-como-container.md).
 
 ## Como rodar o projeto
 
@@ -59,13 +97,12 @@ Descreva sucintamente a solução planejada, o público atendido e o valor esper
 | Leitura de PDF | pdf.js (`pdfjs-dist`) |
 | Geração de questões | Edge Function `gerar-questoes` (API da Anthropic) |
 | Classificação de questões | Edge Function `classificar-questoes` (API da Anthropic) |
-| Ambiente de desenvolvimento | Docker + Supabase CLI |
+| Ambiente de desenvolvimento | Vite + Supabase CLI |
 | Lint | ESLint 10 |
 
 ### Pré-requisitos
 
-- **Docker Desktop** rodando — sobe o front e o Supabase local
-- **Node.js** — só para chamar `npm`; a versão que roda o app vem da imagem
+- **Node.js 20+** — roda o front (Vite) e a CLI do Supabase
 
 ### Passo a passo
 
@@ -84,6 +121,10 @@ npm run db:start
 cp .env.example .env
 ```
 
+> O `db:start` sobe o Supabase local pela CLI oficial. Se preferir não rodar
+> nada local, pule os passos 3 e 5 e aponte o `.env` para o projeto remoto do
+> time (ver abaixo).
+
 O passo 3 imprime a `anon key` do ambiente local. Cole no `.env`:
 
 ```
@@ -96,7 +137,7 @@ VITE_SUPABASE_ANON_KEY=<a chave impressa pelo db:start>
 
 ```bash
 # 5. Subir o front
-npm run docker:dev
+npm run dev
 ```
 
 A aplicação fica em <http://localhost:5173> e o Supabase Studio em
@@ -110,24 +151,15 @@ Para apontar o app para o Supabase **remoto** do time, troque as duas
 variáveis do `.env` pelas credenciais do painel — os dois perfis estão
 comentados no `.env.example`.
 
-Rodar sem Docker (`npm run dev`) continua funcionando, mas aí a versão do
-Node é a da sua máquina — que é justamente o que o Docker resolve.
-
-Comandos do dia a dia, como escrever migrações e problemas comuns:
-[docs/DOCKER.md](docs/DOCKER.md).
-
 ### Scripts disponíveis
 
 | Comando | O que faz |
 | --- | --- |
-| `npm run docker:dev` | Sobe o front em Docker com HMR (<http://localhost:5173>) |
-| `npm run docker:build` | Reconstrói a imagem do front (depois de mexer no `package.json`) |
-| `npm run docker:down` | Derruba o front |
 | `npm run db:start` | Sobe o Supabase local e aplica as migrações |
 | `npm run db:stop` | Derruba o Supabase local (os dados continuam lá) |
 | `npm run db:reset` | Apaga o banco local e reaplica todas as migrações do zero |
 | `npm run db:status` | Mostra portas e chaves do ambiente local |
-| `npm run dev` | Sobe o Vite direto na máquina, sem Docker |
+| `npm run dev` | Sobe o front com HMR em <http://localhost:5173> |
 | `npm run build` | Gera o build de produção em `dist/` |
 | `npm run preview` | Serve localmente o build de produção |
 | `npm run lint` | Roda o ESLint em todo o projeto |
@@ -155,19 +187,17 @@ Detalhes em [docs/UPLOAD-PDF.md](docs/UPLOAD-PDF.md).
 
 ### Deploy
 
-O mesmo `Dockerfile` gera a imagem de produção: um nginx de ~78 MB servindo
-o build estático, sem Node. Build, roteiro de testes da imagem, envio para a
-VPS, HTTPS automático e atualização de versão estão detalhados em
-[docs/DOCKER.md](docs/DOCKER.md).
+`npm run build` gera o site estático em `dist/` — HTML, CSS e JS prontos para
+qualquer hospedagem de arquivos estáticos (Vercel, Netlify, GitHub Pages ou um
+servidor web da VPS).
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.producao \
-  --profile tls up -d --build
+npm run build
+npm run preview   # confere o build localmente antes de publicar
 ```
 
 > As variáveis `VITE_*` são embutidas no bundle **durante o build**. Trocar o
-> `.env.producao` e reiniciar o container não muda nada: é preciso reconstruir
-> a imagem.
+> `.env` depois não muda nada: é preciso rodar `npm run build` de novo.
 
 ### Organização do código
 
