@@ -1,14 +1,13 @@
 // src/pages/SalasPage.jsx
 //
-// Lado do professor: os dois jeitos de colocar um quiz no ar.
-// Sala ao vivo (todo mundo junto, o professor conduz) e quiz aberto
-// (cada aluno joga quando quiser, dentro de uma janela de tempo).
+// Lado do professor: publicar um quiz. Ele escolhe a turma e a janela de
+// tempo, o banco devolve um código de 6 caracteres e cada aluno joga
+// quando quiser, no próprio ritmo, até o prazo acabar.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
-import { criarSala } from "../lib/partida";
 import { minhasTurmas } from "../lib/turmas";
 import {
   atualizarJanelaSala,
@@ -28,34 +27,24 @@ import {
 import "../styles/partida.css";
 import "../styles/quizAberto.css";
 
-const ESTADOS = {
-  lobby: { texto: "No lobby", cor: "rgba(37,99,235,.3)" },
-  pergunta: { texto: "Em andamento", cor: "rgba(16,185,129,.3)" },
-  revelacao: { texto: "Em andamento", cor: "rgba(16,185,129,.3)" },
-};
-
 function SalasPage() {
-  const navigate = useNavigate();
   const { perfil } = usePerfil();
 
   const [quizzes, setQuizzes] = useState([]);
-  const [salasAoVivo, setSalasAoVivo] = useState([]);
   const [abertos, setAbertos] = useState([]);
   const [carregando, setCarregando] = useState(true);
-  const [abrindo, setAbrindo] = useState(null);
   const [erro, setErro] = useState("");
 
-  // A secao de quizzes abertos tem erro proprio: se a listagem dela
-  // falhar, o professor ainda consegue abrir a sala ao vivo. E carrega no
-  // proprio ritmo (minhas_salas_abertas so sai depois do resto), entao
-  // tambem precisa do proprio "carregando" — senao o painel afirma
-  // "nenhum quiz aberto" enquanto a lista ainda esta a caminho.
+  // A secao de quizzes publicados tem erro proprio: se a listagem dela
+  // falhar, a lista de quizzes do professor continua utilizavel. E
+  // carrega no proprio ritmo (minhas_salas_abertas so sai depois do
+  // resto), entao tambem precisa do proprio "carregando" — senao o painel
+  // afirma "nenhum quiz aberto" enquanto a lista ainda esta a caminho.
   const [erroAbertos, setErroAbertos] = useState("");
   const [carregandoAbertos, setCarregandoAbertos] = useState(true);
 
-  // Turma em que a proxima sala vai nascer. "" = sem turma. Vale para os
-  // dois modos de jogo. Criar e renomear turma e na tela de Turmas: aqui
-  // so se escolhe.
+  // Turma em que a proxima sala vai nascer. "" = nenhuma escolhida.
+  // Criar e renomear turma e na tela de Turmas: aqui so se escolhe.
   const [turmas, setTurmas] = useState([]);
   const [turma, setTurma] = useState("");
 
@@ -103,30 +92,18 @@ function SalasPage() {
 
     async function carregar() {
       try {
-        const [meusQuizzes, minhasSalas] = await Promise.all([
-          supabase
-            .from("quizzes")
-            .select(
-              "id, title, category, subcategoria, difficulty, qtd_perguntas, time_per_question"
-            )
-            .eq("creator_id", perfilId)
-            .order("created_at", { ascending: false }),
-
-          supabase
-            .from("salas")
-            .select("id, codigo, estado, total_perguntas, created_at, quizzes(title)")
-            .eq("host_id", perfilId)
-            .eq("modo", "ao_vivo")
-            .neq("estado", "encerrada")
-            .order("created_at", { ascending: false }),
-        ]);
+        const meusQuizzes = await supabase
+          .from("quizzes")
+          .select(
+            "id, title, category, subcategoria, difficulty, qtd_perguntas, time_per_question"
+          )
+          .eq("creator_id", perfilId)
+          .order("created_at", { ascending: false });
 
         if (meusQuizzes.error) throw meusQuizzes.error;
-        if (minhasSalas.error) throw minhasSalas.error;
         if (!ativo) return;
 
         setQuizzes(meusQuizzes.data ?? []);
-        setSalasAoVivo(minhasSalas.data ?? []);
         setErro("");
       } catch (err) {
         if (ativo) setErro(err.message);
@@ -145,9 +122,8 @@ function SalasPage() {
   }, [perfilId, carregarAbertos]);
 
   // As turmas do professor. Falha aqui nao derruba a tela: sem a lista o
-  // professor perde o seletor e as salas nascem sem turma, que e
-  // exatamente como era antes desta funcionalidade existir - e agora da
-  // para arrumar depois, pelo painel de resultados.
+  // professor perde o seletor e nao consegue publicar, mas a listagem do
+  // que ja esta no ar continua de pe.
   useEffect(() => {
     if (!perfilId) return undefined;
 
@@ -165,21 +141,6 @@ function SalasPage() {
       ativo = false;
     };
   }, [perfilId]);
-
-  async function abrirSala(quiz) {
-    try {
-      setErro("");
-      setAbrindo(quiz.id);
-
-      const sala = await criarSala(quiz.id, turma);
-
-      navigate(`/dashboard/sala/${sala.codigo}`);
-    } catch (err) {
-      setErro(err.message);
-      setAbrindo(null);
-    }
-  }
-
 
   // As duas rejeicoes sobem para o FormularioJanela de proposito: quem
   // submeteu esta olhando para o formulario, e o topo da pagina fica
@@ -259,9 +220,8 @@ function SalasPage() {
         <h1 className="display-6 fw-bold text-white mb-1">Salas 🎮</h1>
 
         <p className="text-light mb-0">
-          <strong>Sala ao vivo</strong>: a turma joga junto e você conduz as
-          perguntas. <strong>Quiz aberto</strong>: cada aluno joga quando
-          quiser, dentro do prazo que você definir.
+          Publique um quiz para uma turma e defina o prazo. Cada aluno joga
+          quando quiser, no próprio ritmo, e retoma de onde parou.
         </p>
       </div>
 
@@ -311,55 +271,9 @@ function SalasPage() {
         </div>
       )}
 
-      {/* ---------------- SALAS AO VIVO ---------------- */}
-      {salasAoVivo.length > 0 && (
-        <div className="partida-painel p-4 mb-4">
-          <h2 className="h4 mb-3">Salas ao vivo</h2>
-
-          <div className="d-flex flex-column gap-2">
-            {salasAoVivo.map((sala) => (
-              <div
-                key={sala.id}
-                className="d-flex flex-wrap align-items-center gap-3 p-3"
-                style={{ background: "rgba(255,255,255,.04)", borderRadius: "14px" }}
-              >
-                <span
-                  className="fw-bold"
-                  style={{ fontSize: "1.3rem", letterSpacing: ".15em", color: "#A78BFA" }}
-                >
-                  {sala.codigo}
-                </span>
-
-                <span className="text-white flex-grow-1">
-                  {sala.quizzes?.title ?? "Quiz"}
-                </span>
-
-                <span
-                  className="badge"
-                  style={{
-                    background: ESTADOS[sala.estado]?.cor ?? "rgba(255,255,255,.12)",
-                    color: "#fff",
-                  }}
-                >
-                  {ESTADOS[sala.estado]?.texto ?? sala.estado}
-                </span>
-
-                <Link
-                  to={`/dashboard/sala/${sala.codigo}`}
-                  className="partida-botao"
-                  style={{ padding: "8px 18px" }}
-                >
-                  Voltar ao controle
-                </Link>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* ---------------- QUIZZES ABERTOS ---------------- */}
       <div className="partida-painel p-4 mb-4">
-        <h2 className="h4 mb-1">Quizzes abertos</h2>
+        <h2 className="h4 mb-1">Quizzes no ar</h2>
 
         <p className="text-light small mb-3">
           Publicados para os alunos jogarem no próprio ritmo até o prazo acabar.
@@ -371,8 +285,8 @@ function SalasPage() {
           <p className="text-light mb-0">Carregando seus quizzes abertos...</p>
         ) : abertos.length === 0 ? (
           <p className="text-light mb-0">
-            Nenhum quiz aberto ainda. Publique um abaixo e mande o código para a
-            turma.
+            Nenhum quiz publicado ainda. Publique um abaixo e mande o código
+            para a turma.
           </p>
         ) : (
           <div className="d-flex flex-column gap-3">
@@ -492,8 +406,8 @@ function SalasPage() {
       <h2 className="h4 mb-1">Meus quizzes</h2>
 
       <p className="text-light small mb-3">
-        Toda sala fica dentro de uma turma — é o que mantém os resultados
-        separados e dá ao aluno um lugar com todos os seus quizzes.
+        Todo quiz publicado fica dentro de uma turma — é o que mantém os
+        resultados separados e dá ao aluno um lugar com todos os seus quizzes.
       </p>
 
       <div className="partida-painel p-3 mb-4">
@@ -502,7 +416,7 @@ function SalasPage() {
             htmlFor="turma-nova-sala"
             className="text-light small mb-0 text-nowrap"
           >
-            🎓 Abrir para:
+            🎓 Publicar para:
           </label>
 
           <select
@@ -537,8 +451,8 @@ function SalasPage() {
         {!turma && (
           <p className="small mb-0 mt-2 text-warning">
             {turmas.length === 0
-              ? "Crie uma turma antes de abrir a sala — é onde os alunos vão encontrar o quiz."
-              : "Escolha a turma acima para liberar os botões de abrir e publicar."}
+              ? "Crie uma turma antes de publicar — é onde os alunos vão encontrar o quiz."
+              : "Escolha a turma acima para liberar o botão de publicar."}
           </p>
         )}
       </div>
@@ -552,7 +466,7 @@ function SalasPage() {
           <h3 className="h4">Você ainda não criou nenhum quiz</h3>
 
           <p className="text-light">
-            Crie um quiz primeiro e depois volte aqui para abrir a sala.
+            Crie um quiz primeiro e depois volte aqui para publicá-lo.
           </p>
 
           <Link to="/dashboard/criar-quiz" className="partida-botao">
@@ -580,30 +494,20 @@ function SalasPage() {
                 </p>
 
                 <div className="mt-auto d-flex flex-column gap-2">
-                  {/* Sem turma escolhida os dois caminhos estão fechados:
-                      o banco recusaria de qualquer jeito, e um botão que
-                      só serve para produzir erro é pior do que um botão
-                      desligado com o motivo escrito acima. */}
+                  {/* Sem turma escolhida o caminho está fechado: o banco
+                      recusaria de qualquer jeito, e um botão que só serve
+                      para produzir erro é pior do que um botão desligado
+                      com o motivo escrito acima. */}
                   <button
                     type="button"
                     className="partida-botao"
-                    disabled={abrindo === quiz.id || !turma}
-                    title={!turma ? "Escolha uma turma primeiro" : undefined}
-                    onClick={() => abrirSala(quiz)}
-                  >
-                    {abrindo === quiz.id ? "Abrindo..." : "🚀 Abrir sala ao vivo"}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="partida-botao partida-botao-claro"
                     disabled={!turma}
                     title={!turma ? "Escolha uma turma primeiro" : undefined}
                     onClick={() =>
                       setFormQuiz(formQuiz === quiz.id ? null : quiz.id)
                     }
                   >
-                    {formQuiz === quiz.id ? "Cancelar" : "🚪 Publicar quiz aberto"}
+                    {formQuiz === quiz.id ? "Cancelar" : "🚪 Publicar quiz"}
                   </button>
                 </div>
 

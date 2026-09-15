@@ -1,6 +1,6 @@
 // src/components/partida/SeloCombo.jsx
 
-import { multiplicadorDoCombo } from "../../lib/partida";
+import { multiplicadorDoCombo } from "../../lib/pontuacao";
 
 function SeloCombo({ streak = 0 }) {
   const multiplicador = multiplicadorDoCombo(streak);

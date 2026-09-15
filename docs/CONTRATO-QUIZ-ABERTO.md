@@ -1,4 +1,4 @@
-# Contrato: Quiz Aberto (modo assincrono)
+# Contrato: Quiz Aberto
 
 Documento de acordo entre back-end (Supabase) e front-end (React). O back-end **entrega**
 exatamente estas funcoes; o front-end **consome** exatamente estes nomes e campos. Ninguem
@@ -6,27 +6,41 @@ inventa campo novo sem atualizar este arquivo.
 
 Mesmo formato do `CONTRATO-RANKING-RESULTADOS.md`.
 
+> **Atualizado em 2026-09-15 — o modo ao vivo nao existe mais.**
+> Este documento nasceu descrevendo o quiz aberto como o *segundo* modo de jogo.
+> Depois do [ADR 0004](decisoes/0004-remover-modo-ao-vivo.md) ele e o **unico**: as
+> RPCs `criar_sala`, `iniciar_partida`, `revelar_resposta`, `proxima_pergunta`,
+> `encerrar_partida`, `responder_pergunta` e `pergunta_da_sala` foram removidas, os
+> estados `lobby`/`pergunta`/`revelacao` deixaram de existir e `src/lib/partida.js`
+> foi apagado. As secoes abaixo ja refletem isso; as mencoes ao modo antigo que
+> sobraram estao marcadas como historico.
+
 ---
 
 ## 0. Por que existe
 
-A partida ao vivo (`salas` em modo `ao_vivo`) exige professor e turma na mesma hora: o
-professor avanca a pergunta e todo mundo responde junto. A P.O. definiu que o quiz **nao
-precisa ser em tempo real** e que a feature principal e o quiz **ficar aberto** para o aluno
-jogar quando quiser, dentro de uma **janela de tempo** definida pelo professor.
+*Historico:* o Universus comecou com a **partida ao vivo**, que exigia professor e turma na
+mesma hora — o professor avancava a pergunta e todo mundo respondia junto. A P.O. definiu
+que o quiz **nao precisa ser em tempo real** e que a feature principal e o quiz **ficar
+aberto** para o aluno jogar quando quiser, dentro de uma **janela de tempo** definida pelo
+professor. Em 2026-09-15 o modo ao vivo foi removido de vez
+([ADR 0004](decisoes/0004-remover-modo-ao-vivo.md)) e sobrou so o que este documento
+descreve.
 
 Decisao de arquitetura: **reaproveitar as mesmas tabelas** (`salas`, `sala_jogadores`,
-`sala_respostas`) com uma coluna `modo`, em vez de criar um segundo modelo de dados. Assim
-ranking (`ranking_geral`), historico do aluno (`meu_historico`), desempenho por tema
+`sala_respostas`), em vez de criar um segundo modelo de dados. Assim ranking
+(`ranking_geral`), historico do aluno (`meu_historico`), desempenho por tema
 (`meu_desempenho_temas`) e o painel do professor (`detalhe_sala_professor`,
 `partidas_do_professor`) continuam funcionando **sem alteracao**, porque todos leem dessas
 tres tabelas e nenhum deles filtra por `estado`.
 
 Vocabulario:
 
-- **sala ao vivo** — o que ja existe. `modo = 'ao_vivo'`.
-- **quiz aberto / sala aberta** — o novo modo. `modo = 'assincrono'`, `estado = 'aberta'`.
+- **quiz aberto / sala aberta** — a unidade de jogo. `modo = 'assincrono'`,
+  `estado = 'aberta'`.
 - **janela** — o par `abre_em` / `fecha_em` da sala aberta.
+- **sala ao vivo** — arquivo. Linhas com `modo = 'ao_vivo'`, todas `encerrada`, que
+  seguem alimentando ranking e relatorios. Nao ha como criar uma nova.
 
 ---
 
@@ -36,32 +50,34 @@ Vocabulario:
 
 | Tabela           | Coluna                 | Tipo        | Observacao                                                              |
 | ---------------- | ---------------------- | ----------- | ----------------------------------------------------------------------- |
-| `salas`          | `modo`                 | text        | `'ao_vivo'` (default) ou `'assincrono'`. NOT NULL, com CHECK             |
+| `salas`          | `modo`                 | text        | `'assincrono'` (default). O CHECK ainda aceita `'ao_vivo'` para as linhas arquivadas |
 | `salas`          | `abre_em`              | timestamptz | nullable. `null` = ja esta aberto                                       |
 | `salas`          | `fecha_em`             | timestamptz | nullable. `null` = sem prazo, so fecha quando o professor encerrar       |
-| `sala_jogadores` | `pergunta_index`       | int         | NOT NULL default 0. Progresso **individual** do aluno no modo assincrono |
+| `sala_jogadores` | `pergunta_index`       | int         | NOT NULL default 0. Progresso **individual** do aluno                   |
 | `sala_jogadores` | `pergunta_iniciada_em` | timestamptz | nullable. Quando a pergunta atual foi entregue para **este** aluno       |
 | `sala_jogadores` | `finalizado_em`        | timestamptz | nullable. Preenchido quando o aluno termina (ou e finalizado no prazo)   |
 
-### 1.2 Alteracao de constraint
+### 1.2 Estados da sala
 
-`salas.estado` passa a aceitar o valor `'aberta'`:
+Sao dois, e so dois:
 
 ```sql
 alter table public.salas drop constraint if exists salas_estado_check;
 alter table public.salas add constraint salas_estado_check
-  check (estado in ('lobby', 'pergunta', 'revelacao', 'encerrada', 'aberta'));
+  check (estado in ('aberta', 'encerrada'));
 ```
 
-Estados por modo:
+| estado      | significado                                           |
+| ----------- | ----------------------------------------------------- |
+| `aberta`    | dentro da janela; o aluno pode entrar, jogar e retomar |
+| `encerrada` | o prazo acabou ou o professor encerrou; so leitura     |
 
-| modo          | estados possiveis                            |
-| ------------- | -------------------------------------------- |
-| `ao_vivo`     | `lobby` -> `pergunta` <-> `revelacao` -> `encerrada` |
-| `assincrono`  | `aberta` -> `encerrada`                      |
+Ciclo: `aberta` -> `encerrada`, sem volta.
 
-No modo assincrono `salas.pergunta_index` e `salas.pergunta_iniciada_em` **nao sao usados**
-(ficam em 0/null). Quem manda e o `pergunta_index` de cada linha de `sala_jogadores`.
+*Historico:* os estados `lobby`, `pergunta` e `revelacao` existiam so no modo ao vivo e
+foram removidos junto com ele. As colunas `salas.pergunta_index` e
+`salas.pergunta_iniciada_em` — o relogio do anfitriao — tambem sairam. Quem manda e o
+`pergunta_index` de cada linha de `sala_jogadores`: o relogio e de cada aluno.
 
 ### 1.3 Indices
 
@@ -95,7 +111,7 @@ returns boolean language sql stable security definer
 set search_path = public, pg_temp
 as $$
   select
-    -- assincrono: este aluno ja respondeu esta pergunta
+    -- este aluno ja respondeu esta pergunta
     exists (
       select 1
         from public.alternativas a
@@ -103,7 +119,7 @@ as $$
         join public.sala_jogadores sj on sj.id = sr.jogador_id
        where a.id = p_alternativa and sj.player_id = auth.uid()
     )
-    -- ao vivo: a sala em que ele joga ja revelou ou encerrou
+    -- ou a sala em que ele jogou ja encerrou (revisao pos-jogo)
     or exists (
       select 1
         from public.alternativas a
@@ -112,7 +128,7 @@ as $$
         join public.sala_jogadores sj on sj.sala_id = s.id
        where a.id = p_alternativa
          and sj.player_id = auth.uid()
-         and s.estado in ('revelacao', 'encerrada')
+         and s.estado = 'encerrada'
     );
 $$;
 
@@ -124,8 +140,8 @@ create policy alternativas_select on public.alternativas
   using (private.is_pergunta_owner(pergunta_id) or private.alternativa_revelada(id));
 ```
 
-Nao quebra nada porque quem serve pergunta durante o jogo (`pergunta_da_sala`,
-`pergunta_aberta`) e `SECURITY DEFINER` e ignora RLS. O unico leitor direto da tabela e
+Nao quebra nada porque quem serve pergunta durante o jogo (`pergunta_aberta`) e
+`SECURITY DEFINER` e ignora RLS. O unico leitor direto da tabela e
 `meuDetalhePartida` (`src/lib/relatorios.js`), que so le perguntas que o aluno **ja
 respondeu** — coberto pelo primeiro ramo.
 
@@ -163,13 +179,14 @@ Consumidores atuais continuam funcionando: `contarRespostas` roda como anfitriao
 
 ## 2. Camada JS (dona: back-end)
 
-O front-end **nunca** chama `supabase.rpc` direto. Modulo novo:
+O front-end **nunca** chama `supabase.rpc` direto. Modulos:
 
-- `src/lib/salaAberta.js` — tudo do quiz aberto (professor e aluno)
+- `src/lib/salaAberta.js` — **tudo** do jogo (professor e aluno), inclusive `entrarSala`
+- `src/lib/pontuacao.js` — so formulas (pontos, XP, nivel, cores das alternativas). Nao
+  fala com o Supabase
 
-`src/lib/partida.js` continua sendo o modulo do ao vivo e **nao muda**, com uma unica
-excecao: `entrarSala` passa a devolver `modo`/`estado`/`finalizado` (campos novos, nada
-removido).
+*Historico:* `src/lib/partida.js`, o modulo do ao vivo, foi apagado. `entrarSala` foi
+para `salaAberta.js` e as formulas para `pontuacao.js`.
 
 Toda funcao devolve dado pronto e lanca `Error` com mensagem em portugues quando falha.
 
@@ -186,11 +203,11 @@ Regras:
 - exige `auth.uid()`;
 - **`p_turma_id` e obrigatorio** e precisa ser uma turma do proprio professor — toda
   sala nasce dentro de uma turma (ver [ADR 0003](decisoes/0003-turma-como-container.md));
-- o quiz precisa ser do professor **ou** ter `visibilidade = 'publico'` (mesma regra de `criar_sala`);
+- o quiz precisa ser do professor **ou** ter `visibilidade = 'publico'`;
 - o quiz precisa ter pelo menos uma pergunta;
 - `p_fecha_em`, quando informado, precisa ser maior que `now()` e maior que `p_abre_em`;
-- gera `codigo` de 6 caracteres pelo mesmo alfabeto sem ambiguidade de `criar_sala`;
-- `total_perguntas` e `tempo_por_pergunta` copiados do quiz, igual ao ao vivo.
+- gera `codigo` de 6 caracteres por um alfabeto sem ambiguidade (sem `0`/`O`, sem `1`/`I`);
+- `total_perguntas` e `tempo_por_pergunta` copiados do quiz.
 
 O parametro mantem `default null` de proposito: se ele fosse obrigatorio na
 assinatura, uma chamada sem o campo morreria com `function not found` (404 do
@@ -330,23 +347,25 @@ quizzesDaTurma(turmaId)     // lib/turmas.js     -> mesmo formato, uma turma so
 
 ## 5. Aluno: jogar
 
-### RPC `entrar_sala(p_codigo text)` — **alterada**
+### RPC `entrar_sala(p_codigo text)`
 
-Continua sendo a unica porta de entrada por codigo, para os dois modos. O retorno ganha
-campos (nenhum campo antigo sai):
+A unica porta de entrada por codigo.
 
 ```json
 {
   "sala_id": "uuid",
   "jogador_id": "uuid",
   "codigo": "ABC123",
-  "modo": "ao_vivo | assincrono",
-  "estado": "lobby | pergunta | revelacao | aberta | encerrada",
+  "modo": "assincrono",
+  "estado": "aberta | encerrada",
   "finalizado": false
 }
 ```
 
-Comportamento no modo `assincrono`:
+`modo` sai **sempre** `'assincrono'`: a chave sobreviveu a remocao do modo ao vivo so
+para nao quebrar quem ja lia esse JSON. Nao ha mais roteamento por modo.
+
+Comportamento:
 
 - entra a qualquer momento enquanto a janela estiver aberta (nao existe "a partida ja comecou");
 - reentrada sempre permitida — o aluno retoma de onde parou;
@@ -355,7 +374,8 @@ Comportamento no modo `assincrono`:
 - depois de `fecha_em` ou com `estado = 'encerrada'`: erro `'Esse quiz ja foi encerrado.'`;
 - o anfitriao continua sem poder jogar a propria sala.
 
-O comportamento do modo `ao_vivo` **nao muda**.
+Uma sala ao vivo arquivada esta sempre em `encerrada`, entao cai na guarda do prazo e
+devolve `'Esse quiz ja foi encerrado.'` — que e exatamente o que ela e.
 
 ### RPC `pergunta_aberta(p_sala_id uuid)`
 
@@ -398,7 +418,8 @@ Nas chamadas seguintes (F5, reconexao) devolve o mesmo `iniciada_em` — recarre
 
 Unica porta de escrita da resposta. `p_alternativa_id` pode ser `null` (tempo esgotado).
 
-Pontuacao **identica** a do ao vivo, para o ranking continuar comparavel:
+Pontuacao (as mesmas contas repetidas em `src/lib/pontuacao.js`, so para a tela poder
+mostrar o resultado antes de o servidor responder):
 
 - base 100;
 - bonus de tempo de ate +100, proporcional ao tempo que sobrou do limite **daquele aluno**
@@ -485,9 +506,8 @@ vezes e o desfariam 30 vezes, e a sala nunca sairia de `'aberta'`.
 ### 6.3 Guardas e permissoes
 
 Toda funcao publica leva `revoke all ... from public, anon` + `grant execute ... to
-authenticated`. Isso vale tambem para as duas funcoes do ao vivo que esta migration
-reescreve (`entrar_sala`, `encerrar_partida`), que nasceram sem `grant` e portanto com
-`EXECUTE` para `PUBLIC`.
+authenticated`. Isso valeu tambem para `entrar_sala`, que nasceu sem `grant` e portanto
+com `EXECUTE` para `PUBLIC`.
 
 Guarda de sessao: `auth.uid()` **nunca** pode ser comparado sozinho. `v_sala.host_id <>
 auth.uid()` com `auth.uid()` nulo devolve `NULL`, e `if NULL then` nao dispara — a
@@ -503,11 +523,12 @@ Caso contrario:
    `correct_answers` = acertos, `status = 'concluido'`, `pergunta_atual_index` = quantas
    respondeu, `completed_at = now()`);
 2. credita XP no perfil: `xp += round(pontos / 10)`, `nivel = floor(xp / 500) + 1` — mesma
-   conta de `encerrar_partida` e de `xpDaPartida` no JS;
+   conta de `xpDaPartida` em `src/lib/pontuacao.js`;
 3. grava `finalizado_em = now()`.
 
-`encerrar_partida` (ao vivo) passa a usar o mesmo helper, o que de quebra torna o encerramento
-da partida ao vivo idempotente.
+E o **unico** lugar do banco que credita XP. Tres caminhos chegam nele (ultima pergunta
+respondida, botao "encerrar e ver resultado", fechamento da janela) e nenhum paga duas
+vezes.
 
 ---
 
@@ -520,8 +541,8 @@ da partida ao vivo idempotente.
 | `partidas_do_professor`, `resumo_professor`       | nenhum — as salas abertas passam a aparecer junto                                  |
 | `detalhe_sala_professor`                          | nenhum — agrega das mesmas tabelas                                                 |
 | `meuDetalhePartida` (`src/lib/relatorios.js`)     | **muda**: hoje exige `sala.estado === 'encerrada'`. Passa a liberar tambem quando o aluno tem `finalizado_em` |
-| `pergunta_da_sala`, `responder_pergunta` (ao vivo)| nenhum — o modo assincrono tem funcoes proprias                                    |
-| `SalasPage`                                       | ganha a secao de quizzes abertos; a listagem de salas ao vivo filtra `modo = 'ao_vivo'` |
+| `SalasPage`                                       | e a tela de publicar. A secao "Salas ao vivo" e o botao "Abrir sala ao vivo" foram removidos |
+| `PesquisaPage`                                    | o botao "Abrir sala" virou "Publicar quiz" (publica agora, sem prazo)              |
 
 ---
 
@@ -531,8 +552,11 @@ da partida ao vivo idempotente.
 | --------------------------------- | ---------------------------------- | ---------- |
 | `/dashboard/quizzes-abertos`      | `src/pages/QuizzesAbertosPage.jsx`  | todos      |
 | `/dashboard/quiz-aberto/:codigo`  | `src/pages/JogarAbertoPage.jsx`     | aluno      |
-| `/dashboard/salas`                | `src/pages/SalasPage.jsx` (alterada) | professor  |
-| `/dashboard/entrar-sala`          | `src/pages/EntrarSalaPage.jsx` (alterada) | todos |
+| `/dashboard/salas`                | `src/pages/SalasPage.jsx`           | professor  |
+| `/dashboard/entrar-sala`          | `src/pages/EntrarSalaPage.jsx`      | todos      |
 
-`EntrarSalaPage` passa a rotear pelo `modo` devolvido por `entrar_sala`: `ao_vivo` vai para
-`/dashboard/jogar/:codigo`, `assincrono` vai para `/dashboard/quiz-aberto/:codigo`.
+`EntrarSalaPage` nao roteia mais por modo: todo codigo valido leva a
+`/dashboard/quiz-aberto/:codigo`.
+
+*Historico:* as rotas `/dashboard/sala/:codigo` (painel do anfitriao) e
+`/dashboard/jogar/:codigo` (tela do aluno ao vivo) nao existem mais.

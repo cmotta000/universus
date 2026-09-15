@@ -40,13 +40,13 @@ const LIMITE_ALUNOS = 100;
 // primeira semana, alto o bastante para não rotular no ruído.
 const MINIMO_RESPOSTAS = 10;
 
-// A tabela mistura os dois modos de jogo, então o selo precisa dizer de
-// qual se trata: uma sala assíncrona no ar não está "ao vivo".
-function SeloEstado({ estado, modo }) {
+// Só há dois estados desde a remoção do modo ao vivo (ADR 0004): o quiz
+// está aberto para os alunos ou já fechou. Salas ao vivo antigas ficaram
+// no histórico, todas encerradas, e caem no primeiro caso.
+function SeloEstado({ estado }) {
   const encerrada = estado === "encerrada";
-  const aberto = !encerrada && modo === "assincrono";
 
-  const texto = encerrada ? "encerrada" : aberto ? "aberto" : "ao vivo";
+  const texto = encerrada ? "encerrada" : "aberto";
 
   return (
     <span
@@ -54,9 +54,7 @@ function SeloEstado({ estado, modo }) {
       style={{
         background: encerrada
           ? "rgba(255,255,255,.12)"
-          : aberto
-            ? "rgba(59,130,246,.25)"
-            : "rgba(16,185,129,.25)",
+          : "rgba(59,130,246,.25)",
         color: "#fff",
       }}
     >
@@ -273,7 +271,7 @@ function ResultadosProfessor({ turmaFixa = null }) {
           <EstadoVazio
             icone="🧑‍🏫"
             titulo="Sua turma ainda não jogou"
-            texto="O caminho é: criar um quiz, abrir uma sala com ele e passar o código para os alunos. Os resultados aparecem aqui assim que a primeira partida rodar."
+            texto="O caminho é: criar um quiz, publicá-lo para uma turma e passar o código para os alunos. Os resultados aparecem aqui assim que o primeiro aluno jogar."
             acao={{ para: "/dashboard/criar-quiz", texto: "➕ Criar Quiz" }}
           >
             <div className="mt-3">
@@ -455,7 +453,7 @@ function ResultadosProfessor({ turmaFixa = null }) {
                         {formatarData(partida.criada_em)}
                       </span>
 
-                      <SeloEstado estado={partida.estado} modo={partida.modo} />
+                      <SeloEstado estado={partida.estado} />
                     </td>
 
                     <td className="text-end text-white">
