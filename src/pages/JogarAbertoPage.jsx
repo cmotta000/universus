@@ -1,9 +1,9 @@
 // src/pages/JogarAbertoPage.jsx
 //
-// Partida do modo assincrono: o aluno joga sozinho, no proprio ritmo,
-// enquanto a janela do professor estiver aberta. Cada passo e um clique
-// dele — nao existe Realtime nem polling aqui, porque ninguem mais
-// participa desta partida.
+// A partida do aluno: ele joga sozinho, no proprio ritmo, enquanto a
+// janela do professor estiver aberta. Cada passo e um clique dele — nao
+// existe Realtime nem polling aqui, porque ninguem mais participa desta
+// partida.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -11,8 +11,9 @@ import { usePerfil } from "../hooks/usePerfil";
 import BarraTempo from "../components/partida/BarraTempo";
 import CartaoAlternativa from "../components/partida/CartaoAlternativa";
 import SeloCombo from "../components/partida/SeloCombo";
-import { entrarSala, nivelDoXp, progressoDoNivel, XP_POR_NIVEL } from "../lib/partida";
+import { nivelDoXp, progressoDoNivel, XP_POR_NIVEL } from "../lib/pontuacao";
 import {
+  entrarSala,
   finalizarParticipacao,
   perguntaAberta,
   responderAberta,

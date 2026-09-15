@@ -2,7 +2,14 @@
 
 ## Status
 
-Aprovado
+Aprovado — **parcialmente substituído** pelo
+[ADR 0004](0004-remover-modo-ao-vivo.md).
+
+A decisão de fundo (o quiz é assíncrono; cada aluno tem o próprio relógio) continua
+valendo e é hoje o único modo de jogo. O que caiu foi a premissa de que os **dois**
+modos conviveriam: o modo ao vivo foi removido em 2026-09-15. Leia este ADR como o
+registro de por que o assíncrono existe, e o 0004 como o registro de por que ele
+ficou sozinho.
 
 ## Data
 
