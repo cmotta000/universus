@@ -129,6 +129,6 @@ salas arquivadas fora da vitrine do aluno.
 - [ADR 0003 — Turma como container](0003-turma-como-container.md)
 - [Contrato do quiz aberto](../CONTRATO-QUIZ-ABERTO.md)
 - [Roteiro de gamificação](../ROTEIRO-GAMIFICACAO.md)
-- Migração: `supabase/migrations/20260915120000_remover_partida_ao_vivo.sql`
+- Migração: `supabase/migrations/20260915233245_remover_partida_ao_vivo.sql`
 - Migração original do modo removido, mantida no histórico:
-  `supabase/migrations/20260805120000_partida_ao_vivo.sql`
+  `supabase/migrations/20260805210509_partida_ao_vivo_funcoes.sql`

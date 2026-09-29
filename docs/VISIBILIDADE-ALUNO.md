@@ -73,7 +73,7 @@ banco não resolve — a API REST do Supabase fica exposta com a mesma chave ano
 `professor_id = auth.uid()`. Nenhuma das duas olha `role`.
 
 **B2 — Aluno pode abrir sala e conduzir a partida.**
-`criar_sala()` (migração `20260805120000_partida_ao_vivo.sql:141-154`) só checa se
+`criar_sala()` (migração `20260805210509_partida_ao_vivo_funcoes.sql`) só checa se
 há sessão e se o quiz é dele ou público. Um aluno logado abre sala de qualquer quiz
 público e vira host, com acesso a `iniciar_partida`, `revelar_resposta` e
 `proxima_pergunta`.

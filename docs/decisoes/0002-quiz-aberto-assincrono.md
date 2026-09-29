@@ -164,5 +164,5 @@ Três correções de autorização entraram no mesmo pacote:
 
 - [Contrato Quiz Aberto](../CONTRATO-QUIZ-ABERTO.md)
 - [Contrato Ranking e Resultados](../CONTRATO-RANKING-RESULTADOS.md)
-- `supabase/migrations/20260805120000_partida_ao_vivo.sql` — o modo ao vivo
+- `supabase/migrations/20260805210509_partida_ao_vivo_funcoes.sql` — o modo ao vivo
 - `supabase/migrations/20260906120000_quiz_aberto_assincrono.sql` — esta decisão em SQL
