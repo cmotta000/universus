@@ -177,6 +177,28 @@ export async function congelarTempoAberta(salaId) {
   });
 }
 
+// Ajuda das cartas (migration 20260928120000_cartas_ajuda_remoto): uma
+// vez por partida o aluno vira uma carta e o banco elimina `quantidade`
+// alternativas erradas (0 a 3) da pergunta atual. O indice vai junto
+// pelo mesmo motivo de responderAberta: o banco recusa se a pergunta ja
+// mudou. Devolve `{ quantidade, eliminadas: [id, ...] }`.
+export function usarCartas(salaId, perguntaIndex, quantidade) {
+  return chamar("usar_cartas", {
+    p_sala_id: salaId,
+    p_pergunta_index: perguntaIndex,
+    p_quantidade: quantidade,
+  });
+}
+
+// pergunta_aberta nao traz o estado das cartas, entao a tela pergunta a
+// parte para restaurar tudo depois de um F5 (migration
+// 20260929232941_cartas_guardar_eliminadas). Devolve
+// `{ usadas, pergunta_index, eliminadas: [id, ...] }`; `eliminadas` so
+// vale enquanto `pergunta_index` for a pergunta na tela.
+export function estadoCartas(salaId) {
+  return chamar("estado_cartas", { p_sala_id: salaId });
+}
+
 // "Encerrar e ver resultado": entrega o que fez sem responder o resto.
 // Idempotente — o duplo clique no botão não credita XP duas vezes.
 export function finalizarParticipacao(salaId) {
