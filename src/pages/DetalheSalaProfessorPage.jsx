@@ -132,7 +132,7 @@ function DetalheSalaProfessorPage() {
               color: "#fff",
             }}
           >
-            {encerrada ? "encerrada" : "ao vivo"}
+            {encerrada ? "encerrada" : "aberto"}
           </span>
         </div>
 
@@ -152,8 +152,8 @@ function DetalheSalaProfessorPage() {
             borderRadius: "16px",
           }}
         >
-          Essa partida ainda está em andamento — os números mudam até a sala
-          ser encerrada.
+          Esse quiz ainda está aberto — os números mudam até o prazo acabar
+          ou você encerrar.
         </div>
       )}
 

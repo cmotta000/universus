@@ -137,10 +137,10 @@ function HomePage() {
               <div className="card-body text-center py-5">
                 <i className="fas fa-gamepad fa-4x mb-4"></i>
 
-                <h3>Entrar em Sala</h3>
+                <h3>Entrar com Código</h3>
 
                 <p>
-                  Digite um código e participe de um quiz.
+                  Digite o código do professor e jogue quando quiser.
                 </p>
               </div>
             </div>

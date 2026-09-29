@@ -1,10 +1,11 @@
 // src/pages/EntrarSalaPage.jsx
 //
-// Lado do aluno: digita o código que o professor projetou e cai no lobby.
+// Lado do aluno: digita o código que o professor passou e cai direto na
+// primeira pergunta.
 
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { entrarSala } from "../lib/partida";
+import { entrarSala } from "../lib/salaAberta";
 
 import "../styles/partida.css";
 
@@ -38,13 +39,13 @@ function EntrarSalaPage() {
       setErro("");
       setEntrando(true);
 
-      const info = await entrarSala(limpo);
+      // Entrar é idempotente: quem já estava na sala volta para ela, com
+      // o progresso onde parou. Por isso dá para chamar antes de navegar,
+      // e o erro do banco ("Esse quiz já foi encerrado.") aparece aqui,
+      // em vez de já dentro da partida.
+      await entrarSala(limpo);
 
-      // O mesmo código serve aos dois modos: quem manda no destino é o
-      // `modo` que o banco devolveu, não a tela de onde o aluno veio.
-      const destino = info?.modo === "assincrono" ? "quiz-aberto" : "jogar";
-
-      navigate(`/dashboard/${destino}/${limpo}`);
+      navigate(`/dashboard/quiz-aberto/${limpo}`);
     } catch (err) {
       setErro(err.message);
       setEntrando(false);
@@ -64,11 +65,11 @@ function EntrarSalaPage() {
             <div style={{ fontSize: "3.5rem", lineHeight: 1 }}>🎮</div>
 
             <h1 className="display-6 fw-bold text-white mt-3 mb-2">
-              Entrar em Sala
+              Entrar com Código
             </h1>
 
             <p className="text-light mb-5">
-              Digite o código que apareceu na tela do professor.
+              Digite o código de 6 caracteres que o professor passou.
             </p>
 
             {erro && <div className="alert alert-danger">{erro}</div>}
@@ -87,7 +88,7 @@ function EntrarSalaPage() {
               />
 
               <button className="partida-botao px-5" disabled={entrando}>
-                {entrando ? "Entrando..." : "🚀 Entrar na partida"}
+                {entrando ? "Entrando..." : "🚀 Começar a jogar"}
               </button>
             </form>
 

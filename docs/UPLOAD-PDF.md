@@ -438,7 +438,7 @@ supabase functions deploy gerar-questoes
 supabase functions deploy classificar-questoes
 ```
 
-4. Aplicar a migration `20260816120000_dificuldade_por_pergunta.sql`.
+4. Aplicar as migrations `20260816152809` a `20260816153020` (dificuldade por pergunta).
 
 No **ambiente local** a chave nao passa pelo painel:
 coloque-a em `supabase/.env.local` (ignorado pelo git) e o `npm run db:start` a
