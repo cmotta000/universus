@@ -57,3 +57,6 @@ temp/
 
 # Claude Code (configuração local, não versionar)
 .claude/
+
+# Clone aninhado do proprio repo (era um gitlink sem .gitmodules)
+/universus/

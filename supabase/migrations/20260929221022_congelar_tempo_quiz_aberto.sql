@@ -1,4 +1,21 @@
-DECLARE
+-- Congelar o Tempo (quiz aberto) - Universus
+--
+-- Ajuda de uso unico por partida: pausa o cronometro da pergunta atual
+-- por 5 segundos. A funcao e o estado ja existiam no banco (aplicados
+-- pelo SQL Editor); esta migration os registra no historico. Tudo aqui e
+-- idempotente.
+
+alter table public.sala_jogadores
+  add column if not exists congelamento_usado       boolean not null default false,
+  add column if not exists congelamento_iniciado_em timestamptz,
+  add column if not exists congelamento_ate         timestamptz;
+
+create or replace function public.congelar_tempo_aberta(p_sala_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path to 'public', 'private'
+as $function$DECLARE
   v_jog sala_jogadores%ROWTYPE;
   v_sala salas%ROWTYPE;
   v_q record;
@@ -153,4 +170,10 @@ END IF;
       now() + make_interval(secs => v_duracao_segundos)
   );
 
-END;
+END;$function$;
+
+-- Mesmo padrao das outras RPCs: so usuario logado executa.
+revoke all on function public.congelar_tempo_aberta(uuid) from public, anon;
+grant execute on function public.congelar_tempo_aberta(uuid) to authenticated;
+
+notify pgrst, 'reload schema';

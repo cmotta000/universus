@@ -100,8 +100,8 @@ ali, nunca lido para isso.
 ## Links relacionados
 
 - Guia da entrega (comece por aqui): `docs/DIFICULDADE-POR-PERGUNTA.md`
-- Migration: `supabase/migrations/20260816120000_dificuldade_por_pergunta.sql`
+- Migration: `supabase/migrations/20260816152852_criar_quiz_completo_dificuldade_por_pergunta.sql`
 - Rubrica compartilhada: `supabase/functions/_shared/dificuldade.ts`
 - Fluxo de upload e classificação: `docs/UPLOAD-PDF.md`
 - Migration que criou a subcategoria (mesmo desenho de herança):
-  `supabase/migrations/20260811120000_subcategoria_quiz_pergunta.sql`
+  `supabase/migrations/20260811145401_subcategoria_quiz_pergunta.sql`

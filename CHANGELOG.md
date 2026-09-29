@@ -26,7 +26,7 @@ Racional em [ADR 0004](docs/decisoes/0004-remover-modo-ao-vivo.md).
 - `EntrarSalaPage` não roteia mais por modo: todo código leva ao quiz aberto.
 - `partida.css` perdeu as regras do lobby, do placar ao vivo e do código projetado.
 
-**Banco** (`20260915120000_remover_partida_ao_vivo.sql`)
+**Banco** (`20260915233245_remover_partida_ao_vivo.sql`)
 
 - Removidas as RPCs `criar_sala`, `iniciar_partida`, `revelar_resposta`,
   `proxima_pergunta`, `encerrar_partida`, `responder_pergunta` e
