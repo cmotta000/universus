@@ -1,27 +1,27 @@
 // src/pages/PesquisaPage.jsx
 
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
-import { criarSala } from "../lib/partida";
+import { criarSalaAberta } from "../lib/salaAberta";
 import { minhasTurmas } from "../lib/turmas";
 
 // Cores usadas só para dar identidade visual aos cards.
 const CORES = ["#7C3AED", "#2563EB", "#EC4899", "#10B981", "#F59E0B"];
 
 function PesquisaPage() {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { perfil } = usePerfil();
 
-  // Quem abre a sala e o professor. O aluno entra pelo codigo.
+  // Quem publica o quiz e o professor. O aluno entra pelo codigo.
   const ehProfessor = perfil?.role === "professor";
 
   const [quizzes, setQuizzes] = useState([]);
   const [searchTerm, setSearchTerm] = useState(searchParams.get("q") ?? "");
   const [carregando, setCarregando] = useState(true);
-  const [abrindo, setAbrindo] = useState(null);
+  const [publicando, setPublicando] = useState(null);
+  const [publicado, setPublicado] = useState(null);
   const [erro, setErro] = useState("");
 
   // Era daqui que saíam as salas órfãs: esta tela abria sala sem
@@ -99,18 +99,26 @@ function PesquisaPage() {
     setSearchParams(searchTerm.trim() ? { q: searchTerm.trim() } : {});
   }
 
-  // Abre uma sala ao vivo desse quiz e leva quem clicou para o controle.
-  async function abrirSala(quiz) {
+  // Publica o quiz para a turma escolhida, aberto na hora e sem prazo de
+  // fechamento. Quem quiser agendar a janela usa a tela de Salas, que tem
+  // o formulário completo; aqui o valor é o atalho: achou o quiz na
+  // vitrine, põe no ar em um clique.
+  async function publicar(quiz) {
     try {
       setErro("");
-      setAbrindo(quiz.id);
+      setPublicando(quiz.id);
 
-      const sala = await criarSala(quiz.id, turma);
+      const sala = await criarSalaAberta(quiz.id, {
+        abreEm: new Date(),
+        fechaEm: null,
+        turmaId: turma,
+      });
 
-      navigate(`/dashboard/sala/${sala.codigo}`);
+      setPublicado({ codigo: sala.codigo, titulo: quiz.title });
     } catch (err) {
       setErro(err.message);
-      setAbrindo(null);
+    } finally {
+      setPublicando(null);
     }
   }
 
@@ -141,11 +149,11 @@ function PesquisaPage() {
         />
       </form>
 
-      {/* Só o professor abre sala, então só ele vê a escolha da turma. */}
+      {/* Só o professor publica, então só ele vê a escolha da turma. */}
       {ehProfessor && (
         <div className="d-flex flex-wrap justify-content-center align-items-center gap-2 mb-4">
           <label htmlFor="turma-pesquisa" className="text-light small mb-0">
-            🎓 Abrir as salas para:
+            🎓 Publicar para:
           </label>
 
           <select
@@ -179,6 +187,27 @@ function PesquisaPage() {
 
       {erro && <div className="alert alert-danger">{erro}</div>}
 
+      {/* Código recém-publicado, para mandar no grupo da turma */}
+      {publicado && (
+        <div className="alert alert-success d-flex flex-wrap align-items-center gap-3">
+          <span>
+            <strong>{publicado.titulo}</strong> publicado. Código:{" "}
+            <strong style={{ letterSpacing: ".15em" }}>{publicado.codigo}</strong>
+          </span>
+
+          <Link to="/dashboard/salas" className="btn btn-sm btn-outline-dark">
+            Ver em Salas
+          </Link>
+
+          <button
+            type="button"
+            className="btn-close ms-auto"
+            aria-label="Fechar aviso de publicação"
+            onClick={() => setPublicado(null)}
+          ></button>
+        </div>
+      )}
+
       {/* Listagem de quizzes */}
       {carregando ? (
         <p className="text-center text-light">Buscando quizzes...</p>
@@ -201,7 +230,7 @@ function PesquisaPage() {
                     <h3>{quiz.title}</h3>
 
                     {/* Matéria · assunto ajuda a escolher o quiz certo antes
-                        de abrir a sala. */}
+                        de publicar. */}
                     <p className="small mb-2">
                       <span
                         className="badge"
@@ -231,15 +260,15 @@ function PesquisaPage() {
                       <button
                         className="btn btn-light mt-3"
                         style={{ borderRadius: "20px" }}
-                        disabled={abrindo === quiz.id || !turma}
+                        disabled={publicando === quiz.id || !turma}
                         title={
                           !turma ? "Escolha a turma no topo da página" : undefined
                         }
-                        onClick={() => abrirSala(quiz)}
+                        onClick={() => publicar(quiz)}
                       >
-                        {abrindo === quiz.id
-                          ? "Abrindo sala..."
-                          : "🚀 Abrir sala"}
+                        {publicando === quiz.id
+                          ? "Publicando..."
+                          : "🚪 Publicar quiz"}
                       </button>
                     ) : (
                       <p className="small mb-0 mt-3 opacity-75">

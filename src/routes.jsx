@@ -28,11 +28,7 @@ import PersonagemPage from "./pages/PersonagemPage";
 import ConfiguracoesPage from "./pages/ConfiguracoesPage";
 import EntrarSalaPage from "./pages/EntrarSalaPage";
 
-// Partida ao vivo
-import SalaHostPage from "./pages/SalaHostPage";
-import JogarPage from "./pages/JogarPage";
-
-// Quiz aberto (assíncrono)
+// Quiz aberto — o único modo de jogo desde o ADR 0004
 import QuizzesAbertosPage from "./pages/QuizzesAbertosPage";
 import JogarAbertoPage from "./pages/JogarAbertoPage";
 
@@ -149,27 +145,11 @@ export const router = createBrowserRouter([
         element: <QuizzesAbertosPage />,
       },
 
-      // Partida assíncrona. Sem RotaProtegida: quem publicou a sala é
+      // A partida do aluno. Sem RotaProtegida: quem publicou a sala é
       // barrado pelo próprio banco, em entrar_sala.
       {
         path: "quiz-aberto/:codigo",
         element: <JogarAbertoPage />,
-      },
-
-      // Painel do professor durante a partida
-      {
-        path: "sala/:codigo",
-        element: (
-          <RotaProtegida papel="professor">
-            <SalaHostPage />
-          </RotaProtegida>
-        ),
-      },
-
-      // Tela do aluno durante a partida
-      {
-        path: "jogar/:codigo",
-        element: <JogarPage />,
       },
       {
         path: "personagem",

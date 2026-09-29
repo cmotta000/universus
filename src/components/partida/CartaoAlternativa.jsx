@@ -1,6 +1,6 @@
 // src/components/partida/CartaoAlternativa.jsx
 
-import { CORES_ALTERNATIVA, LETRAS_ALTERNATIVA } from "../../lib/partida";
+import { CORES_ALTERNATIVA, LETRAS_ALTERNATIVA } from "../../lib/pontuacao";
 
 function CartaoAlternativa({
   alternativa,

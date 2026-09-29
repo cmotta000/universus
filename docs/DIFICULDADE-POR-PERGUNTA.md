@@ -16,7 +16,7 @@ Duas descobertas mudaram o tamanho do trabalho:
 
 - **A subcategoria já estava pronta ponta a ponta.** Colunas, formulário,
   herança e agregações do ranking já existiam desde a migration
-  `20260811120000`. Só faltava preencher nas questões vindas de PDF.
+  `20260811145401`. Só faltava preencher nas questões vindas de PDF.
 - **A coluna `perguntas.dificuldade` já existia no banco**, com `CHECK` e tudo —
   mas `criar_quiz_completo` carimbava nela a dificuldade **do quiz**, igual para
   todas. A coluna existia sem nunca variar.
@@ -64,7 +64,7 @@ alunos) são mais baratas **e** mais confiáveis.
 
 ## 3. O que mudou, por camada
 
-### 3.1 Banco — `20260816120000_dificuldade_por_pergunta.sql`
+### 3.1 Banco — `20260816152852_criar_quiz_completo_dificuldade_por_pergunta.sql`
 
 **`criar_quiz_completo` aceita dificuldade por pergunta.** O campo viaja dentro
 de `p_perguntas` (que já era `jsonb`), então **a assinatura da função não mudou**
@@ -333,7 +333,7 @@ Para ficar explícito, e para você decidir se entra em outra sprint:
 **Novos**
 
 ```
-supabase/migrations/20260816120000_dificuldade_por_pergunta.sql
+supabase/migrations/20260816152852_criar_quiz_completo_dificuldade_por_pergunta.sql
 supabase/functions/_shared/dificuldade.ts        rubrica + normalizadores
 supabase/functions/_shared/tempo.ts              ehTimeout
 supabase/functions/classificar-questoes/index.ts

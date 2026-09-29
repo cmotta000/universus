@@ -9,22 +9,33 @@ isso deve ser implementado no front (React) e no banco (Supabase/Postgres).
 - **Status:** especificação. Nada abaixo está implementado ainda — a auditoria da
   seção 2 descreve o estado atual do código.
 
+> **Nota de 2026-09-15 — o modo ao vivo não existe mais.**
+> Este documento foi escrito quando o Universus tinha dois modos de jogo. Com o
+> [ADR 0004](decisoes/0004-remover-modo-ao-vivo.md) sobrou o quiz aberto, e vários
+> achados daqui deixaram de ter alvo: `criar_sala`, `iniciar_partida`,
+> `revelar_resposta`, `proxima_pergunta`, `responder_pergunta`, `pergunta_da_sala`
+> e `encerrar_partida` foram **removidas do banco**, junto com as telas
+> `SalaHostPage` e `JogarPage`. Não há mais "revelação": o gabarito sai quando o
+> aluno responde (`responder_aberta`) ou quando a sala encerra. Leia as seções
+> abaixo como o registro da auditoria que motivou o aperto de RLS — o aperto ficou,
+> a superfície encolheu.
+
 ---
 
 ## 1. Princípio
 
 > O aluno é **consumidor** de conteúdo e **dono** dos próprios dados.
-> Ele nunca cria conteúdo pedagógico, nunca conduz partida e nunca enxerga
-> dado de outro aluno além do que é público por natureza (placar e ranking).
+> Ele nunca cria conteúdo pedagógico, nunca publica quiz e nunca enxerga
+> dado de outro aluno além do que é público por natureza (ranking).
 
 Três regras derivam disso:
 
-1. **Autoria é do professor.** Criar quiz, criar pergunta, abrir sala, conduzir
-   partida — nada disso aparece para o aluno.
+1. **Autoria é do professor.** Criar quiz, criar pergunta, publicar para uma turma
+   — nada disso aparece para o aluno.
 2. **Histórico é privado.** Relatórios, respostas, acertos e erros do aluno só são
    visíveis para ele e para o professor dono do quiz.
-3. **Gabarito só depois da revelação.** O aluno nunca consegue ler
-   `alternativas.correta` antes de o professor revelar a resposta — nem pela tela,
+3. **Gabarito só depois de responder.** O aluno nunca consegue ler
+   `alternativas.correta` antes de ter respondido aquela pergunta — nem pela tela,
    nem pela API.
 
 ---
@@ -62,7 +73,7 @@ banco não resolve — a API REST do Supabase fica exposta com a mesma chave ano
 `professor_id = auth.uid()`. Nenhuma das duas olha `role`.
 
 **B2 — Aluno pode abrir sala e conduzir a partida.**
-`criar_sala()` (migração `20260805120000_partida_ao_vivo.sql:141-154`) só checa se
+`criar_sala()` (migração `20260805210509_partida_ao_vivo_funcoes.sql`) só checa se
 há sessão e se o quiz é dele ou público. Um aluno logado abre sala de qualquer quiz
 público e vira host, com acesso a `iniciar_partida`, `revelar_resposta` e
 `proxima_pergunta`.
@@ -117,14 +128,13 @@ usuários está legível — a tela de Ranking só precisa de `name`, `xp`, `niv
 
 | Ação | Tela | Fonte de dados |
 |---|---|---|
-| Entrar em sala pelo código | `EntrarSalaPage` | RPC `entrar_sala(codigo)` |
-| Jogar a partida ao vivo | `JogarPage` | RPCs `pergunta_da_sala`, `responder_pergunta` |
+| Entrar com o código do quiz | `EntrarSalaPage` | RPC `entrar_sala(codigo)` |
+| Jogar o quiz aberto | `JogarAbertoPage` | RPCs `pergunta_aberta`, `responder_aberta` |
 | Ver histórico das próprias partidas | **Meus Resultados** (nova) | `quiz_attempts` + `salas` |
 | Rever pergunta a pergunta o que respondeu | **Detalhe da Partida** (nova) | `sala_respostas` (só as dele) |
 | Ver desempenho por tema | **Meus Temas** (nova) | `perguntas.categoria` agregada |
 | Explorar quizzes públicos | `PesquisaPage` (sem "Abrir sala") | `quizzes` com `visibilidade = 'publico'` |
 | Ver ranking geral | `RankingPage` | view `ranking_publico` |
-| Ver placar da sala em que está | `JogarPage` | `sala_jogadores` da sala dele |
 | Editar nome e avatar | `PerfilPage`, `PersonagemPage` | `profiles` (colunas permitidas) |
 | Ver XP, nível e conquistas | `PerfilPage` | `profiles`, `usuario_conquistas` |
 | Ver turmas de que participa | **Minhas Turmas** (nova, fase 3) | `turma_alunos` + `turmas` |
@@ -298,7 +308,7 @@ destacada (`RankingPage.jsx:86-92`).
 
 Já mostra XP, nível e papel. Acrescentar:
 
-- Barra de progresso até o próximo nível (`progressoDoNivel()` de `src/lib/partida.js:26`)
+- Barra de progresso até o próximo nível (`progressoDoNivel()` de `src/lib/pontuacao.js`)
 - Conquistas obtidas (`usuario_conquistas` + `conquistas`)
 - Data de entrada (`created_at`)
 
@@ -466,7 +476,7 @@ Nenhum arquivo de migração existente deve ser editado.
 |---|---|
 | `src/components/RotaProtegida.jsx` | Guard de rota por papel |
 | `src/hooks/useEhAluno.js` | Açúcar sobre `usePerfil()` |
-| `src/lib/relatorios.js` | Chamadas das RPCs da seção 6.4, no mesmo estilo de `src/lib/partida.js` |
+| `src/lib/relatorios.js` | Chamadas das RPCs da seção 6.4, no mesmo estilo de `src/lib/salaAberta.js` |
 | `src/pages/DetalhePartidaPage.jsx` | Tela 5.3 |
 | `src/pages/TemasPage.jsx` | Tela 5.4 |
 | `supabase/migrations/<ts>_visibilidade_aluno.sql` | Seção 6 inteira |
@@ -486,7 +496,7 @@ Nenhum arquivo de migração existente deve ser editado.
 
 **Reaproveitar, não reescrever:** `Placar`, `CartaoAlternativa`, `XPBar`, `Card`,
 `usePerfil()`, e as funções `xpDaPartida` / `nivelDoXp` / `progressoDoNivel` /
-`multiplicadorDoCombo` de `src/lib/partida.js`.
+`multiplicadorDoCombo` de `src/lib/pontuacao.js`.
 
 ---
 

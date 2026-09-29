@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { quizzesDaTurma } from "../../lib/turmas";
-import { entrarSala } from "../../lib/partida";
+import { entrarSala } from "../../lib/salaAberta";
 import CartaoQuizAberto from "../quizAberto/CartaoQuizAberto";
 import EstadoVazio from "../ui/EstadoVazio";
 

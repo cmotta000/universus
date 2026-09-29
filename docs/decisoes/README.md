@@ -3,3 +3,10 @@
 Esta pasta concentra os ADRs do repositório. Use esses registros para documentar as decisões relevantes do projeto, com contexto, escolha feita e impacto esperado.
 
 Crie um novo ADR sempre que uma decisão alterar escopo, processo, arquitetura, integração, critério avaliativo ou qualquer outro ponto que precise de histórico consultável.
+
+| ADR | Decisão | Status |
+| --- | --- | --- |
+| [0001](0001-dificuldade-sem-machine-learning.md) | Dificuldade observada sem machine learning | Aprovado |
+| [0002](0002-quiz-aberto-assincrono.md) | Quiz aberto: modo assíncrono sobre as tabelas da partida ao vivo | Aprovado, parcialmente substituído pelo 0004 |
+| [0003](0003-turma-como-container.md) | Turma como o lugar onde o aluno entra | Aprovado |
+| [0004](0004-remover-modo-ao-vivo.md) | Remover o modo ao vivo: um modo de jogo só | Aprovado |

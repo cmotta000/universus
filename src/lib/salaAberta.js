@@ -1,16 +1,12 @@
 // src/lib/salaAberta.js
 //
-// Quiz aberto (modo assíncrono): o professor publica o quiz com uma
-// janela de tempo e cada aluno joga quando quiser, no próprio ritmo.
+// Quiz aberto: o professor publica o quiz com uma janela de tempo e
+// cada aluno joga quando quiser, no próprio ritmo. Desde a remoção do
+// modo ao vivo (ADR 0004) este é o único jeito de jogar no Universus, e
+// este arquivo é o único cliente das RPCs de partida.
 //
-// É o irmão de partida.js: mesmas tabelas no banco, mas aqui o relógio é
-// individual — quem manda é o `pergunta_index` de cada aluno, não o da
-// sala. Por isso as RPCs são outras (`pergunta_aberta` /
-// `responder_aberta`) em vez das do modo ao vivo.
-//
-// A única porta de entrada por código continua sendo `entrarSala`, de
-// partida.js: o aluno digita o código sem saber de que tipo é a sala e o
-// banco responde com o `modo` para a tela decidir para onde ir.
+// O relógio é individual: quem manda é o `pergunta_index` de cada aluno
+// (`sala_jogadores`), não um ponteiro da sala conduzido pelo professor.
 //
 // Contrato com o back: docs/CONTRATO-QUIZ-ABERTO.md
 
@@ -77,8 +73,8 @@ function paraIso(valor) {
 
 // Publica o quiz. Devolve a linha de `salas` criada, já com o código de
 // 6 caracteres que o professor passa para a turma.
-// `turmaId` e a turma em que a sala nasce, ou null para "Sem turma".
-// Como no modo ao vivo, pode ser mudada depois por moverSalaParaTurma.
+// `turmaId` e a turma em que a sala nasce; pode ser mudada depois por
+// moverSalaParaTurma (lib/professor.js).
 export async function criarSalaAberta(
   quizId,
   { abreEm, fechaEm, turmaId } = {}
@@ -120,6 +116,18 @@ export async function minhasSalasAbertas(limite = 50) {
 
 // --- Aluno -------------------------------------------------------------
 
+// Porta de entrada por código. O aluno digita os 6 caracteres que o
+// professor passou e o banco o coloca (ou o devolve) dentro da sala.
+//
+// Devolve `{ sala_id, jogador_id, codigo, modo, estado, finalizado }`.
+// `modo` vem sempre `"assincrono"` — a chave sobreviveu à remoção do
+// modo ao vivo só para não quebrar quem já lia esse JSON. `finalizado`
+// diz se este aluno já terminou; quem já terminou entra normalmente e a
+// tela mostra o resultado, em vez de dar erro.
+export function entrarSala(codigo) {
+  return chamar("entrar_sala", { p_codigo: (codigo ?? "").trim().toUpperCase() });
+}
+
 // Vitrine: os quizzes abertos que o aluno pode jogar, o que fecha
 // primeiro na frente. Inclui os agendados (`abre_em` no futuro) — quem
 // decide como mostrar isso é a tela. Cada linha já traz o `meu_status`,
@@ -145,10 +153,27 @@ export function perguntaAberta(salaId) {
 // Envia a resposta. `alternativaId` nulo = tempo esgotado (conta como
 // erro, mas avança). O retorno já traz o gabarito, a pontuação e, se era
 // a última pergunta, o XP ganho.
-export function responderAberta(salaId, alternativaId) {
+//export function responderAberta(salaId, alternativaId) {
+  //return chamar("responder_aberta", {
+    //p_sala_id: salaId,
+    //p_alternativa_id: alternativaId ?? null,
+  //});
+//}
+
+export async function responderAberta(
+  salaId,
+  alternativaId,
+  perguntaIndex = null
+) {
   return chamar("responder_aberta", {
     p_sala_id: salaId,
     p_alternativa_id: alternativaId ?? null,
+    p_pergunta_index: perguntaIndex,
+  });
+}
+export async function congelarTempoAberta(salaId) {
+  return chamar("congelar_tempo_aberta", {
+    p_sala_id: salaId,
   });
 }
 

@@ -126,7 +126,7 @@ Uma linha por partida do aluno logado, da mais recente para a mais antiga:
 ```
 sala_id          uuid
 codigo           text
-estado           text        -- 'lobby' | 'pergunta' | 'revelacao' | 'encerrada'
+estado           text        -- 'aberta' | 'encerrada'
 jogado_em        timestamptz
 quiz_id          uuid
 quiz_titulo      text
