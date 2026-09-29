@@ -145,10 +145,27 @@ export function perguntaAberta(salaId) {
 // Envia a resposta. `alternativaId` nulo = tempo esgotado (conta como
 // erro, mas avança). O retorno já traz o gabarito, a pontuação e, se era
 // a última pergunta, o XP ganho.
-export function responderAberta(salaId, alternativaId) {
+//export function responderAberta(salaId, alternativaId) {
+  //return chamar("responder_aberta", {
+    //p_sala_id: salaId,
+    //p_alternativa_id: alternativaId ?? null,
+  //});
+//}
+
+export async function responderAberta(
+  salaId,
+  alternativaId,
+  perguntaIndex = null
+) {
   return chamar("responder_aberta", {
     p_sala_id: salaId,
     p_alternativa_id: alternativaId ?? null,
+    p_pergunta_index: perguntaIndex,
+  });
+}
+export async function congelarTempoAberta(salaId) {
+  return chamar("congelar_tempo_aberta", {
+    p_sala_id: salaId,
   });
 }
 

@@ -16,6 +16,7 @@ import {
   finalizarParticipacao,
   perguntaAberta,
   responderAberta,
+  congelarTempoAberta,
 } from "../lib/salaAberta";
 import {
   descreverAbertura,
@@ -59,6 +60,12 @@ function JogarAbertoPage() {
   const [carregando, setCarregando] = useState(true);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
+  // --- ESTADOS DO CONGELAMENTO ---
+  const [poderUsado, setPoderUsado] = useState(false);
+  const [congelando, setCongelando] = useState(false);
+  const [congelamentoIniciadoEm, setCongelamentoIniciadoEm] = useState(null);
+  const [congelamentoAte, setCongelamentoAte] = useState(null);
+  // -------------------------------
 
   // Ligado quando a pergunta chega do servidor com o tempo ja vencido.
   // Fica em estado, e nao em calculo de render, para nao virar sozinho
@@ -93,6 +100,16 @@ function JogarAbertoPage() {
     setVencidaNaAbertura(tempoJaEstourado(perguntaIniciadaEm, perguntaTempo));
   }, [perguntaIniciadaEm, perguntaTempo]);
 
+  // Sincroniza o estado do poder com o que veio do banco de dados.
+  // Se o aluno der F5 ou for para a próxima pergunta, isso garante
+  // que o botão continuará bloqueado se ele já usou na partida.
+  useEffect(() => {
+    if (dados?.jogador) {
+      // Se for true no banco, bloqueia aqui. Se for false/undefined, libera.
+      setPoderUsado(Boolean(dados.jogador.congelamento_usado));
+    }
+  }, [dados]);
+
   const carregarPergunta = useCallback(async (id) => {
     try {
       setOcupado(true);
@@ -105,6 +122,9 @@ function JogarAbertoPage() {
       setEscolhida(null);
       setResultado(null);
       setErro("");
+      // Limpa os estados do congelamento para a nova pergunta
+      setCongelamentoIniciadoEm(null);
+      setCongelamentoAte(null);
     } catch (err) {
       if (ativoRef.current) setErro(err.message);
     } finally {
@@ -144,6 +164,45 @@ function JogarAbertoPage() {
     };
   }, [codigo]);
 
+  const ativarCongelamento = async () => {
+    if (poderUsado || congelando || escolhida || ocupado || vencidaNaAbertura) return;
+
+    try {
+      setCongelando(true);
+
+      // 1. Chama o banco para registrar que usou e ganhar os segundos oficiais
+      const retorno = await congelarTempoAberta(salaId);
+      console.log(
+  "RETORNO RPC",
+  JSON.stringify(retorno, null, 2)
+);
+
+      if (!ativoRef.current) return;
+
+      // 2. CORREÇÃO DO RELÓGIO: 
+      // Em vez de pegar a hora exata do servidor (que pode ter atraso de segundos),
+      // pegamos a "duracao" que o banco devolveu (5s) e somamos na hora local da tela!
+      const agora = new Date();
+      const duracaoEmMilissegundos = (retorno.duracao || 5) * 1000;
+      const fim = new Date(agora.getTime() + duracaoEmMilissegundos);
+
+      console.log({
+        iniciado: agora.toISOString(),
+        fim: fim.toISOString(),
+        duracao: duracaoEmMilissegundos,
+      });
+
+      setCongelamentoIniciadoEm(agora.toISOString());
+      setCongelamentoAte(fim.toISOString());
+      setPoderUsado(true);
+      
+    } catch (err) {
+      console.error("ERRO REAL DO SUPABASE:", err);
+      if (ativoRef.current) setErro("Falha ao congelar: " + err.message);
+    } finally {
+      if (ativoRef.current) setCongelando(false);
+    }
+  };
   const responder = useCallback(
     async (alternativaId) => {
       if (!salaId || escolhida || ocupado) return;
@@ -434,13 +493,37 @@ function JogarAbertoPage() {
             </div>
 
             <div className="partida-painel-forte p-4 mb-4">
-              <BarraTempo
-                key={pergunta.pergunta_id}
-                iniciadaEm={pergunta.iniciada_em}
-                tempo={pergunta.tempo}
-                congelado={Boolean(escolhida) || vencidaNaAbertura}
-                aoEsgotar={tempoEsgotado}
-              />
+              <div className="d-flex align-items-center gap-3">
+                <div className="flex-grow-1">
+                  <BarraTempo
+                    key={pergunta.pergunta_id}
+                    iniciadaEm={pergunta.iniciada_em}
+                    tempo={pergunta.tempo}
+                    congelado={Boolean(escolhida) || vencidaNaAbertura}
+                    congelamentoIniciadoEm={congelamentoIniciadoEm}
+                    congelamentoAte={congelamentoAte}
+                    aoEsgotar={tempoEsgotado}
+                  />
+                </div>
+                
+                {/* Botão de Congelar */}
+                <button
+                  type="button"
+                  onClick={ativarCongelamento}
+                  disabled={poderUsado || congelando || Boolean(escolhida) || ocupado || perdeuOTempo}
+                  className="btn btn-sm d-flex align-items-center justify-content-center"
+                  style={{
+                    backgroundColor: poderUsado ? "transparent" : "#3B82F6",
+                    color: poderUsado ? "#6B7280" : "#FFF",
+                    border: poderUsado ? "1px solid #4B5563" : "none",
+                    fontWeight: "bold",
+                    minWidth: "120px",
+                    height: "38px"
+                  }}
+                >
+                  {congelando ? "⏳..." : poderUsado ? "❄️ Usado" : "❄️ Congelar"}
+                </button>
+              </div>
             </div>
 
             {/* Tempo estourado longe da tela: nada e gravado antes de o

@@ -1,66 +1,157 @@
-// src/components/partida/BarraTempo.jsx
-//
-// Conta o tempo da pergunta a partir do horario que o servidor gravou
-// em salas.pergunta_iniciada_em, para todo mundo ver o mesmo relogio.
-// As telas montam este componente com key={pergunta_id}, entao cada
-// pergunta comeca com o cronometro zerado sem precisar resetar estado.
-
 import { useEffect, useRef, useState } from "react";
 
-function segundosRestantes(iniciadaEm, tempo) {
+function segundosRestantes(
+  iniciadaEm,
+  tempo,
+  congelamentoIniciadoEm,
+  congelamentoAte
+) {
   if (!iniciadaEm) return tempo;
 
-  const passado = (Date.now() - new Date(iniciadaEm).getTime()) / 1000;
+  const agora = Date.now();
+  const inicioPergunta = new Date(iniciadaEm).getTime();
 
-  return Math.max(0, Math.min(tempo, tempo - passado));
+  let tempoCongelado = 0;
+
+  if (congelamentoIniciadoEm && congelamentoAte) {
+    const inicioCongelamento =
+      new Date(congelamentoIniciadoEm).getTime();
+
+    const fimCongelamento =
+      new Date(congelamentoAte).getTime();
+
+    tempoCongelado =
+      Math.max(
+        0,
+        Math.min(agora, fimCongelamento) -
+          inicioCongelamento
+      ) / 1000;
+  }
+
+  const passado =
+    (agora - inicioPergunta) / 1000;
+
+  return Math.max(
+    0,
+    tempo - passado + tempoCongelado
+  );
 }
 
-function BarraTempo({ iniciadaEm, tempo = 30, congelado = false, aoEsgotar }) {
+function BarraTempo({
+  iniciadaEm,
+  tempo = 30,
+  congelado = false,
+  congelamentoIniciadoEm = null,
+  congelamentoAte = null,
+  aoEsgotar,
+}) {
   const [restante, setRestante] = useState(() =>
-    segundosRestantes(iniciadaEm, tempo)
+    segundosRestantes(
+      iniciadaEm,
+      tempo,
+      congelamentoIniciadoEm,
+      congelamentoAte
+    )
   );
 
   const jaAvisou = useRef(false);
 
-  useEffect(() => {
-    if (congelado) return;
+  const congelamentoAtivo =
+    Boolean(congelamentoIniciadoEm) &&
+    Boolean(congelamentoAte) &&
+    Date.now() <
+      new Date(congelamentoAte).getTime();
 
+  useEffect(() => {
+    console.log("CONGELAMENTO", {
+      congelamentoIniciadoEm,
+      congelamentoAte,
+      congelamentoAtivo,
+      agora: new Date().toISOString(),
+    });
+  }, [
+    congelamentoIniciadoEm,
+    congelamentoAte,
+    congelamentoAtivo,
+  ]);
+
+  useEffect(() => {
     const relogio = setInterval(() => {
-      const valor = segundosRestantes(iniciadaEm, tempo);
+      const valor = segundosRestantes(
+        iniciadaEm,
+        tempo,
+        congelamentoIniciadoEm,
+        congelamentoAte
+      );
 
       setRestante(valor);
 
-      if (valor <= 0 && !jaAvisou.current) {
+      if (
+        valor <= 0 &&
+        !jaAvisou.current &&
+        !congelado &&
+        !congelamentoAtivo
+      ) {
         jaAvisou.current = true;
         aoEsgotar?.();
       }
     }, 100);
 
     return () => clearInterval(relogio);
-  }, [iniciadaEm, tempo, congelado, aoEsgotar]);
+  }, [
+    iniciadaEm,
+    tempo,
+    congelado,
+    congelamentoIniciadoEm,
+    congelamentoAte,
+    congelamentoAtivo,
+    aoEsgotar,
+  ]);
 
-  const percentual = tempo > 0 ? (restante / tempo) * 100 : 0;
-  const critico = !congelado && restante <= 5 && restante > 0;
+  const percentual =
+    tempo > 0
+      ? (restante / tempo) * 100
+      : 0;
+
+  const critico =
+    !congelado &&
+    !congelamentoAtivo &&
+    restante <= 5 &&
+    restante > 0;
 
   return (
     <div className="d-flex align-items-center gap-3">
       <span
-        className={`fw-bold ${critico ? "partida-tempo-critico" : ""}`}
+        className={`fw-bold ${
+          critico
+            ? "partida-tempo-critico"
+            : ""
+        }`}
         style={{
-          minWidth: "56px",
+          minWidth: "110px",
           fontSize: "1.4rem",
-          color: restante <= 5 ? "#EF4444" : "#fff",
+          color: congelamentoAtivo
+            ? "#60A5FA"
+            : restante <= 5
+            ? "#EF4444"
+            : "#FFF",
         }}
       >
-        {Math.ceil(restante)}s
+        {congelamentoAtivo
+          ? "❄️ CONGELADO"
+          : `${Math.ceil(restante)}s`}
       </span>
 
       <div className="partida-tempo flex-grow-1">
         <div
           className={`partida-tempo-preenchimento ${
-            critico ? "partida-tempo-critico" : ""
+            critico
+              ? "partida-tempo-critico"
+              : ""
           }`}
-          style={{ width: `${percentual}%` }}
+          style={{
+            width: `${percentual}%`,
+          }}
         />
       </div>
     </div>
