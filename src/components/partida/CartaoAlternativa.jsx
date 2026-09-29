@@ -8,6 +8,7 @@ function CartaoAlternativa({
   escolhida = false,
   revelando = false,
   desabilitada = false,
+  eliminada = false,
   aoEscolher,
 }) {
   const cor = CORES_ALTERNATIVA[indice % CORES_ALTERNATIVA.length];
@@ -22,6 +23,7 @@ function CartaoAlternativa({
     escolhida ? "partida-alternativa-escolhida" : "",
     certa ? "partida-alternativa-certa" : "",
     errada ? "partida-alternativa-errada" : "",
+    eliminada && !revelando ? "partida-alternativa-eliminada" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -31,7 +33,7 @@ function CartaoAlternativa({
       type="button"
       className={classes}
       style={{ background: cor }}
-      disabled={desabilitada}
+      disabled={desabilitada || eliminada}
       onClick={() => aoEscolher?.(alternativa)}
     >
       <span className="partida-alternativa-letra">

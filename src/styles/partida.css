@@ -247,3 +247,68 @@
         padding: 14px 16px;
     }
 }
+
+/* ---------- Cartas de ajuda ---------- */
+
+.partida-cartas-botao {
+    min-width: 120px;
+    height: 38px;
+    border: none;
+    border-radius: .375rem;
+    background: #7C3AED;
+    color: #fff;
+    font-weight: bold;
+    font-size: .875rem;
+}
+
+.partida-cartas-botao:disabled {
+    opacity: .5;
+}
+
+.partida-carta {
+    width: 72px;
+    height: 104px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    border: 2px solid rgba(255, 255, 255, .25);
+    background: linear-gradient(135deg, #7C3AED, #4C1D95);
+    color: #fff;
+    font-size: 2rem;
+    font-weight: 800;
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.partida-carta:not(:disabled):hover {
+    transform: translateY(-6px);
+    box-shadow: 0 10px 24px rgba(124, 58, 237, .45);
+}
+
+.partida-carta-virada {
+    background: #F8FAFC;
+    color: #4C1D95;
+    opacity: .45;
+    animation: partida-carta-virar .4s ease;
+}
+
+.partida-carta-escolhida {
+    opacity: 1;
+    border-color: #F59E0B;
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, .35);
+}
+
+.partida-alternativa-eliminada {
+    opacity: .2;
+    filter: grayscale(1);
+    text-decoration: line-through;
+}
+
+@keyframes partida-carta-virar {
+    from {
+        transform: rotateY(90deg);
+    }
+
+    to {
+        transform: rotateY(0);
+    }
+}
