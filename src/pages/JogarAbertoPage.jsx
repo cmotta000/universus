@@ -18,9 +18,13 @@ import {
   finalizarParticipacao,
   perguntaAberta,
   responderAberta,
+<<<<<<< Updated upstream
   congelarTempoAberta,
   usarCartas,
   estadoCartas,
+=======
+  pularAberta,
+>>>>>>> Stashed changes
 } from "../lib/salaAberta";
 import {
   descreverAbertura,
@@ -166,6 +170,34 @@ function JogarAbertoPage() {
       }
     }
   }, []);
+
+  const pular = async () => {
+    if (!salaId || ocupado || finalizado || jogador?.pulo_usado) return;
+
+    try {
+      setOcupado(true);
+      setErro("");
+
+      const retorno = await pularAberta(salaId, perguntaIndex);
+      
+      if (!ativoRef.current) return;
+
+      setEscolhida("questao-pulada");
+      setResultado(retorno);
+
+      if (retorno.finalizado) {
+        setXpFinal({
+          ganho: retorno.xp_ganho,
+          total: retorno.xp_total,
+          nivel: retorno.nivel,
+        });
+      }
+    } catch (err) {
+      if (ativoRef.current) setErro(err.message);
+    } finally {
+      if (ativoRef.current) setOcupado(false);
+    }
+  };
 
   // entrar_sala e a unica porta de entrada por codigo, nos dois modos;
   // logo depois, pergunta_aberta serve a tela inteira numa chamada so.
@@ -745,8 +777,22 @@ function JogarAbertoPage() {
               </div>
             )}
 
+            {/* Ações secundárias quando a pergunta está aberta */}
             {!resultado && (
-              <div className="d-flex justify-content-end mt-4">
+              <div className="d-flex justify-content-between align-items-center mt-4">
+                <div>
+                  {!perdeuOTempo && !jogador?.pulo_usado && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-warning text-dark fw-bold"
+                      disabled={ocupado}
+                      onClick={pular}
+                    >
+                      ⏭️ Pular questão
+                    </button>
+                  )}
+                </div>
+                
                 <button
                   type="button"
                   className="btn btn-sm btn-outline-light"
