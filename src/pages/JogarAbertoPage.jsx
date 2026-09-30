@@ -18,13 +18,7 @@ import {
   finalizarParticipacao,
   perguntaAberta,
   responderAberta,
-<<<<<<< Updated upstream
-  congelarTempoAberta,
-  usarCartas,
-  estadoCartas,
-=======
-  pularAberta,
->>>>>>> Stashed changes
+  
 } from "../lib/salaAberta";
 import {
   descreverAbertura,

@@ -125,7 +125,9 @@ export async function minhasSalasAbertas(limite = 50) {
 // diz se este aluno já terminou; quem já terminou entra normalmente e a
 // tela mostra o resultado, em vez de dar erro.
 export function entrarSala(codigo) {
-  return chamar("entrar_sala", { p_codigo: (codigo ?? "").trim().toUpperCase() });
+  return chamar("entrar_sala", {
+    p_codigo: (codigo ?? "").trim().toUpperCase(),
+  });
 }
 
 // Vitrine: os quizzes abertos que o aluno pode jogar, o que fecha
@@ -153,14 +155,6 @@ export function perguntaAberta(salaId) {
 // Envia a resposta. `alternativaId` nulo = tempo esgotado (conta como
 // erro, mas avança). O retorno já traz o gabarito, a pontuação e, se era
 // a última pergunta, o XP ganho.
-<<<<<<< Updated upstream
-//export function responderAberta(salaId, alternativaId) {
-  //return chamar("responder_aberta", {
-    //p_sala_id: salaId,
-    //p_alternativa_id: alternativaId ?? null,
-  //});
-//}
-
 export async function responderAberta(
   salaId,
   alternativaId,
@@ -170,23 +164,18 @@ export async function responderAberta(
     p_sala_id: salaId,
     p_alternativa_id: alternativaId ?? null,
     p_pergunta_index: perguntaIndex,
-=======
-export function responderAberta(salaId, alternativaId, perguntaIndex) {
-  return chamar("responder_aberta", {
-    p_sala_id: salaId,
-    p_alternativa_id: alternativaId ?? null,
-    p_pergunta_index: perguntaIndex ?? null, // <-- Corrigido para receber o índice da tela
   });
 }
 
-// Pula a questão atual. Consome o `pulo_usado` do jogador e avança para a próxima.
+// Pula a questão atual. Consome o `pulo_usado` do jogador e avança para
+// a próxima pergunta.
 export function pularAberta(salaId, perguntaIndex) {
   return chamar("pular_questao_aberta", {
     p_sala_id: salaId,
     p_pergunta_index: perguntaIndex ?? null,
->>>>>>> Stashed changes
   });
 }
+
 export async function congelarTempoAberta(salaId) {
   return chamar("congelar_tempo_aberta", {
     p_sala_id: salaId,
