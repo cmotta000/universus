@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { salasAbertas } from "../lib/salaAberta";
-import { entrarSala } from "../lib/partida";
+import { entrarSala } from "../lib/salaAberta";
 import FiltroCategoria from "../components/ui/FiltroCategoria";
 import EstadoVazio from "../components/ui/EstadoVazio";
 import CartaoQuizAberto from "../components/quizAberto/CartaoQuizAberto";

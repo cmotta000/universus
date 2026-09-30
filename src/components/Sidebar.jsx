@@ -7,7 +7,7 @@ import "../styles/sidebar.css";
 function Sidebar() {
   const { perfil } = usePerfil();
 
-  // Criar quiz, abrir sala e a lista de quizzes criados sao do professor.
+  // Criar quiz, publicar e a lista de quizzes criados sao do professor.
   // Enquanto o perfil nao carrega, trata como aluno: e melhor o professor
   // ver o menu completar do que o aluno ver o menu do professor piscar.
   const ehProfessor = perfil?.role === "professor";
@@ -82,7 +82,7 @@ function Sidebar() {
 
         <NavLink to="/dashboard/entrar-sala" className="sidebar-link">
           <i className="fas fa-gamepad"></i>
-          <span>Entrar em Sala</span>
+          <span>Entrar com Código</span>
         </NavLink>
 
         <NavLink to="/dashboard/personagem" className="sidebar-link">
