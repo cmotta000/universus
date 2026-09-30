@@ -18,7 +18,10 @@ import {
   finalizarParticipacao,
   perguntaAberta,
   responderAberta,
-  
+  congelarTempoAberta,
+  usarCartas,
+  estadoCartas,
+  pularAberta,
 } from "../lib/salaAberta";
 import {
   descreverAbertura,
