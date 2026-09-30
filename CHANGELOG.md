@@ -2,6 +2,49 @@
 
 Registre aqui as mudanças relevantes por sprint ou marco avaliativo.
 
+## Remoção do modo ao vivo
+
+O Universus passa a ter **um** modo de jogo: o quiz aberto (assíncrono). O modo em
+que o professor era orquestrador — abria a sala, projetava o código, esperava a
+turma no lobby e avançava a pergunta para todo mundo ao mesmo tempo — saiu inteiro.
+Racional em [ADR 0004](docs/decisoes/0004-remover-modo-ao-vivo.md).
+
+**Front-end**
+
+- Removidas as telas `SalaHostPage` (painel do professor durante a partida) e
+  `JogarPage` (tela do aluno ao vivo), com as rotas `/dashboard/sala/:codigo` e
+  `/dashboard/jogar/:codigo`.
+- Removidos o hook `useSala` — **o único assinante de Realtime do projeto** — e o
+  componente `Placar`.
+- `src/lib/partida.js` deixou de existir. As fórmulas de pontuação, XP e nível
+  viraram `src/lib/pontuacao.js`; `entrarSala` foi para `src/lib/salaAberta.js`,
+  que agora é o único cliente das RPCs de jogo.
+- `SalasPage` perdeu a seção "Salas ao vivo" e o botão "Abrir sala ao vivo": sobrou
+  publicar, que é o que existe.
+- `PesquisaPage` trocou "🚀 Abrir sala" por "🚪 Publicar quiz" — publica na hora,
+  sem prazo, e mostra o código.
+- `EntrarSalaPage` não roteia mais por modo: todo código leva ao quiz aberto.
+- `partida.css` perdeu as regras do lobby, do placar ao vivo e do código projetado.
+
+**Banco** (`20260915233245_remover_partida_ao_vivo.sql`)
+
+- Removidas as RPCs `criar_sala`, `iniciar_partida`, `revelar_resposta`,
+  `proxima_pergunta`, `encerrar_partida`, `responder_pergunta` e
+  `pergunta_da_sala`.
+- `entrar_sala` perdeu o galho do ao vivo. Continua devolvendo a chave `modo`, que
+  agora sai sempre `'assincrono'`.
+- `private.alternativa_revelada` não libera mais gabarito por estado `revelacao`,
+  que deixou de existir — só por `encerrada`.
+- `salas` perdeu `pergunta_index` e `pergunta_iniciada_em` (o relógio do
+  anfitrião). Os estados válidos agora são só `aberta` e `encerrada`; os defaults
+  viraram `'assincrono'` e `'aberta'`.
+- `salas`, `sala_jogadores` e `sala_respostas` saíram da publicação
+  `supabase_realtime`.
+- **Nada foi apagado.** As salas ao vivo que já rodaram continuam em `public.salas`
+  com `modo = 'ao_vivo'`, alimentando ranking e relatórios. As que ficaram presas em
+  `lobby`/`pergunta`/`revelacao` foram fechadas, sem crédito de XP — nunca chegaram
+  ao fim.
+
 ## Turmas
 
 - **Turma virou o lugar onde o aluno entra.** `public.turmas` e

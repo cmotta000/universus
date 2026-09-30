@@ -1,21 +1,26 @@
 // src/pages/JogarAbertoPage.jsx
 //
-// Partida do modo assincrono: o aluno joga sozinho, no proprio ritmo,
-// enquanto a janela do professor estiver aberta. Cada passo e um clique
-// dele — nao existe Realtime nem polling aqui, porque ninguem mais
-// participa desta partida.
+// A partida do aluno: ele joga sozinho, no proprio ritmo, enquanto a
+// janela do professor estiver aberta. Cada passo e um clique dele — nao
+// existe Realtime nem polling aqui, porque ninguem mais participa desta
+// partida.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { usePerfil } from "../hooks/usePerfil";
 import BarraTempo from "../components/partida/BarraTempo";
 import CartaoAlternativa from "../components/partida/CartaoAlternativa";
+import CartasAjuda from "../components/partida/CartasAjuda";
 import SeloCombo from "../components/partida/SeloCombo";
-import { entrarSala, nivelDoXp, progressoDoNivel, XP_POR_NIVEL } from "../lib/partida";
+import { nivelDoXp, progressoDoNivel, XP_POR_NIVEL } from "../lib/pontuacao";
 import {
+  entrarSala,
   finalizarParticipacao,
   perguntaAberta,
   responderAberta,
+  congelarTempoAberta,
+  usarCartas,
+  estadoCartas,
 } from "../lib/salaAberta";
 import {
   descreverAbertura,
@@ -46,6 +51,19 @@ function tempoJaEstourado(iniciadaEm, tempo) {
   return Date.now() - inicio > (tempo ?? 0) * 1000;
 }
 
+// Quatro cartas viradas com 0, 1, 2 e 3 em ordem aleatoria: o valor da
+// carta escolhida e quantas alternativas erradas o banco elimina.
+function embaralharCartas() {
+  const valores = [0, 1, 2, 3];
+
+  for (let i = valores.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [valores[i], valores[j]] = [valores[j], valores[i]];
+  }
+
+  return valores.map((valor, id) => ({ id, valor }));
+}
+
 function JogarAbertoPage() {
   const { codigo } = useParams();
   const { perfil } = usePerfil();
@@ -59,6 +77,23 @@ function JogarAbertoPage() {
   const [carregando, setCarregando] = useState(true);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
+  // --- ESTADOS DO CONGELAMENTO ---
+  const [poderUsado, setPoderUsado] = useState(false);
+  const [congelando, setCongelando] = useState(false);
+  const [congelamentoIniciadoEm, setCongelamentoIniciadoEm] = useState(null);
+  const [congelamentoAte, setCongelamentoAte] = useState(null);
+  // -------------------------------
+  // --- ESTADOS DAS CARTAS ---
+  const [cartasUsadas, setCartasUsadas] = useState(false);
+  const [cartasAtivas, setCartasAtivas] = useState(false);
+  const [cartas, setCartas] = useState([]);
+  const [cartaEscolhida, setCartaEscolhida] = useState(null);
+  const [usandoCartas, setUsandoCartas] = useState(false);
+  const [eliminadas, setEliminadas] = useState([]);
+  // Onde as cartas foram gastas, como o banco guardou: so reaparecem
+  // riscadas se a pergunta na tela ainda for aquela.
+  const [cartasSalvas, setCartasSalvas] = useState(null);
+  // --------------------------
 
   // Ligado quando a pergunta chega do servidor com o tempo ja vencido.
   // Fica em estado, e nao em calculo de render, para nao virar sozinho
@@ -93,6 +128,16 @@ function JogarAbertoPage() {
     setVencidaNaAbertura(tempoJaEstourado(perguntaIniciadaEm, perguntaTempo));
   }, [perguntaIniciadaEm, perguntaTempo]);
 
+  // Sincroniza o estado do poder com o que veio do banco de dados.
+  // Se o aluno der F5 ou for para a próxima pergunta, isso garante
+  // que o botão continuará bloqueado se ele já usou na partida.
+  useEffect(() => {
+    if (dados?.jogador) {
+      // Se for true no banco, bloqueia aqui. Se for false/undefined, libera.
+      setPoderUsado(Boolean(dados.jogador.congelamento_usado));
+    }
+  }, [dados]);
+
   const carregarPergunta = useCallback(async (id) => {
     try {
       setOcupado(true);
@@ -105,6 +150,13 @@ function JogarAbertoPage() {
       setEscolhida(null);
       setResultado(null);
       setErro("");
+      // Limpa os estados do congelamento para a nova pergunta
+      setCongelamentoIniciadoEm(null);
+      setCongelamentoAte(null);
+      // As cartas valem so para a pergunta em que foram usadas
+      setCartasAtivas(false);
+      setCartaEscolhida(null);
+      setEliminadas([]);
     } catch (err) {
       if (ativoRef.current) setErro(err.message);
     } finally {
@@ -123,12 +175,17 @@ function JogarAbertoPage() {
     async function abrir() {
       try {
         const info = await entrarSala(codigo);
-        const payload = await perguntaAberta(info.sala_id);
+        const [payload, cartasBanco] = await Promise.all([
+          perguntaAberta(info.sala_id),
+          estadoCartas(info.sala_id),
+        ]);
 
         if (!ativo) return;
 
         setSalaId(info.sala_id);
         setDados(payload);
+        setCartasUsadas(Boolean(cartasBanco?.usadas));
+        setCartasSalvas(cartasBanco);
         setErro("");
       } catch (err) {
         if (ativo) setErro(err.message);
@@ -143,6 +200,87 @@ function JogarAbertoPage() {
       ativo = false;
     };
   }, [codigo]);
+
+  const ativarCongelamento = async () => {
+    if (poderUsado || congelando || escolhida || ocupado || vencidaNaAbertura) return;
+
+    try {
+      setCongelando(true);
+
+      // 1. Chama o banco para registrar que usou e ganhar os segundos oficiais
+      const retorno = await congelarTempoAberta(salaId);
+      console.log(
+  "RETORNO RPC",
+  JSON.stringify(retorno, null, 2)
+);
+
+      if (!ativoRef.current) return;
+
+      // 2. CORREÇÃO DO RELÓGIO: 
+      // Em vez de pegar a hora exata do servidor (que pode ter atraso de segundos),
+      // pegamos a "duracao" que o banco devolveu (5s) e somamos na hora local da tela!
+      const agora = new Date();
+      const duracaoEmMilissegundos = (retorno.duracao || 5) * 1000;
+      const fim = new Date(agora.getTime() + duracaoEmMilissegundos);
+
+      console.log({
+        iniciado: agora.toISOString(),
+        fim: fim.toISOString(),
+        duracao: duracaoEmMilissegundos,
+      });
+
+      setCongelamentoIniciadoEm(agora.toISOString());
+      setCongelamentoAte(fim.toISOString());
+      setPoderUsado(true);
+      
+    } catch (err) {
+      console.error("ERRO REAL DO SUPABASE:", err);
+      if (ativoRef.current) setErro("Falha ao congelar: " + err.message);
+    } finally {
+      if (ativoRef.current) setCongelando(false);
+    }
+  };
+
+  const abrirCartas = () => {
+    if (cartasUsadas || cartasAtivas || escolhida || ocupado || vencidaNaAbertura) return;
+
+    setCartas(embaralharCartas());
+    setCartaEscolhida(null);
+    setCartasAtivas(true);
+  };
+
+  const escolherCarta = async (carta) => {
+    if (cartaEscolhida || usandoCartas || escolhida || ocupado) return;
+
+    try {
+      setUsandoCartas(true);
+
+      const retorno = await usarCartas(salaId, perguntaIndex, carta.valor);
+
+      if (!ativoRef.current) return;
+
+      setCartaEscolhida(carta);
+      setEliminadas(retorno?.eliminadas ?? []);
+      setCartasSalvas({
+        usadas: true,
+        pergunta_index: perguntaIndex,
+        eliminadas: retorno?.eliminadas ?? [],
+      });
+      setCartasUsadas(true);
+    } catch (err) {
+      if (!ativoRef.current) return;
+
+      setErro(err.message);
+
+      // "ja foi utilizada": outra aba gastou antes, so trava o botao.
+      if (/j[áa] foi utilizada/i.test(err.message)) {
+        setCartasUsadas(true);
+        setCartasAtivas(false);
+      }
+    } finally {
+      if (ativoRef.current) setUsandoCartas(false);
+    }
+  };
 
   const responder = useCallback(
     async (alternativaId) => {
@@ -285,6 +423,15 @@ function JogarAbertoPage() {
   }));
 
   const perdeuOTempo = vencidaNaAbertura && !resultado;
+
+  // Depois de um F5 o estado local zera; o que o banco guardou vale se a
+  // pergunta na tela for a mesma em que as cartas foram usadas.
+  const eliminadasNaTela =
+    eliminadas.length > 0
+      ? eliminadas
+      : cartasSalvas?.pergunta_index === perguntaIndex
+        ? (cartasSalvas?.eliminadas ?? [])
+        : [];
 
   return (
     <div className="container-fluid aberto-secao">
@@ -434,14 +581,58 @@ function JogarAbertoPage() {
             </div>
 
             <div className="partida-painel-forte p-4 mb-4">
-              <BarraTempo
-                key={pergunta.pergunta_id}
-                iniciadaEm={pergunta.iniciada_em}
-                tempo={pergunta.tempo}
-                congelado={Boolean(escolhida) || vencidaNaAbertura}
-                aoEsgotar={tempoEsgotado}
-              />
+              <div className="d-flex align-items-center gap-3">
+                <div className="flex-grow-1">
+                  <BarraTempo
+                    key={pergunta.pergunta_id}
+                    iniciadaEm={pergunta.iniciada_em}
+                    tempo={pergunta.tempo}
+                    congelado={Boolean(escolhida) || vencidaNaAbertura}
+                    congelamentoIniciadoEm={congelamentoIniciadoEm}
+                    congelamentoAte={congelamentoAte}
+                    aoEsgotar={tempoEsgotado}
+                  />
+                </div>
+                
+                {/* Botão de Congelar */}
+                <button
+                  type="button"
+                  onClick={ativarCongelamento}
+                  disabled={poderUsado || congelando || Boolean(escolhida) || ocupado || perdeuOTempo}
+                  className="btn btn-sm d-flex align-items-center justify-content-center"
+                  style={{
+                    backgroundColor: poderUsado ? "transparent" : "#3B82F6",
+                    color: poderUsado ? "#6B7280" : "#FFF",
+                    border: poderUsado ? "1px solid #4B5563" : "none",
+                    fontWeight: "bold",
+                    minWidth: "120px",
+                    height: "38px"
+                  }}
+                >
+                  {congelando ? "⏳..." : poderUsado ? "❄️ Usado" : "❄️ Congelar"}
+                </button>
+
+                {/* Botão das Cartas */}
+                {!cartasAtivas && (
+                  <CartasAjuda
+                    usadas={cartasUsadas}
+                    desabilitada={Boolean(escolhida) || ocupado || perdeuOTempo}
+                    aoAtivar={abrirCartas}
+                  />
+                )}
+              </div>
             </div>
+
+            {cartasAtivas && (
+              <CartasAjuda
+                usadas={cartasUsadas}
+                ativas
+                cartas={cartas}
+                escolhida={cartaEscolhida}
+                desabilitada={usandoCartas || Boolean(escolhida) || ocupado}
+                aoEscolher={escolherCarta}
+              />
+            )}
 
             {/* Tempo estourado longe da tela: nada e gravado antes de o
                 aluno confirmar, e a barra fica congelada em 0. */}
@@ -490,6 +681,7 @@ function JogarAbertoPage() {
                     escolhida={escolhida === alternativa.id}
                     revelando={Boolean(resultado)}
                     desabilitada={Boolean(escolhida) || ocupado || perdeuOTempo}
+                    eliminada={eliminadasNaTela.includes(String(alternativa.id))}
                     aoEscolher={(alvo) => responder(alvo.id)}
                   />
                 </div>

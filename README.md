@@ -44,16 +44,30 @@ Descreva sucintamente a solução planejada, o público atendido e o valor esper
 | Requisitos | [docs/requisitos.md](docs/requisitos.md) |
 | Arquitetura | [docs/arquitetura.md](docs/arquitetura.md) |
 
-## Modos de jogo
+## Como se joga
 
-| Modo | Como funciona | Quando usar |
-| --- | --- | --- |
-| **Ao vivo** | O professor abre uma sala, projeta o código e conduz a partida pergunta a pergunta. A turma responde junto, em tempo real. | Durante a aula, com todo mundo presente |
-| **Quiz aberto** | O professor publica o quiz com uma janela de tempo. Cada aluno joga quando quiser, no próprio ritmo, e retoma de onde parou. | Atividade para casa, revisão, quem faltou |
+O Universus tem **um** modo de jogo: o **quiz aberto**, assíncrono.
 
-Os dois modos pontuam pela mesma fórmula (100 base + até 100 de bônus por
-velocidade × combo de até 2.0x) e alimentam o mesmo ranking e os mesmos
-relatórios. O racional está no
+1. O professor publica um quiz para uma turma e define a janela — quando abre e
+   quando fecha. Pode deixar sem prazo.
+2. O banco devolve um **código de 6 caracteres**. O professor manda esse código
+   para a turma (ou o aluno acha o quiz na própria turma, sem código nenhum).
+3. Cada aluno joga **quando quiser, no próprio ritmo**. O cronômetro é dele:
+   recarregar a página não zera o tempo e não rende bônus de graça. Quem para no
+   meio retoma de onde parou.
+4. No fim (ou quando o prazo acaba) o aluno recebe o XP e o professor vê o
+   resultado, pergunta a pergunta.
+
+A pontuação é 100 de base + até 100 de bônus por velocidade, multiplicado pelo
+combo de acertos seguidos (até 2.0x).
+
+> **Não existe mais partida ao vivo.** O modo em que o professor abria uma sala,
+> projetava o código e conduzia a turma pergunta a pergunta foi removido em
+> 2026-09-15 — telas, rotas, RPCs e Realtime. As partidas ao vivo que já
+> aconteceram continuam no histórico e no ranking. O porquê está no
+> [ADR 0004](docs/decisoes/0004-remover-modo-ao-vivo.md).
+
+O racional do modo assíncrono está no
 [ADR 0002](docs/decisoes/0002-quiz-aberto-assincrono.md) e o contrato entre
 back-end e front-end em
 [docs/CONTRATO-QUIZ-ABERTO.md](docs/CONTRATO-QUIZ-ABERTO.md).
@@ -71,12 +85,13 @@ código avulso por vez.
 
 Duas regras que valem a pena saber de cor:
 
-- **A turma organiza a navegação, não tranca a porta.** O código da *sala*
-  (6 caracteres) continua funcionando sempre, para qualquer sala, sem precisar
-  ser membro de nada. O que `privada` muda é a vitrine: os quizzes de uma turma
+- **A turma organiza a navegação, não tranca a porta.** O código do *quiz*
+  (6 caracteres) continua funcionando sempre, para qualquer quiz publicado, sem
+  precisar ser membro de nada. O que `privada` muda é a vitrine: os quizzes de uma turma
   privada não são anunciados para quem não foi convidado.
-- **Código de turma tem 8 caracteres; o de sala tem 6.** Eles vivem em tabelas
-  diferentes e poderiam colidir — os tamanhos distintos evitam a ambiguidade.
+- **Código de turma tem 8 caracteres; o de quiz publicado tem 6.** Eles vivem em
+  tabelas diferentes e poderiam colidir — os tamanhos distintos evitam a
+  ambiguidade.
 
 Salas abertas antes desta regra continuam em "Sem turma", com o histórico
 intacto; o professor pode arquivá-las uma a uma pelo painel de resultados. O
@@ -102,7 +117,15 @@ racional completo está no
 
 ### Pré-requisitos
 
-- **Node.js 20+** — roda o front (Vite) e a CLI do Supabase
+- **Node.js 24** (versão do `.nvmrc`) — roda o front (Vite) e a CLI do Supabase
+- **Docker Desktop** — só para o banco local; quem for usar o Supabase remoto
+  do time pode pular
+- **Git**
+
+A CLI do Supabase **não** precisa ser instalada à parte: ela vem no
+`npm install`. O guia completo, com o que o clone não traz e o que fazer
+quando algo não sobe, está em
+[docs/INSTALACAO.md](docs/INSTALACAO.md).
 
 ### Passo a passo
 
@@ -204,6 +227,7 @@ npm run preview   # confere o build localmente antes de publicar
 | Pasta | Conteúdo |
 | --- | --- |
 | `src/pages/` | Telas da aplicação (Home, Login, Perfil, Ranking, Jogar, Criar Quiz…) |
+| `src/components/partida/` | Peças da tela de jogo do aluno (barra de tempo, alternativas, combo) |
 | `src/components/` | Componentes reutilizáveis, agrupados por domínio |
 | `src/hooks/` | Hooks customizados (ex.: `usePerfil`) |
 | `src/lib/` | Integrações e regras auxiliares (Supabase, geração de questões, PDF) |

@@ -1,130 +1,3 @@
--- =====================================================================
--- Partida ao vivo (multiplayer) - Universus
---
--- O professor abre uma SALA a partir de um quiz. Os alunos entram com o
--- codigo da sala, esperam no lobby e respondem as perguntas ao mesmo
--- tempo. Tudo o que decide pontuacao roda aqui no banco (SECURITY
--- DEFINER) para o aluno nunca precisar ler alternativas.correta.
--- =====================================================================
-
-
--- ---------------------------------------------------------------------
--- Tabelas
--- ---------------------------------------------------------------------
-
-create table if not exists public.salas (
-  id                   uuid primary key default gen_random_uuid(),
-  quiz_id              uuid not null references public.quizzes(id) on delete cascade,
-  host_id              uuid not null references public.profiles(id) on delete cascade,
-  codigo               text not null unique,
-  estado               text not null default 'lobby'
-                       check (estado in ('lobby', 'pergunta', 'revelacao', 'encerrada')),
-  pergunta_index       int not null default 0,
-  total_perguntas      int not null default 0,
-  tempo_por_pergunta   int not null default 30,
-  pergunta_iniciada_em timestamptz,
-  created_at           timestamptz not null default now()
-);
-
-create index if not exists salas_codigo_idx on public.salas (codigo);
-
-
-create table if not exists public.sala_jogadores (
-  id            uuid primary key default gen_random_uuid(),
-  sala_id       uuid not null references public.salas(id) on delete cascade,
-  player_id     uuid not null references public.profiles(id) on delete cascade,
-  nome          text not null,
-  pontos        int not null default 0,
-  acertos       int not null default 0,
-  streak        int not null default 0,
-  melhor_streak int not null default 0,
-  entrou_em     timestamptz not null default now(),
-  unique (sala_id, player_id)
-);
-
-create index if not exists sala_jogadores_sala_idx on public.sala_jogadores (sala_id);
-
-
-create table if not exists public.sala_respostas (
-  id             uuid primary key default gen_random_uuid(),
-  sala_id        uuid not null references public.salas(id) on delete cascade,
-  jogador_id     uuid not null references public.sala_jogadores(id) on delete cascade,
-  pergunta_id    uuid not null references public.perguntas(id) on delete cascade,
-  pergunta_index int not null,
-  alternativa_id uuid references public.alternativas(id) on delete set null,
-  correta        boolean not null default false,
-  tempo_ms       int not null default 0,
-  pontos         int not null default 0,
-  respondida_em  timestamptz not null default now(),
-  unique (jogador_id, pergunta_index)
-);
-
-create index if not exists sala_respostas_sala_idx on public.sala_respostas (sala_id, pergunta_index);
-
-
--- ---------------------------------------------------------------------
--- RLS: leitura liberada para autenticados (o lobby e o placar sao
--- publicos dentro da sala). Toda escrita passa pelas funcoes abaixo.
--- ---------------------------------------------------------------------
-
-alter table public.salas          enable row level security;
-alter table public.sala_jogadores enable row level security;
-alter table public.sala_respostas enable row level security;
-
-drop policy if exists salas_select on public.salas;
-create policy salas_select on public.salas
-  for select to authenticated using (true);
-
-drop policy if exists salas_delete_host on public.salas;
-create policy salas_delete_host on public.salas
-  for delete to authenticated using (host_id = auth.uid());
-
-drop policy if exists sala_jogadores_select on public.sala_jogadores;
-create policy sala_jogadores_select on public.sala_jogadores
-  for select to authenticated using (true);
-
-drop policy if exists sala_respostas_select on public.sala_respostas;
-create policy sala_respostas_select on public.sala_respostas
-  for select to authenticated using (true);
-
-
--- ---------------------------------------------------------------------
--- Realtime: o front escuta salas (estado da partida) e sala_jogadores
--- (lobby + placar ao vivo).
--- ---------------------------------------------------------------------
-
-do $$
-begin
-  if not exists (
-    select 1 from pg_publication_tables
-    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'salas'
-  ) then
-    alter publication supabase_realtime add table public.salas;
-  end if;
-
-  if not exists (
-    select 1 from pg_publication_tables
-    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'sala_jogadores'
-  ) then
-    alter publication supabase_realtime add table public.sala_jogadores;
-  end if;
-
-  if not exists (
-    select 1 from pg_publication_tables
-    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'sala_respostas'
-  ) then
-    alter publication supabase_realtime add table public.sala_respostas;
-  end if;
-end
-$$;
-
-
--- ---------------------------------------------------------------------
--- criar_sala: o professor abre a sala de um quiz dele (ou de um quiz
--- publico). Gera um codigo curto e unico, no mesmo estilo do
--- access_code usado em criar_quiz_completo.
--- ---------------------------------------------------------------------
-
 create or replace function public.criar_sala(p_quiz_id uuid)
 returns public.salas
 language plpgsql
@@ -160,7 +33,6 @@ begin
     raise exception 'Esse quiz ainda nao tem perguntas.';
   end if;
 
-  -- Codigo de 6 caracteres sem letras/numeros ambiguos (0/O, 1/I).
   loop
     v_tentativas := v_tentativas + 1;
 
@@ -188,12 +60,6 @@ begin
   return v_sala;
 end;
 $$;
-
-
--- ---------------------------------------------------------------------
--- entrar_sala: aluno entra pelo codigo. Se ja estiver na sala, apenas
--- volta para ela (permite recarregar a pagina no meio da partida).
--- ---------------------------------------------------------------------
 
 create or replace function public.entrar_sala(p_codigo text)
 returns jsonb
@@ -249,13 +115,6 @@ begin
   );
 end;
 $$;
-
-
--- ---------------------------------------------------------------------
--- pergunta_da_sala: devolve a pergunta atual. As alternativas so vem
--- com o campo "correta" preenchido para o anfitriao ou depois que a
--- resposta foi revelada.
--- ---------------------------------------------------------------------
 
 create or replace function public.pergunta_da_sala(p_sala_id uuid)
 returns jsonb
@@ -320,13 +179,6 @@ begin
 end;
 $$;
 
-
--- ---------------------------------------------------------------------
--- iniciar_partida / revelar_resposta / proxima_pergunta: controles do
--- anfitriao. Cada um so muda o estado da sala; o Realtime avisa todo
--- mundo.
--- ---------------------------------------------------------------------
-
 create or replace function public.iniciar_partida(p_sala_id uuid)
 returns public.salas
 language plpgsql
@@ -361,7 +213,6 @@ begin
 end;
 $$;
 
-
 create or replace function public.revelar_resposta(p_sala_id uuid)
 returns public.salas
 language plpgsql
@@ -394,6 +245,58 @@ begin
 end;
 $$;
 
+create or replace function public.encerrar_partida(p_sala_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_sala public.salas;
+  v_jog  record;
+  v_xp   int;
+begin
+  select * into v_sala from public.salas where id = p_sala_id;
+
+  if v_sala.id is null then
+    raise exception 'Sala nao encontrada.';
+  end if;
+
+  if v_sala.host_id <> auth.uid() then
+    raise exception 'So quem abriu a sala pode encerrar a partida.';
+  end if;
+
+  if v_sala.estado = 'encerrada' then
+    return jsonb_build_object('ok', true, 'ja_encerrada', true);
+  end if;
+
+  for v_jog in
+    select * from public.sala_jogadores where sala_id = p_sala_id
+  loop
+    v_xp := greatest(0, round(v_jog.pontos / 10.0)::int);
+
+    insert into public.quiz_attempts (
+      quiz_id, student_id, score, total_questions, correct_answers,
+      status, pergunta_atual_index, completed_at
+    )
+    values (
+      v_sala.quiz_id, v_jog.player_id, v_jog.pontos, v_sala.total_perguntas, v_jog.acertos,
+      'concluido', v_sala.total_perguntas, now()
+    );
+
+    update public.profiles
+       set xp    = xp + v_xp,
+           nivel = greatest(1, floor((xp + v_xp) / 500.0)::int + 1)
+     where id = v_jog.player_id;
+  end loop;
+
+  update public.salas
+     set estado = 'encerrada'
+   where id = p_sala_id;
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
 
 create or replace function public.proxima_pergunta(p_sala_id uuid)
 returns public.salas
@@ -432,16 +335,6 @@ begin
 end;
 $$;
 
-
--- ---------------------------------------------------------------------
--- responder_pergunta: unica porta de entrada da resposta do aluno.
---
--- Pontuacao:
---   base           = 100
---   bonus de tempo = ate +100, proporcional ao tempo que sobrou
---   combo          = 1.0x + 0.2x por acerto seguido, ate 2.0x
--- ---------------------------------------------------------------------
-
 create or replace function public.responder_pergunta(
   p_sala_id        uuid,
   p_alternativa_id uuid
@@ -452,18 +345,18 @@ security definer
 set search_path = public, pg_temp
 as $$
 declare
-  v_sala       public.salas;
-  v_jog        public.sala_jogadores;
+  v_sala        public.salas;
+  v_jog         public.sala_jogadores;
   v_pergunta_id uuid;
-  v_tempo      int;
-  v_limite_ms  int;
-  v_ms         int;
-  v_correta    boolean := false;
-  v_correta_id uuid;
-  v_bonus      int := 0;
-  v_mult       numeric := 1;
-  v_pontos     int := 0;
-  v_streak     int;
+  v_tempo       int;
+  v_limite_ms   int;
+  v_ms          int;
+  v_correta     boolean := false;
+  v_correta_id  uuid;
+  v_bonus       int := 0;
+  v_mult        numeric := 1;
+  v_pontos      int := 0;
+  v_streak      int;
 begin
   select * into v_sala from public.salas where id = p_sala_id;
 
@@ -521,7 +414,6 @@ begin
     v_correta := coalesce(v_correta, false);
   end if;
 
-  -- 1,5s de tolerancia para latencia de rede; passou disso nao pontua.
   if v_ms > v_limite_ms + 1500 then
     v_correta := false;
   end if;
@@ -561,64 +453,5 @@ begin
     'tempo_ms',      v_ms,
     'total_pontos',  v_jog.pontos + v_pontos
   );
-end;
-$$;
-
-
--- ---------------------------------------------------------------------
--- encerrar_partida: fecha a sala, grava um quiz_attempts por jogador e
--- converte os pontos da partida em XP/nivel no perfil.
--- ---------------------------------------------------------------------
-
-create or replace function public.encerrar_partida(p_sala_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  v_sala public.salas;
-  v_jog  record;
-  v_xp   int;
-begin
-  select * into v_sala from public.salas where id = p_sala_id;
-
-  if v_sala.id is null then
-    raise exception 'Sala nao encontrada.';
-  end if;
-
-  if v_sala.host_id <> auth.uid() then
-    raise exception 'So quem abriu a sala pode encerrar a partida.';
-  end if;
-
-  if v_sala.estado = 'encerrada' then
-    return jsonb_build_object('ok', true, 'ja_encerrada', true);
-  end if;
-
-  for v_jog in
-    select * from public.sala_jogadores where sala_id = p_sala_id
-  loop
-    v_xp := greatest(0, round(v_jog.pontos / 10.0)::int);
-
-    insert into public.quiz_attempts (
-      quiz_id, student_id, score, total_questions, correct_answers,
-      status, pergunta_atual_index, completed_at
-    )
-    values (
-      v_sala.quiz_id, v_jog.player_id, v_jog.pontos, v_sala.total_perguntas, v_jog.acertos,
-      'concluido', v_sala.total_perguntas, now()
-    );
-
-    update public.profiles
-       set xp    = xp + v_xp,
-           nivel = greatest(1, floor((xp + v_xp) / 500.0)::int + 1)
-     where id = v_jog.player_id;
-  end loop;
-
-  update public.salas
-     set estado = 'encerrada'
-   where id = p_sala_id;
-
-  return jsonb_build_object('ok', true);
 end;
 $$;
