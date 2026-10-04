@@ -6,6 +6,11 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { detalheSalaProfessor } from "../lib/professor";
+import {
+  CRITERIOS_NOTA,
+  definirCriterioNota,
+  tentativasDaSala,
+} from "../lib/salaAberta";
 import { formatarData } from "../lib/relatorios";
 import CartaoKpi from "../components/ui/CartaoKpi";
 import BarraAproveitamento from "../components/ui/BarraAproveitamento";
@@ -21,12 +26,40 @@ import {
 } from "../components/ui/formato";
 import "../styles/relatorios.css";
 
+// "2 de 3" e o placar de cada tentativa entregue, para o professor ver de
+// onde saiu a nota oficial.
+function ColunaTentativas({ aluno, maximo }) {
+  if (!aluno) return "—";
+
+  const entregues = aluno.tentativas ?? [];
+
+  return (
+    <>
+      <div className="fw-semibold">
+        {aluno.tentativa_atual} de {maximo}
+        {aluno.em_andamento && entregues.length > 0 && " · refazendo"}
+      </div>
+
+      {entregues.length > 0 && (
+        <div style={{ color: CORES.apagado }}>
+          {entregues.map((item) => `${item.pontos}`).join(" · ")} pts
+        </div>
+      )}
+    </>
+  );
+}
+
 function DetalheSalaProfessorPage() {
   const { salaId } = useParams();
 
   const [detalhe, setDetalhe] = useState(null);
+  const [tentativas, setTentativas] = useState(null);
   const [carregando, setCarregando] = useState(true);
+  const [salvandoCriterio, setSalvandoCriterio] = useState(false);
   const [erro, setErro] = useState("");
+  // Troca de criterio recalcula a nota no banco; a versao sobe para
+  // recarregar placar e tentativas com os numeros novos.
+  const [versao, setVersao] = useState(0);
 
   useEffect(() => {
     let ativo = true;
@@ -35,11 +68,17 @@ function DetalheSalaProfessorPage() {
       try {
         setErro("");
 
-        const dados = await detalheSalaProfessor(salaId);
+        // As tentativas sao complemento: se falharem, o placar ainda
+        // aparece (so sem a coluna de tentativas).
+        const [dados, porAluno] = await Promise.all([
+          detalheSalaProfessor(salaId),
+          tentativasDaSala(salaId).catch(() => null),
+        ]);
 
         if (!ativo) return;
 
         setDetalhe(dados);
+        setTentativas(porAluno);
       } catch (err) {
         if (ativo) setErro(err.message);
       } finally {
@@ -52,13 +91,30 @@ function DetalheSalaProfessorPage() {
     return () => {
       ativo = false;
     };
-  }, [salaId]);
+  }, [salaId, versao]);
+
+  async function trocarCriterio(criterio) {
+    if (!criterio || criterio === tentativas?.criterio_nota) return;
+
+    try {
+      setSalvandoCriterio(true);
+      setErro("");
+
+      await definirCriterioNota(salaId, criterio);
+
+      setVersao((atual) => atual + 1);
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setSalvandoCriterio(false);
+    }
+  }
 
   if (carregando) {
     return <p className="text-light">Carregando a partida...</p>;
   }
 
-  if (erro || !detalhe) {
+  if (!detalhe) {
     return (
       <div className="container-fluid">
         <div className="alert alert-danger">
@@ -107,8 +163,15 @@ function DetalheSalaProfessorPage() {
 
   const encerrada = sala.estado === "encerrada";
 
+  const tentativasPorAluno = new Map(
+    (tentativas?.alunos ?? []).map((aluno) => [aluno.player_id, aluno])
+  );
+  const maxTentativas = tentativas?.max_tentativas ?? 1;
+
   return (
     <div className="container-fluid">
+      {erro && <div className="alert alert-danger">{erro}</div>}
+
       <Link
         to="/dashboard/resultados"
         className="btn btn-sm btn-outline-light mb-4"
@@ -198,7 +261,29 @@ function DetalheSalaProfessorPage() {
       </div>
 
       {/* Placar final */}
-      <h5 className="text-white mb-3">Placar</h5>
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h5 className="text-white mb-0">Placar</h5>
+
+        {/* Cada aluno joga ate `max_tentativas` vezes, mas aqui aparece
+            uma nota so (docs/TENTATIVAS-QUIZ-ABERTO.md). */}
+        {tentativas && (
+          <label className="d-flex align-items-center gap-2 text-light small mb-0">
+            Nota de cada aluno:
+            <select
+              className="form-select form-select-sm w-auto"
+              value={tentativas.criterio_nota}
+              disabled={salvandoCriterio}
+              onChange={(evento) => trocarCriterio(evento.target.value)}
+            >
+              {Object.entries(CRITERIOS_NOTA).map(([valor, rotulo]) => (
+                <option key={valor} value={valor}>
+                  {rotulo}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
 
       <div className="card border-0 mb-4" style={PAINEL}>
         <div className="card-body p-0 table-responsive">
@@ -210,13 +295,14 @@ function DetalheSalaProfessorPage() {
                 <th className="text-end">Pontos</th>
                 <th style={{ minWidth: "150px" }}>Aproveitamento</th>
                 <th className="text-end">Sequência</th>
+                {tentativas && <th>Tentativas</th>}
               </tr>
             </thead>
 
             <tbody>
               {jogadores.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="text-center text-light py-4">
+                  <td colSpan={tentativas ? 6 : 5} className="text-center text-light py-4">
                     Ninguém entrou nessa sala.
                   </td>
                 </tr>
@@ -269,6 +355,15 @@ function DetalheSalaProfessorPage() {
                     <td className="text-end text-light">
                       🔥 {jogador.melhor_streak}
                     </td>
+
+                    {tentativas && (
+                      <td className="small text-light">
+                        <ColunaTentativas
+                          aluno={tentativasPorAluno.get(jogador.player_id)}
+                          maximo={maxTentativas}
+                        />
+                      </td>
+                    )}
                   </tr>
                 ))
               )}

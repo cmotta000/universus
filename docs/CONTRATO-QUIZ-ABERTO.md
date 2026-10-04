@@ -15,6 +15,15 @@ Mesmo formato do `CONTRATO-RANKING-RESULTADOS.md`.
 > foi apagado. As secoes abaixo ja refletem isso; as mencoes ao modo antigo que
 > sobraram estao marcadas como historico.
 
+> **Atualizado em 2026-10-03 — ate 3 tentativas por aluno.**
+> O aluno pode jogar o mesmo quiz aberto ate 3 vezes e o professor ve uma nota so
+> (maior ou media). Isso mudou o significado de `sala_jogadores.pontos/acertos` (nota
+> oficial), acrescentou campos em `pergunta_aberta`, `salas_abertas` e
+> `quizzes_da_turma` e criou `jogar_novamente`, `definir_criterio_nota` e
+> `tentativas_da_sala`. Regra e contrato completos em
+> [`TENTATIVAS-QUIZ-ABERTO.md`](TENTATIVAS-QUIZ-ABERTO.md); onde as secoes abaixo
+> dizem "participacao", leia "tentativa".
+
 ---
 
 ## 0. Por que existe
@@ -318,6 +327,10 @@ nao e membro. Uma sala aparece quando:
 - quem chama e o anfitriao; **ou**
 - quem chama e membro da turma (`turma_alunos`).
 
+**Filtro de papel** (`20261004120000_visibilidade_aluno_professor.sql`): se quem chama
+e professor (`profiles.role = 'professor'`), so as salas em que ele e o anfitriao
+voltam — por cima do filtro acima. Vale igual para `quizzes_da_turma`.
+
 Isso e sobre **listar**, nao sobre **entrar**: `entrar_sala` continua aceitando o
 codigo de qualquer sala, de qualquer turma. Quem for endurecer o acesso um dia precisa
 mexer em `entrar_sala`, nao aqui.
@@ -372,7 +385,13 @@ Comportamento:
 - quem **ja terminou** entra normalmente com `finalizado: true` (a tela mostra o resultado, nao da erro);
 - antes de `abre_em`: erro `'Esse quiz ainda nao abriu. Ele abre em <data>.'`;
 - depois de `fecha_em` ou com `estado = 'encerrada'`: erro `'Esse quiz ja foi encerrado.'`;
-- o anfitriao continua sem poder jogar a propria sala.
+- professor so entra na sala que ele mesmo publicou (modo teste); sala de outro
+  professor devolve `'Professores so podem jogar os quizzes que eles mesmos publicaram.'`
+  (`20261004120000_visibilidade_aluno_professor.sql`; antes o anfitriao era barrado e os
+  demais professores jogavam como aluno);
+- professor nao entra no ranking (`private.ranking_linhas` filtra `role`) e nao ganha
+  XP (trigger `professor_nao_ganha_xp` em `profiles`). `finalizar_participacao` ainda
+  devolve `xp_ganho` calculado; a tela ignora XP quando o papel e professor.
 
 Uma sala ao vivo arquivada esta sempre em `encerrada`, entao cai na guarda do prazo e
 devolve `'Esse quiz ja foi encerrado.'` — que e exatamente o que ela e.

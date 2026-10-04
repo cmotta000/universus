@@ -82,7 +82,9 @@ function HomePage() {
         </h1>
 
         <p className="text-light fs-5">
-          Aprenda, desafie seus amigos e evolua seu personagem.
+          {ehProfessor
+            ? "Crie quizzes, publique para as suas turmas e acompanhe a evolução delas."
+            : "Aprenda, desafie seus amigos e evolua seu personagem."}
         </p>
       </div>
 
@@ -123,7 +125,7 @@ function HomePage() {
 
         <div className="col-lg-4 col-md-6">
           <Link
-            to="/dashboard/entrar-sala"
+            to={ehProfessor ? "/dashboard/salas" : "/dashboard/entrar-sala"}
             className="text-decoration-none"
           >
             <div
@@ -135,12 +137,16 @@ function HomePage() {
               }}
             >
               <div className="card-body text-center py-5">
-                <i className="fas fa-gamepad fa-4x mb-4"></i>
+                <i
+                  className={`fas ${ehProfessor ? "fa-users" : "fa-gamepad"} fa-4x mb-4`}
+                ></i>
 
-                <h3>Entrar com Código</h3>
+                <h3>{ehProfessor ? "Publicar e Acompanhar" : "Entrar com Código"}</h3>
 
                 <p>
-                  Digite o código do professor e jogue quando quiser.
+                  {ehProfessor
+                    ? "Abra um quiz para a turma e acompanhe quem já jogou."
+                    : "Digite o código do professor e jogue quando quiser."}
                 </p>
               </div>
             </div>
@@ -149,7 +155,7 @@ function HomePage() {
 
         <div className="col-lg-4 col-md-6">
           <Link
-            to="/dashboard/personagem"
+            to={ehProfessor ? "/dashboard/resultados" : "/dashboard/personagem"}
             className="text-decoration-none"
           >
             <div
@@ -161,12 +167,18 @@ function HomePage() {
               }}
             >
               <div className="card-body text-center py-5">
-                <i className="fas fa-user-astronaut fa-4x mb-4"></i>
+                <i
+                  className={`fas ${
+                    ehProfessor ? "fa-chart-line" : "fa-user-astronaut"
+                  } fa-4x mb-4`}
+                ></i>
 
-                <h3>Meu Personagem</h3>
+                <h3>{ehProfessor ? "Resultados da Turma" : "Meu Personagem"}</h3>
 
                 <p>
-                  Personalize seu avatar espacial.
+                  {ehProfessor
+                    ? "Veja notas, acertos por tema e quem precisa de ajuda."
+                    : "Personalize seu avatar espacial."}
                 </p>
               </div>
             </div>

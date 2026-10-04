@@ -22,6 +22,8 @@ import {
   usarCartas,
   estadoCartas,
   pularAberta,
+  jogarNovamente,
+  CRITERIOS_NOTA,
 } from "../lib/salaAberta";
 import {
   descreverAbertura,
@@ -119,6 +121,7 @@ function JogarAbertoPage() {
   const sala = dados?.sala;
   const jogador = dados?.jogador;
   const pergunta = dados?.pergunta;
+  const tentativas = dados?.tentativas;
   const finalizado = status === "finalizado";
 
   const perguntaIniciadaEm = pergunta?.iniciada_em ?? null;
@@ -390,6 +393,34 @@ function JogarAbertoPage() {
     }
   }
 
+  // Abre a proxima tentativa. Tudo que era "uma vez por partida" volta a
+  // valer, entao o estado local das ajudas e do XP zera junto com o banco.
+  async function novaTentativa() {
+    if (!salaId || ocupado) return;
+
+    try {
+      setOcupado(true);
+      setErro("");
+
+      await jogarNovamente(salaId);
+
+      if (!ativoRef.current) return;
+
+      setXpFinal(null);
+      setXpAnimado(false);
+      setPoderUsado(false);
+      setCartasUsadas(false);
+      setCartasSalvas(null);
+
+      await carregarPergunta(salaId);
+    } catch (err) {
+      if (!ativoRef.current) return;
+
+      setErro(err.message);
+      setOcupado(false);
+    }
+  }
+
   // Na volta de quem ja tinha terminado nao existe xp_ganho para animar:
   // o perfil ja carrega o total creditado, e a barra so nao pula.
   const xpTotal = xpFinal?.total ?? perfil?.xp ?? 0;
@@ -407,6 +438,11 @@ function JogarAbertoPage() {
   }, [finalizado]);
 
   const xpAntes = xpGanho === null ? xpTotal : Math.max(0, xpTotal - xpGanho);
+
+  // Professor so chega aqui no quiz que ele mesmo publicou (o banco barra
+  // os outros em entrar_sala). E um teste: nao conta XP nem ranking, e o
+  // banco segura o XP mesmo que o retorno da RPC traga xp_ganho.
+  const modoTeste = perfil?.role === "professor";
   const larguraXp = progressoDoNivel(xpAnimado ? xpTotal : xpAntes) * 100;
 
   if (erro && !dados) {
@@ -419,12 +455,14 @@ function JogarAbertoPage() {
             🚪 Ver quizzes abertos
           </Link>
 
-          <Link
-            to="/dashboard/entrar-sala"
-            className="partida-botao partida-botao-claro"
-          >
-            🔑 Tentar outro código
-          </Link>
+          {!modoTeste && (
+            <Link
+              to="/dashboard/entrar-sala"
+              className="partida-botao partida-botao-claro"
+            >
+              🔑 Tentar outro código
+            </Link>
+          )}
         </div>
       </div>
     );
@@ -465,6 +503,13 @@ function JogarAbertoPage() {
   return (
     <div className="container-fluid aberto-secao">
       {erro && <div className="alert alert-danger">{erro}</div>}
+
+      {modoTeste && (
+        <div className="alert alert-info">
+          🧪 Modo teste: você está jogando o seu próprio quiz. Não vale XP nem
+          ranking.
+        </div>
+      )}
 
       {/* ---------------- AINDA NAO ABRIU ---------------- */}
       {status === "agendada" && (
@@ -584,6 +629,11 @@ function JogarAbertoPage() {
               <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-2">
                 <span className="text-light fw-semibold">
                   Pergunta {indice + 1} de {total}
+                  {tentativas?.maximo > 1 && (
+                    <span className="aberto-meta ms-2">
+                      · tentativa {tentativas.atual} de {tentativas.maximo}
+                    </span>
+                  )}
                 </span>
 
                 <div className="d-flex flex-wrap align-items-center gap-3">
@@ -813,7 +863,11 @@ function JogarAbertoPage() {
                 🎉
               </div>
 
-              <h1 className="h2 fw-bold text-white mt-3 mb-1">Quiz concluído!</h1>
+              <h1 className="h2 fw-bold text-white mt-3 mb-1">
+                {tentativas?.maximo > 1
+                  ? `Tentativa ${tentativas.atual} de ${tentativas.maximo} concluída!`
+                  : "Quiz concluído!"}
+              </h1>
 
               <p className="text-light mb-4">
                 {sala?.quiz_titulo} ·{" "}
@@ -852,6 +906,33 @@ function JogarAbertoPage() {
                 </div>
               </div>
 
+              {/* Com mais de uma tentativa, o placar acima e o DESTA
+                  tentativa; o professor ve a nota oficial, calculada pelo
+                  criterio da sala (docs/TENTATIVAS-QUIZ-ABERTO.md). */}
+              {tentativas?.historico?.length > 1 && (
+                <div className="partida-painel p-4 text-start mb-4">
+                  <div className="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
+                    <strong className="text-white">
+                      Nota que o professor vê: {tentativas.nota_pontos} pts
+                    </strong>
+
+                    <span className="aberto-meta">
+                      {CRITERIOS_NOTA[tentativas.criterio_nota] ?? tentativas.criterio_nota}
+                    </span>
+                  </div>
+
+                  <ul className="list-unstyled mb-0">
+                    {tentativas.historico.map((item) => (
+                      <li key={item.numero} className="text-light small">
+                        Tentativa {item.numero}: {item.pontos} pts · {item.acertos}/
+                        {total} acertos
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {!modoTeste && (
               <div className="partida-painel p-4 text-start">
                 <div className="d-flex justify-content-between align-items-end mb-2">
                   <strong className="text-white">Nível {nivel}</strong>
@@ -872,8 +953,21 @@ function JogarAbertoPage() {
                   {xpTotal % XP_POR_NIVEL} / {XP_POR_NIVEL} XP para o próximo nível
                 </p>
               </div>
+              )}
 
               <div className="d-flex flex-wrap gap-3 mt-4">
+                {tentativas?.pode_jogar_novamente && (
+                  <button
+                    type="button"
+                    className="partida-botao flex-grow-1"
+                    disabled={ocupado}
+                    onClick={novaTentativa}
+                  >
+                    🔁 Jogar de novo ({tentativas.restantes}{" "}
+                    {tentativas.restantes === 1 ? "tentativa restante" : "tentativas restantes"})
+                  </button>
+                )}
+
                 <Link
                   to={`/dashboard/resultados/${sala?.id ?? salaId}`}
                   className="partida-botao flex-grow-1 text-center"

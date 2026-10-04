@@ -2,6 +2,52 @@
 
 Registre aqui as mudanças relevantes por sprint ou marco avaliativo.
 
+## Visibilidade aluno x professor
+
+Professor **não joga quiz de outro professor** — só o que ele mesmo publicou, como
+teste. Menus e catálogos passam a ser diferentes para cada papel.
+
+**Banco** (`20261004120000_visibilidade_aluno_professor.sql`)
+
+- `entrar_sala`: professor só entra na própria sala; o anfitrião deixa de ser barrado.
+- `salas_abertas` e `quizzes_da_turma`: professor só recebe as próprias salas.
+- `private.ranking_linhas`: professor fora do ranking.
+- Trigger `professor_nao_ganha_xp` em `profiles`.
+
+**Front-end**
+
+- `Sidebar`: um menu por papel. Professor perde Entrar com Código e Meu Personagem;
+  aluno não vê Meus Jogos, Criar Quiz e Salas.
+- `routes.jsx`: `temas`, `entrar-sala` e `personagem` só para aluno.
+- `QuizzesAbertosPage` vira "Meus Quizzes Abertos" para o professor; `CartaoQuizAberto`
+  mostra "Testar quiz" + "Ir ao painel" no quiz do próprio professor.
+- `JogarAbertoPage`: aviso de modo teste e sem bloco de XP para professor.
+- `Topbar`, `HomePage` e `RankingPage` com atalhos/textos por papel.
+
+## Até 3 tentativas no quiz aberto
+
+O aluno pode jogar o mesmo quiz aberto até **3 vezes**. O professor vê **uma nota**
+por aluno — a **maior** ou a **média** das tentativas, à escolha dele em cada sala.
+XP só é pago sobre o que a nota oficial supera. Regra e contrato em
+[`docs/TENTATIVAS-QUIZ-ABERTO.md`](docs/TENTATIVAS-QUIZ-ABERTO.md).
+
+**Banco** (`20261004011107_tentativas_quiz_aberto.sql`)
+
+- `salas.max_tentativas` (3) e `salas.criterio_nota` (`maior`/`media`).
+- `sala_jogadores.pontos/acertos/melhor_streak` passam a ser a nota oficial; o placar
+  da tentativa em andamento vai para `tentativa_*`.
+- Novas tabelas `sala_tentativas` e `sala_respostas_tentativas`.
+- Novas RPCs `jogar_novamente`, `definir_criterio_nota` e `tentativas_da_sala`.
+- `pergunta_aberta`, `responder_aberta`, `pular_questao_aberta`, `salas_abertas`,
+  `quizzes_da_turma` e `minhas_salas_abertas` ganharam campos; nada foi removido.
+
+**Front-end**
+
+- `JogarAbertoPage`: "tentativa X de 3", nota oficial e histórico no resultado, botão
+  "Jogar de novo".
+- `CartaoQuizAberto`: selo da tentativa e "Jogar de novo — restam N".
+- `DetalheSalaProfessorPage`: seletor do critério da nota e coluna de tentativas.
+
 ## Remoção do modo ao vivo
 
 O Universus passa a ter **um** modo de jogo: o quiz aberto (assíncrono). O modo em

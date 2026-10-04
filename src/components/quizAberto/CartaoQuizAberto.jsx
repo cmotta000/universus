@@ -22,13 +22,21 @@ function CartaoQuizAberto({ linha, agora, entrando, bloqueado, aoJogar }) {
   const abertura = descreverAbertura(linha.abre_em, agora);
   const agendado = Boolean(abertura);
 
-  // A vitrine e a mesma para todo mundo: o professor tambem ve o quiz que
-  // ele proprio publicou, e para ele "Jogar" so devolveria erro do banco.
+  // O professor so recebe os proprios quizzes nas vitrines e pode joga-los
+  // como teste (o banco barra os dos outros). O card troca os selos de
+  // aluno pelo de autor e junta o atalho para o painel ao botao de jogar.
   const meuQuiz = Boolean(linha.sou_anfitriao);
 
   // O relogio corre com a tela aberta: quando o prazo vira, o botao
   // precisa virar junto, senao leva a um erro de sala encerrada.
   const vencido = prazo.vencido;
+
+  // Cada aluno pode jogar ate `max_tentativas` vezes
+  // (docs/TENTATIVAS-QUIZ-ABERTO.md); `minha_tentativa` e 0 antes de entrar.
+  const tentativa = linha.minha_tentativa ?? 0;
+  const maxTentativas = linha.max_tentativas ?? 1;
+  const podeRepetir =
+    linha.meu_status === "finalizado" && tentativa > 0 && tentativa < maxTentativas;
 
   const total = linha.total_perguntas ?? 0;
   const feitas = linha.minha_pergunta_index ?? 0;
@@ -53,14 +61,20 @@ function CartaoQuizAberto({ linha, agora, entrando, bloqueado, aoJogar }) {
           <span className="aberto-selo aberto-selo-lilas">🎛️ Publicado por você</span>
         )}
 
-        {!meuQuiz && linha.meu_status === "finalizado" && (
+        {linha.meu_status === "finalizado" && (
           <span className="aberto-selo aberto-selo-tranquilo">
             ✅ Concluído — {linha.meus_pontos ?? 0} pts
           </span>
         )}
 
-        {!meuQuiz && linha.meu_status === "em_andamento" && (
+        {linha.meu_status === "em_andamento" && (
           <span className="aberto-selo aberto-selo-info">▶️ Em andamento</span>
+        )}
+
+        {tentativa > 0 && maxTentativas > 1 && (
+          <span className="aberto-selo aberto-selo-lilas">
+            🔁 Tentativa {tentativa} de {maxTentativas}
+          </span>
         )}
       </div>
 
@@ -106,14 +120,30 @@ function CartaoQuizAberto({ linha, agora, entrando, bloqueado, aoJogar }) {
         </div>
       )}
 
-      <div className="mt-auto pt-4">
-        {meuQuiz ? (
-          <Link
-            to="/dashboard/salas"
-            className="partida-botao partida-botao-claro w-100 d-block text-center"
-          >
-            🎛️ Você publicou este — ir ao painel
-          </Link>
+      <div className="mt-auto pt-4 d-flex flex-column gap-2">
+        {podeRepetir && !vencido && !agendado ? (
+          /* O botao leva a tela do quiz, que mostra o resultado desta
+             tentativa e o "Jogar de novo" - a nova tentativa so abre
+             quando o aluno confirma la. */
+          <div className="d-flex flex-column gap-2">
+            <button
+              className="partida-botao w-100"
+              type="button"
+              disabled={bloqueado}
+              onClick={aoJogar}
+            >
+              {entrando
+                ? "Entrando..."
+                : `🔁 Jogar de novo — restam ${maxTentativas - tentativa}`}
+            </button>
+
+            <Link
+              to={`/dashboard/resultados/${linha.sala_id}`}
+              className="partida-botao partida-botao-claro w-100 d-block text-center"
+            >
+              📄 Ver minhas respostas
+            </Link>
+          </div>
         ) : linha.meu_status === "finalizado" ? (
           <Link
             to={`/dashboard/resultados/${linha.sala_id}`}
@@ -140,8 +170,19 @@ function CartaoQuizAberto({ linha, agora, entrando, bloqueado, aoJogar }) {
               ? "Entrando..."
               : linha.meu_status === "em_andamento"
                 ? `▶️ Continuar — pergunta ${Math.min(feitas + 1, total)} de ${total}`
-                : "🚀 Jogar"}
+                : meuQuiz
+                  ? "🧪 Testar quiz"
+                  : "🚀 Jogar"}
           </button>
+        )}
+
+        {meuQuiz && (
+          <Link
+            to="/dashboard/salas"
+            className="partida-botao partida-botao-claro w-100 d-block text-center"
+          >
+            🎛️ Ir ao painel
+          </Link>
         )}
       </div>
     </article>

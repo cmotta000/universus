@@ -12,6 +12,10 @@ function Topbar({ onLogout, perfil }) {
 
   const nome = perfil?.name ?? "Jogador";
 
+  // Professor nao joga quiz de outro professor, entao o atalho do topo
+  // dele e criar, nao entrar por codigo; e personagem e coisa de aluno.
+  const ehProfessor = perfil?.role === "professor";
+
   const avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(
     nome
   )}&background=7B2FF7&color=fff`;
@@ -34,12 +38,15 @@ function Topbar({ onLogout, perfil }) {
       </form>
 
       <div className="topbar-right">
-        <Link
-          to="/dashboard/entrar-sala"
-          className="enter-room-btn"
-        >
-          🎮 Entrar em Sala
-        </Link>
+        {ehProfessor ? (
+          <Link to="/dashboard/criar-quiz" className="enter-room-btn">
+            ➕ Criar Quiz
+          </Link>
+        ) : (
+          <Link to="/dashboard/entrar-sala" className="enter-room-btn">
+            🎮 Entrar em Sala
+          </Link>
+        )}
 
         <div className="profile">
           <button
@@ -59,9 +66,11 @@ function Topbar({ onLogout, perfil }) {
                 👤 Meu Perfil
               </Link>
 
-              <Link to="/dashboard/personagem">
-                🚀 Meu Personagem
-              </Link>
+              {!ehProfessor && (
+                <Link to="/dashboard/personagem">
+                  🚀 Meu Personagem
+                </Link>
+              )}
 
               <Link to="/dashboard/configuracoes">
                 ⚙️ Configurações
