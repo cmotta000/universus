@@ -3,11 +3,16 @@
 // Vitrine dos quizzes abertos: o que da para jogar agora, no ritmo do
 // aluno, dentro da janela que o professor definiu. E a porta de entrada
 // do modo assincrono — quem tem codigo na mao vai por "Entrar em Sala".
+//
+// O professor ve outra vitrine: so os quizzes que ele publicou (o banco
+// ja filtra em salas_abertas), para testar e ir ao painel. Quiz de outro
+// professor ele nao joga.
 
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { salasAbertas } from "../lib/salaAberta";
 import { entrarSala } from "../lib/salaAberta";
+import { usePerfil } from "../hooks/usePerfil";
 import FiltroCategoria from "../components/ui/FiltroCategoria";
 import EstadoVazio from "../components/ui/EstadoVazio";
 import CartaoQuizAberto from "../components/quizAberto/CartaoQuizAberto";
@@ -58,6 +63,8 @@ function normalizar(texto) {
 
 function QuizzesAbertosPage() {
   const navigate = useNavigate();
+  const { perfil } = usePerfil();
+  const ehProfessor = perfil?.role === "professor";
 
   const [linhas, setLinhas] = useState([]);
   const [carregando, setCarregando] = useState(true);
@@ -113,10 +120,10 @@ function QuizzesAbertosPage() {
 
       return (
         normalizar(linha.quiz_titulo).includes(termo) ||
-        normalizar(linha.professor).includes(termo)
+        (!ehProfessor && normalizar(linha.professor).includes(termo))
       );
     });
-  }, [linhas, filtros, busca]);
+  }, [linhas, filtros, busca, ehProfessor]);
 
   const temFiltro = Boolean(filtros.categoria || busca.trim());
 
@@ -138,16 +145,26 @@ function QuizzesAbertosPage() {
     <div className="container-fluid aberto-secao">
       <div className="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
         <div>
-          <h1 className="display-6 fw-bold text-white mb-1">Quizzes Abertos 🚪</h1>
+          <h1 className="display-6 fw-bold text-white mb-1">
+            {ehProfessor ? "Meus Quizzes Abertos 🚪" : "Quizzes Abertos 🚪"}
+          </h1>
 
           <p className="text-light mb-0">
-            Jogue quando quiser, no seu ritmo — só respeite o prazo de cada quiz.
+            {ehProfessor
+              ? "Os quizzes que você publicou e ainda estão no prazo. Teste antes da turma ou vá ao painel."
+              : "Jogue quando quiser, no seu ritmo — só respeite o prazo de cada quiz."}
           </p>
         </div>
 
-        <Link to="/dashboard/entrar-sala" className="partida-botao partida-botao-claro">
-          🔑 Tenho um código
-        </Link>
+        {ehProfessor ? (
+          <Link to="/dashboard/salas" className="partida-botao partida-botao-claro">
+            🎛️ Publicar um quiz
+          </Link>
+        ) : (
+          <Link to="/dashboard/entrar-sala" className="partida-botao partida-botao-claro">
+            🔑 Tenho um código
+          </Link>
+        )}
       </div>
 
       {erro && <div className="alert alert-danger">{erro}</div>}
@@ -164,7 +181,7 @@ function QuizzesAbertosPage() {
               id="busca-quiz"
               type="search"
               className="form-control form-control-sm"
-              placeholder="Título do quiz ou professor"
+              placeholder={ehProfessor ? "Título do quiz" : "Título do quiz ou professor"}
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
             />
@@ -204,14 +221,24 @@ function QuizzesAbertosPage() {
           titulo={
             temFiltro
               ? "Nenhum quiz aberto nesse recorte"
-              : "Nenhum quiz aberto por enquanto"
+              : ehProfessor
+                ? "Você não tem quiz aberto agora"
+                : "Nenhum quiz aberto por enquanto"
           }
           texto={
             temFiltro
-              ? "Tente outra matéria ou limpe a busca — outros professores podem ter publicado algo."
-              : "Assim que um professor publicar um quiz aberto, ele aparece aqui. Se você já tem um código, entre direto pela sala."
+              ? ehProfessor
+                ? "Tente outra matéria ou limpe a busca."
+                : "Tente outra matéria ou limpe a busca — outros professores podem ter publicado algo."
+              : ehProfessor
+                ? "Publique um quiz para uma turma e ele aparece aqui, pronto para você testar."
+                : "Assim que um professor publicar um quiz aberto, ele aparece aqui. Se você já tem um código, entre direto pela sala."
           }
-          acao={{ para: "/dashboard/entrar-sala", texto: "🔑 Tenho um código" }}
+          acao={
+            ehProfessor
+              ? { para: "/dashboard/salas", texto: "🎛️ Publicar um quiz" }
+              : { para: "/dashboard/entrar-sala", texto: "🔑 Tenho um código" }
+          }
         />
       ) : (
         <>

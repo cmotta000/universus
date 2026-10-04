@@ -114,6 +114,28 @@ export async function minhasSalasAbertas(limite = 50) {
   return (await chamar("minhas_salas_abertas", { p_limite: limite })) ?? [];
 }
 
+// Critérios da nota oficial quando o aluno joga mais de uma vez
+// (docs/TENTATIVAS-QUIZ-ABERTO.md).
+export const CRITERIOS_NOTA = {
+  maior: "Maior nota",
+  media: "Média das tentativas",
+};
+
+// Troca o critério da sala e recalcula a nota de todo mundo. Pode ser
+// feito com a sala aberta ou encerrada; não mexe em XP.
+export function definirCriterioNota(salaId, criterio) {
+  return chamar("definir_criterio_nota", {
+    p_sala_id: salaId,
+    p_criterio: criterio,
+  });
+}
+
+// Complemento do detalhe da sala: `{ criterio_nota, max_tentativas,
+// alunos: [{ player_id, tentativa_atual, em_andamento, tentativas: [...] }] }`.
+export function tentativasDaSala(salaId) {
+  return chamar("tentativas_da_sala", { p_sala_id: salaId });
+}
+
 // --- Aluno -------------------------------------------------------------
 
 // Porta de entrada por código. O aluno digita os 6 caracteres que o
@@ -208,4 +230,12 @@ export function estadoCartas(salaId) {
 // Idempotente — o duplo clique no botão não credita XP duas vezes.
 export function finalizarParticipacao(salaId) {
   return chamar("finalizar_participacao", { p_sala_id: salaId });
+}
+
+// Abre a próxima tentativa (máximo `sala.max_tentativas`, hoje 3). Só
+// depois de finalizar a atual e com a janela aberta. Zera placar,
+// ponteiro e ajudas da tentativa; a nota que o professor vê só muda
+// quando a nova tentativa terminar. Devolve `{ tentativa, restantes }`.
+export function jogarNovamente(salaId) {
+  return chamar("jogar_novamente", { p_sala_id: salaId });
 }

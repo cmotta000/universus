@@ -103,7 +103,11 @@ export const router = createBrowserRouter([
       },
       {
         path: "temas",
-        element: <TemasPage />,
+        element: (
+          <RotaProtegida papel="aluno">
+            <TemasPage />
+          </RotaProtegida>
+        ),
       },
       {
         path: "ranking",
@@ -136,24 +140,34 @@ export const router = createBrowserRouter([
       },
       {
         path: "entrar-sala",
-        element: <EntrarSalaPage />,
+        element: (
+          <RotaProtegida papel="aluno">
+            <EntrarSalaPage />
+          </RotaProtegida>
+        ),
       },
 
-      // Vitrine dos quizzes abertos: aluno e professor veem a mesma lista
+      // Vitrine dos quizzes abertos. Uma rota so, duas visoes: o aluno ve
+      // tudo o que pode jogar, o professor so os quizzes que publicou
+      // (salas_abertas ja filtra por papel).
       {
         path: "quizzes-abertos",
         element: <QuizzesAbertosPage />,
       },
 
-      // A partida do aluno. Sem RotaProtegida: quem publicou a sala é
-      // barrado pelo próprio banco, em entrar_sala.
+      // A partida. Sem RotaProtegida: o professor também entra, mas só no
+      // quiz que ele publicou (modo teste) — entrar_sala barra os outros.
       {
         path: "quiz-aberto/:codigo",
         element: <JogarAbertoPage />,
       },
       {
         path: "personagem",
-        element: <PersonagemPage />,
+        element: (
+          <RotaProtegida papel="aluno">
+            <PersonagemPage />
+          </RotaProtegida>
+        ),
       },
       {
         path: "perfil",

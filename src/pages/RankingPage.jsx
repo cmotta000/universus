@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { catalogoCategorias, minhaPosicao, rankingGeral } from "../lib/ranking";
+import { usePerfil } from "../hooks/usePerfil";
 import PodioRanking from "../components/ranking/PodioRanking";
 import LinhaRanking from "../components/ranking/LinhaRanking";
 import SuaPosicao from "../components/ranking/SuaPosicao";
@@ -22,6 +23,11 @@ const PERIODOS = [
 ];
 
 function RankingPage() {
+  // Professor nao compete (o banco o tira do ranking): para ele a tela e
+  // so a vitrine dos alunos, sem "sua posicao" nem convite para jogar.
+  const { perfil } = usePerfil();
+  const ehProfessor = perfil?.role === "professor";
+
   const [filtros, setFiltros] = useState({
     periodo: "sempre",
     categoria: "",
@@ -121,7 +127,9 @@ function RankingPage() {
   return (
     <div className="container-fluid">
       <div className="mb-4">
-        <h1 className="display-6 fw-bold text-white mb-1">Ranking 🏆</h1>
+        <h1 className="display-6 fw-bold text-white mb-1">
+          {ehProfessor ? "Ranking dos Alunos 🏆" : "Ranking 🏆"}
+        </h1>
 
         <p className="text-light mb-0">
           Os exploradores que mais pontuaram no Universus
@@ -209,13 +217,17 @@ function RankingPage() {
                   ? "Tente outro período ou outra matéria — ou seja o primeiro a jogar esse assunto."
                   : "Assim que a primeira partida terminar, o ranking aparece aqui."
               }
-              acao={{ para: "/dashboard/entrar-sala", texto: "🎮 Entrar em Sala" }}
+              acao={
+                ehProfessor
+                  ? undefined
+                  : { para: "/dashboard/entrar-sala", texto: "🎮 Entrar em Sala" }
+              }
             />
           ) : (
             <>
               <PodioRanking top={top} />
 
-              {minha ? (
+              {ehProfessor ? null : minha ? (
                 <SuaPosicao jogador={minha} dentroDoTop={dentroDoTop} />
               ) : (
                 <div className="faixa-voce p-3 p-md-4 mb-4">
