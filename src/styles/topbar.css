@@ -116,13 +116,36 @@
     cursor: pointer;
 }
 
+css
+/* ===========================
+   AVATAR DO PERFIL
+=========================== */
+
 .profile-button img {
     width: 40px;
     height: 40px;
 
+    flex-shrink: 0;
+
     border-radius: 50%;
     object-fit: cover;
 }
+
+/* Avatar personalizado do aluno */
+
+.profile-button .avatar-personagem {
+    width: 40px;
+    height: 40px;
+
+    flex-shrink: 0;
+    display: inline-flex;
+
+    border-radius: 50%;
+    overflow: hidden;
+
+    vertical-align: middle;
+}
+
 
 /* ===========================
    MENU

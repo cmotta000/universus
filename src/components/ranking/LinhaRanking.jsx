@@ -3,7 +3,7 @@
 // Uma linha da tabela do ranking. Vira componente porque a mesma linha
 // aparece na lista geral e pode ser reaproveitada em recortes futuros.
 
-import AvatarInicial from "../ui/AvatarInicial";
+import Avatar from "../Avatar";
 import BarraAproveitamento from "../ui/BarraAproveitamento";
 import { CORES, corAproveitamento } from "../ui/formato";
 
@@ -14,7 +14,10 @@ function LinhaRanking({ jogador }) {
 
       <td>
         <div className="d-flex align-items-center gap-2">
-          <AvatarInicial nome={jogador.nome} tamanho={34} />
+          <Avatar
+            configuracao={jogador.avatar_config}
+            tamanho={34}
+          />
 
           <div className="min-w-0">
             <span className="text-white d-block text-truncate">

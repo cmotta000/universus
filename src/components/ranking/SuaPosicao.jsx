@@ -4,7 +4,7 @@
 // esta fora do top 50 — a pergunta "e eu, onde estou?" e a primeira que o
 // aluno faz ao abrir o ranking.
 
-import AvatarInicial from "../ui/AvatarInicial";
+import Avatar from "../Avatar";
 import BarraAproveitamento from "../ui/BarraAproveitamento";
 import { CORES, corAproveitamento } from "../ui/formato";
 
@@ -26,7 +26,7 @@ function SuaPosicao({ jogador, dentroDoTop }) {
               </div>
             </div>
 
-            <AvatarInicial nome={jogador.nome} tamanho={46} borda={CORES.lilas} />
+            <Avatar configuracao={jogador.avatar_config} tamanho={46} />
 
             <div className="min-w-0">
               <div className="text-white fw-bold text-truncate">

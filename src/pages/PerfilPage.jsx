@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
+import Avatar from "../components/Avatar";
 
 function PerfilPage() {
   const { perfil, carregando, setPerfil } = usePerfil();
@@ -56,7 +57,16 @@ function PerfilPage() {
     <div className="container-fluid">
       <div className="row justify-content-center">
         <div className="col-12 col-lg-8">
-          <h1 className="display-6 fw-bold text-white mb-4">Meu Perfil 👤</h1>
+          <div className="d-flex align-items-center gap-3 mb-4">
+  <h1 className="display-6 fw-bold text-white mb-0">
+    Meu Perfil
+  </h1>
+
+  <Avatar
+    configuracao={perfil?.avatar_config}
+    tamanho={48}
+  />
+</div>
 
           {erro && <div className="alert alert-danger">{erro}</div>}
 

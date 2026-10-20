@@ -1,48 +1,68 @@
-// src/pages/PersonagemPage.jsx
-
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
+import Avatar from "../components/Avatar";
+import "../styles/personagem.css";
 
 const PADRAO = {
-  gender: "male",
-  skinColor: "#F1C27D",
-  hairColor: "#3D2B1F",
-  hairStyle: "short",
-  face: "oval",
-  nose: "normal",
-  eyes: "normal",
-  beard: "none",
+  modelo: "masculino",
+  cabelo: 1,
+  olhos: 1,
+  nariz: 1,
+  boca: 1,
 };
+
+const OPCOES = [
+  { campo: "cabelo", titulo: "Cabelo", emoji: "💇" },
+  { campo: "olhos", titulo: "Olhos", emoji: "👀" },
+  { campo: "nariz", titulo: "Nariz", emoji: "👃" },
+  { campo: "boca", titulo: "Boca", emoji: "👄" },
+];
 
 function PersonagemPage() {
   const { perfil, setPerfil } = usePerfil();
 
-  const [character, setCharacter] = useState(PADRAO);
+  const [personagem, setPersonagem] = useState({ ...PADRAO });
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
+  const [abaAtiva, setAbaAtiva] = useState("cabelo");
 
-  // avatar_config é um jsonb no perfil: carrega o que já foi salvo.
+  // Carrega a aparência salva no perfil do aluno.
   useEffect(() => {
     if (!perfil) return;
 
     const salvo = perfil.avatar_config ?? {};
 
-    setCharacter({ ...PADRAO, ...salvo });
+    setPersonagem({
+      ...PADRAO,
+      modelo:
+        salvo.modelo ??
+        (salvo.gender === "female" ? "feminino" : "masculino"),
+      cabelo: Number(salvo.cabelo) || 1,
+      olhos: Number(salvo.olhos) || 1,
+      nariz: Number(salvo.nariz) || 1,
+      boca: Number(salvo.boca) || 1,
+    });
   }, [perfil]);
 
-  function update(field, value) {
+  // Atualiza uma característica do personagem.
+  function atualizar(campo, valor) {
+    setErro("");
     setSucesso("");
 
-    setCharacter((prev) => ({
-      ...prev,
-      [field]: value,
+    setPersonagem((atual) => ({
+      ...atual,
+      [campo]: valor,
     }));
   }
 
+  // Salva o personagem no perfil do usuário.
   async function salvarPersonagem() {
-    if (!perfil) return;
+    if (!perfil) {
+      setErro("Não foi possível identificar seu perfil.");
+      return;
+    }
 
     try {
       setErro("");
@@ -51,177 +71,335 @@ function PersonagemPage() {
 
       const { error } = await supabase
         .from("profiles")
-        .update({ avatar_config: character })
+        .update({
+          avatar_config: personagem,
+        })
         .eq("id", perfil.id);
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
 
       setPerfil((atual) =>
-        atual ? { ...atual, avatar_config: character } : atual
+        atual
+          ? {
+              ...atual,
+              avatar_config: personagem,
+            }
+          : atual
       );
 
-      setSucesso("Personagem salvo!");
+      setSucesso("Personagem salvo com sucesso!");
     } catch (err) {
-      setErro(err.message);
+      console.error("Erro ao salvar personagem:", err);
+
+      setErro(
+        err.message || "Não foi possível salvar o personagem."
+      );
     } finally {
       setSalvando(false);
     }
   }
 
+  // Restaura a aparência padrão na tela.
+  function restaurarPadrao() {
+    setPersonagem({ ...PADRAO });
+    setErro("");
+    setSucesso("");
+  }
+
+  const opcaoSelecionada = OPCOES.find(
+    (opcao) => opcao.campo === abaAtiva
+  );
+
   return (
-    <div className="character-page">
-      <div className="character-header">
-        <h1>Meu Personagem</h1>
-        <p>
-          Personalize seu avatar para explorar o universo do jogo.
-        </p>
+    <main className="personagem-page">
+      <header className="personagem-header">
+        <div>
+          <span className="personagem-eyebrow">
+            UNIVERSUS · PERSONALIZAÇÃO
+          </span>
 
-        {erro && <div className="alert alert-danger">{erro}</div>}
+          <h1>Meu Personagem</h1>
 
-        {sucesso && <div className="alert alert-success">{sucesso}</div>}
-      </div>
+          <p>
+            Crie seu avatar e escolha como você vai aparecer
+            no universo Universus.
+          </p>
+        </div>
+      </header>
 
-      <div className="character-layout">
-        {/* Menu */}
+      {erro && (
+        <div
+          className="personagem-alerta personagem-alerta-erro"
+          role="alert"
+        >
+          {erro}
+        </div>
+      )}
 
-        <aside className="character-sidebar">
-          <button>👤 Corpo</button>
-          <button>🙂 Rosto</button>
-          <button>💇 Cabelo</button>
-          <button>🧔 Barba</button>
-          <button>👕 Roupa</button>
-          <button>🎒 Acessórios</button>
-        </aside>
+      {sucesso && (
+        <div
+          className="personagem-alerta personagem-alerta-sucesso"
+          role="status"
+        >
+          {sucesso}
+        </div>
+      )}
 
-        {/* Preview */}
+      <div className="personagem-layout">
+        {/* Pré-visualização do personagem */}
+        <section className="personagem-preview">
+          <div className="personagem-preview-topo">
+            <span>PRÉ-VISUALIZAÇÃO</span>
 
-        <section className="character-preview">
+            <span className="personagem-status">
+              <span />
+              Personalizando
+            </span>
+          </div>
 
-          {/* Futuramente substituir pelo Canvas do React Three Fiber */}
+          <div className="personagem-palco">
+            <div className="personagem-orbita personagem-orbita-externa" />
+            <div className="personagem-orbita personagem-orbita-interna" />
 
-          <div className="preview-placeholder">
-            <h2>Visualização 3D</h2>
+            <div className="personagem-avatar-grande">
+              <Avatar
+                configuracao={personagem}
+                tamanho={230}
+              />
+            </div>
 
-            <p>
-              Aqui ficará o personagem renderizado.
-            </p>
+            <div className="personagem-estrela estrela-um">
+              ✦
+            </div>
 
-            <div className="preview-info">
-              <p><strong>Sexo:</strong> {character.gender}</p>
-              <p><strong>Pele:</strong> {character.skinColor}</p>
-              <p><strong>Cabelo:</strong> {character.hairStyle}</p>
-              <p><strong>Cor:</strong> {character.hairColor}</p>
-              <p><strong>Rosto:</strong> {character.face}</p>
-              <p><strong>Nariz:</strong> {character.nose}</p>
-              <p><strong>Olhos:</strong> {character.eyes}</p>
-              <p><strong>Barba:</strong> {character.beard}</p>
+            <div className="personagem-estrela estrela-dois">
+              ✧
+            </div>
+
+            <div className="personagem-estrela estrela-tres">
+              ✦
             </div>
           </div>
 
+          <div className="personagem-preview-info">
+            <span className="personagem-mini-label">
+              SEU AVATAR
+            </span>
+
+            <h2>
+              {personagem.modelo === "feminino"
+                ? "Exploradora"
+                : "Explorador"}{" "}
+              Espacial
+            </h2>
+
+            <p>
+              {personagem.modelo === "feminino"
+                ? "Uma nova aventureira está pronta para explorar."
+                : "Um novo aventureiro está pronto para explorar."}
+            </p>
+          </div>
+
+          <div className="personagem-resumo">
+            <div>
+              <span>Modelo</span>
+
+              <strong>
+                {personagem.modelo === "feminino"
+                  ? "Feminino"
+                  : "Masculino"}
+              </strong>
+            </div>
+
+            <div>
+              <span>Estilo</span>
+              <strong>Personalizado</strong>
+            </div>
+          </div>
         </section>
 
-        {/* Configurações */}
+        {/* Editor do personagem */}
+        <section className="personagem-editor">
+          <div className="personagem-editor-titulo">
+            <div>
+              <span className="personagem-eyebrow">
+                SEU ESTILO
+              </span>
 
-        <aside className="character-options">
+              <h2>Monte seu avatar</h2>
+            </div>
 
-          <h3>Sexo</h3>
+            <span className="personagem-contador">
+              4 características
+            </span>
+          </div>
 
-          <select
-            value={character.gender}
-            onChange={(e) => update("gender", e.target.value)}
-          >
-            <option value="male">Homem</option>
-            <option value="female">Mulher</option>
-          </select>
+          {/* Seleção do modelo */}
+          <div className="personagem-modelos">
+            <button
+              type="button"
+              className={`personagem-modelo ${
+                personagem.modelo === "masculino"
+                  ? "selecionado"
+                  : ""
+              }`}
+              onClick={() =>
+                atualizar("modelo", "masculino")
+              }
+              aria-pressed={
+                personagem.modelo === "masculino"
+              }
+            >
+              <Avatar
+                configuracao={{
+                  ...personagem,
+                  modelo: "masculino",
+                }}
+                tamanho={68}
+              />
 
-          <h3>Cor da Pele</h3>
+              <span>
+                <strong>Masculino</strong>
+                <small>Explorador</small>
+              </span>
 
-          <input
-            type="color"
-            value={character.skinColor}
-            onChange={(e) => update("skinColor", e.target.value)}
-          />
+              <span className="personagem-radio" />
+            </button>
 
-          <h3>Formato do Rosto</h3>
+            <button
+              type="button"
+              className={`personagem-modelo ${
+                personagem.modelo === "feminino"
+                  ? "selecionado"
+                  : ""
+              }`}
+              onClick={() =>
+                atualizar("modelo", "feminino")
+              }
+              aria-pressed={
+                personagem.modelo === "feminino"
+              }
+            >
+              <Avatar
+                configuracao={{
+                  ...personagem,
+                  modelo: "feminino",
+                }}
+                tamanho={68}
+              />
 
-          <select
-            value={character.face}
-            onChange={(e) => update("face", e.target.value)}
-          >
-            <option value="oval">Oval</option>
-            <option value="round">Redondo</option>
-            <option value="square">Quadrado</option>
-            <option value="thin">Fino</option>
-          </select>
+              <span>
+                <strong>Feminino</strong>
+                <small>Exploradora</small>
+              </span>
 
-          <h3>Nariz</h3>
+              <span className="personagem-radio" />
+            </button>
+          </div>
 
-          <select
-            value={character.nose}
-            onChange={(e) => update("nose", e.target.value)}
-          >
-            <option value="small">Pequeno</option>
-            <option value="normal">Normal</option>
-            <option value="large">Grande</option>
-          </select>
+          {/* Categorias de personalização */}
+          <div className="personagem-opcoes">
+            <h3>Características</h3>
 
-          <h3>Olhos</h3>
+            <p>
+              Selecione uma categoria e escolha seu estilo favorito.
+            </p>
 
-          <select
-            value={character.eyes}
-            onChange={(e) => update("eyes", e.target.value)}
-          >
-            <option value="normal">Normal</option>
-            <option value="small">Pequenos</option>
-            <option value="large">Grandes</option>
-          </select>
+            <div className="personagem-abas">
+              {OPCOES.map((opcao) => (
+                <button
+                  type="button"
+                  key={opcao.campo}
+                  className={
+                    abaAtiva === opcao.campo
+                      ? "aba-personagem ativa"
+                      : "aba-personagem"
+                  }
+                  onClick={() =>
+                    setAbaAtiva(opcao.campo)
+                  }
+                  aria-pressed={
+                    abaAtiva === opcao.campo
+                  }
+                >
+                  <span>{opcao.emoji}</span>
+                  {opcao.titulo}
+                </button>
+              ))}
+            </div>
 
-          <h3>Cabelo</h3>
+            {/* Cinco opções para cada característica */}
+            {opcaoSelecionada && (
+              <div className="personagem-escolhas">
+                <div className="personagem-escolhas-titulo">
+                  <h4>{opcaoSelecionada.titulo}</h4>
 
-          <select
-            value={character.hairStyle}
-            onChange={(e) => update("hairStyle", e.target.value)}
-          >
-            <option value="short">Curto</option>
-            <option value="medium">Médio</option>
-            <option value="long">Longo</option>
-            <option value="curly">Cacheado</option>
-            <option value="afro">Afro</option>
-            <option value="bald">Careca</option>
-          </select>
+                  <span>
+                    Opção {personagem[abaAtiva]} de 5
+                  </span>
+                </div>
 
-          <h3>Cor do Cabelo</h3>
+                <div className="personagem-grade">
+                  {[1, 2, 3, 4, 5].map((numero) => (
+                    <button
+                      type="button"
+                      key={numero}
+                      className={
+                        personagem[abaAtiva] === numero
+                          ? "personagem-escolha ativa"
+                          : "personagem-escolha"
+                      }
+                      onClick={() =>
+                        atualizar(abaAtiva, numero)
+                      }
+                      aria-label={`${opcaoSelecionada.titulo}, opção ${numero}`}
+                      aria-pressed={
+                        personagem[abaAtiva] === numero
+                      }
+                    >
+                      <Avatar
+                        configuracao={{
+                          ...personagem,
+                          [abaAtiva]: numero,
+                        }}
+                        tamanho={62}
+                      />
 
-          <input
-            type="color"
-            value={character.hairColor}
-            onChange={(e) => update("hairColor", e.target.value)}
-          />
+                      <span>{numero}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
 
-          <h3>Barba</h3>
+          {/* Ações */}
+          <div className="personagem-acoes">
+            <button
+              type="button"
+              className="personagem-resetar"
+              onClick={restaurarPadrao}
+              disabled={salvando}
+            >
+              Restaurar padrão
+            </button>
 
-          <select
-            value={character.beard}
-            onChange={(e) => update("beard", e.target.value)}
-          >
-            <option value="none">Sem barba</option>
-            <option value="short">Curta</option>
-            <option value="medium">Média</option>
-            <option value="long">Longa</option>
-          </select>
-
-          <button
-            className="save-character"
-            type="button"
-            onClick={salvarPersonagem}
-            disabled={salvando || !perfil}
-          >
-            {salvando ? "Salvando..." : "Salvar Personagem"}
-          </button>
-
-        </aside>
+            <button
+              type="button"
+              className="personagem-salvar"
+              onClick={salvarPersonagem}
+              disabled={salvando || !perfil}
+            >
+              {salvando
+                ? "Salvando..."
+                : "✓ Salvar personagem"}
+            </button>
+          </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }
 
