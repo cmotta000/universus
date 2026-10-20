@@ -3,7 +3,7 @@
 // Os tres primeiros em destaque. Quem abre o ranking quer saber quem esta
 // ganhando antes de ler qualquer tabela.
 
-import AvatarInicial from "../ui/AvatarInicial";
+import Avatar from "../Avatar";
 import { MEDALHAS, CORES, corAproveitamento } from "../ui/formato";
 
 const BRILHOS = ["#F59E0B", "#A78BFA", "#EC8B5E"];
@@ -27,11 +27,10 @@ function PodioRanking({ top = [] }) {
             </div>
 
             <div className="d-flex justify-content-center my-2">
-              <AvatarInicial
-                nome={jogador.nome}
-                tamanho={lugar === 1 ? 64 : 48}
-                borda={jogador.eh_voce ? CORES.lilas : undefined}
-              />
+              <Avatar
+  configuracao={jogador.avatar_config}
+  tamanho={lugar === 1 ? 64 : 48}
+/>
             </div>
 
             <h5 className="text-white mb-1 text-truncate" title={jogador.nome}>

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import Avatar from "./Avatar";
 import "../styles/topbar.css";
 
 function Topbar({ onLogout, perfil }) {
@@ -11,14 +12,19 @@ function Topbar({ onLogout, perfil }) {
   const [busca, setBusca] = useState("");
 
   const nome = perfil?.name ?? "Jogador";
-
-  // Professor nao joga quiz de outro professor, entao o atalho do topo
-  // dele e criar, nao entrar por codigo; e personagem e coisa de aluno.
   const ehProfessor = perfil?.role === "professor";
 
   const avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(
     nome
   )}&background=7B2FF7&color=fff`;
+
+  const configuracaoAvatar = perfil?.avatar_config ?? {
+    modelo: "masculino",
+    cabelo: 1,
+    olhos: 1,
+    nariz: 1,
+    boca: 1,
+  };
 
   function pesquisar(e) {
     e.preventDefault();
@@ -50,10 +56,18 @@ function Topbar({ onLogout, perfil }) {
 
         <div className="profile">
           <button
+            type="button"
             className="profile-button"
-            onClick={() => setOpen(!open)}
+            onClick={() => setOpen((atual) => !atual)}
           >
-            <img src={avatar} alt="avatar" />
+            {ehProfessor ? (
+              <img src={avatar} alt="Avatar do professor" />
+            ) : (
+              <Avatar
+                configuracao={configuracaoAvatar}
+                tamanho={40}
+              />
+            )}
 
             <span>{nome}</span>
 
@@ -62,23 +76,38 @@ function Topbar({ onLogout, perfil }) {
 
           {open && (
             <div className="profile-menu">
-              <Link to="/dashboard/perfil">
+              <Link
+                to="/dashboard/perfil"
+                onClick={() => setOpen(false)}
+              >
                 👤 Meu Perfil
               </Link>
 
               {!ehProfessor && (
-                <Link to="/dashboard/personagem">
+                <Link
+                  to="/dashboard/personagem"
+                  onClick={() => setOpen(false)}
+                >
                   🚀 Meu Personagem
                 </Link>
               )}
 
-              <Link to="/dashboard/configuracoes">
+              <Link
+                to="/dashboard/configuracoes"
+                onClick={() => setOpen(false)}
+              >
                 ⚙️ Configurações
               </Link>
 
               <hr />
 
-              <button onClick={onLogout}>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onLogout();
+                }}
+              >
                 🚪 Sair
               </button>
             </div>
