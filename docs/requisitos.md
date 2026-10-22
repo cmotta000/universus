@@ -29,6 +29,10 @@ O objetivo fundamental do projeto é permitir que os alunos começem a se sentir
 
 Registre as capacidades esperadas da solução em itens claros, cada um com identificador, descrição e referência para a `issue` correspondente, quando criada.
 
+- Compartilhar quiz com outro professor: o professor dono libera um quiz para outro professor usar nas próprias turmas, com permissão de uso ou de edição e opção de revogar. Issue [#51](https://github.com/CAMPUSCEUB/universus/issues/51).
+- Alterar método de atribuição de pontos: a pontuação passa a considerar a dificuldade da pergunta como fator principal, com velocidade e combo como complemento, e o professor escolhe o método por quiz. Issue [#52](https://github.com/CAMPUSCEUB/universus/issues/52).
+- Ampliação e embaralhamento de questões: o quiz pode ter um banco de perguntas maior que o da partida, e cada aluno recebe um subconjunto sorteado, com perguntas e alternativas em ordem própria e estável ao retomar. Issue [#53](https://github.com/CAMPUSCEUB/universus/issues/53).
+
 ## Requisitos não funcionais
 
 - RNF001 - Desempenho: O sistema deve carregar qualquer questão em até 2 segundos para 95% das requisições.
