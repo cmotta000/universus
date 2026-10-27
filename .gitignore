@@ -62,3 +62,6 @@ temp/
 /universus/
 
 .omc/
+
+# ADR 005: saida dos scripts de replay
+docs/adr/005-dados-teste/saida/
