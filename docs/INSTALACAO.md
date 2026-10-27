@@ -235,7 +235,27 @@ Se alguma estiver ocupada, o `db:start` falha. Todas são configuráveis em
 
 ---
 
-## 7. Quando algo não sobe
+## 7. Imagem Docker do front (opcional)
+
+O fluxo acima (`npm run dev`) **não muda**. A imagem serve para rodar o
+build de produção (nginx + `dist/`) com o mesmo Node 24 do `.nvmrc`.
+
+```bash
+docker build \
+  --build-arg VITE_SUPABASE_URL=https://SEU_REF.supabase.co \
+  --build-arg VITE_SUPABASE_ANON_KEY=sua_anon_key \
+  -t universus-web:latest .
+
+docker run --rm -p 8080:80 universus-web:latest
+# http://localhost:8080  —  healthcheck: /healthz
+```
+
+As variáveis `VITE_*` entram no bundle **no momento do build**. Trocar
+depois exige reconstruir a imagem. Detalhes no cabeçalho do `Dockerfile`.
+
+---
+
+## 8. Quando algo não sobe
 
 | Sintoma | Causa provável |
 | --- | --- |

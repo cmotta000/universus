@@ -2,17 +2,23 @@
 # Universus - imagem do front (Vite + React).
 #
 # Tres estagios:
-#   dev    servidor de desenvolvimento com hot reload (docker-compose.yml)
+#   dev    servidor de desenvolvimento com hot reload
 #   build  gera os arquivos estaticos em /app/dist
-#   prod   nginx servindo esses arquivos (docker-compose.prod.yml)
+#   prod   nginx servindo esses arquivos (alvo padrao)
 #
-# O que este arquivo resolve: todo mundo - inclusive a VPS - roda o
-# mesmo Node e o mesmo node_modules. Os binarios nativos do Vite
-# (esbuild, rollup) sao compilados por plataforma, e e por isso que um
-# node_modules instalado no Windows quebra no Linux do colega.
+# Build de producao (as VITE_* entram no bundle no build-time):
 #
-# O banco NAO vive aqui: e o Supabase, gerenciado ou local
-# (npm run db:start). Veja docs/DOCKER.md e docs/DEPLOY-VPS.md.
+#   docker build \
+#     --build-arg VITE_SUPABASE_URL=https://SEU_REF.supabase.co \
+#     --build-arg VITE_SUPABASE_ANON_KEY=sua_anon_key \
+#     -t universus-web:latest .
+#
+#   docker run --rm -p 8080:80 universus-web:latest
+#   # http://localhost:8080  |  health: /healthz
+#
+# O fluxo local sem Docker continua o mesmo: npm install && npm run dev
+# (veja docs/INSTALACAO.md). O banco NAO vive nesta imagem — e o
+# Supabase (remoto ou `npm run db:start`).
 # =====================================================================
 
 
