@@ -60,3 +60,5 @@ temp/
 
 # Clone aninhado do proprio repo (era um gitlink sem .gitmodules)
 /universus/
+
+.omc/

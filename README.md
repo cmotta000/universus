@@ -58,8 +58,8 @@ O Universus tem **um** modo de jogo: o **quiz aberto**, assíncrono.
 4. No fim (ou quando o prazo acaba) o aluno recebe o XP e o professor vê o
    resultado, pergunta a pergunta.
 
-A pontuação é 100 de base + até 100 de bônus por velocidade, multiplicado pelo
-combo de acertos seguidos (até 2.0x).
+A pontuação depende só da dificuldade da pergunta: fácil vale 100, média 200 e
+difícil 300. Responder mais rápido não dá ponto extra; o tempo é só o limite.
 
 > **Não existe mais partida ao vivo.** O modo em que o professor abria uma sala,
 > projetava o código e conduzia a turma pergunta a pergunta foi removido em

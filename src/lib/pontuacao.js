@@ -37,7 +37,25 @@ export function progressoDoNivel(xp) {
   return ((xp ?? 0) % XP_POR_NIVEL) / XP_POR_NIVEL;
 }
 
-// Combo: 1.0x sem sequencia, +0.2x por acerto seguido, teto de 2.0x.
-export function multiplicadorDoCombo(streak) {
-  return Math.min(2, 1 + 0.2 * (streak ?? 0));
+// Acerto vale so pela dificuldade da pergunta: velocidade e sequencia de
+// acertos nao entram na conta (private.pontos_da_dificuldade no banco).
+export const PONTOS_POR_DIFICULDADE = {
+  Facil: 100,
+  Medio: 200,
+  Dificil: 300,
+};
+
+const ROTULOS_DIFICULDADE = {
+  Facil: "fácil",
+  Medio: "média",
+  Dificil: "difícil",
+};
+
+export function pontosDaDificuldade(dificuldade) {
+  return PONTOS_POR_DIFICULDADE[dificuldade] ?? PONTOS_POR_DIFICULDADE.Facil;
+}
+
+export function rotuloDificuldade(dificuldade) {
+  const chave = ROTULOS_DIFICULDADE[dificuldade] ? dificuldade : "Facil";
+  return `${ROTULOS_DIFICULDADE[chave]} · ${pontosDaDificuldade(chave)} pts`;
 }

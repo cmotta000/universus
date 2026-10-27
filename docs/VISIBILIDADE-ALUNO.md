@@ -263,7 +263,7 @@ Para cada pergunta:
 - Alternativa correta
 - Tempo de resposta (`tempo_ms`) e pontos ganhos
 - Explicação (`perguntas.explicacao`), quando houver
-- Multiplicador de combo aplicado
+- Dificuldade da pergunta (define os pontos)
 
 Rodapé: total de acertos, pontos, melhor sequência e XP ganho na partida
 (`round(pontos / 10)`).
@@ -496,7 +496,7 @@ Nenhum arquivo de migração existente deve ser editado.
 
 **Reaproveitar, não reescrever:** `Placar`, `CartaoAlternativa`, `XPBar`, `Card`,
 `usePerfil()`, e as funções `xpDaPartida` / `nivelDoXp` / `progressoDoNivel` /
-`multiplicadorDoCombo` de `src/lib/pontuacao.js`.
+`pontosDaDificuldade` de `src/lib/pontuacao.js`.
 
 ---
 
