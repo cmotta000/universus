@@ -136,6 +136,24 @@ export function tentativasDaSala(salaId) {
   return chamar("tentativas_da_sala", { p_sala_id: salaId });
 }
 
+// ADR 005: liga/desliga a ordem adaptativa da sala (do mais fácil ao mais
+// difícil para CADA aluno, ajustada pelo desempenho dele no tópico). Vale
+// a partir da próxima tentativa; quem está no meio de uma tentativa
+// continua na ordem que já tinha. Só o professor que publicou pode chamar.
+export function definirOrdemAdaptativa(salaId, ativa) {
+  return chamar("definir_ordem_adaptativa", {
+    p_sala_id: salaId,
+    p_ativa: Boolean(ativa),
+  });
+}
+
+// Proficiência do próprio aluno por tópico, já suavizada. `desvio` < 0
+// significa que ele vai pior no tópico do que na média dele. Nunca expõe
+// respostas corretas.
+export async function minhaProficiencia() {
+  return (await chamar("minha_proficiencia")) ?? [];
+}
+
 // --- Aluno -------------------------------------------------------------
 
 // Porta de entrada por código. O aluno digita os 6 caracteres que o

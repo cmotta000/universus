@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
 import Avatar from "../components/Avatar";
+import MeusTopicos from "../components/perfil/MeusTopicos";
 
 function PerfilPage() {
   const { perfil, carregando, setPerfil } = usePerfil();
@@ -138,6 +139,8 @@ function PerfilPage() {
               </form>
             </div>
           </div>
+
+          {perfil?.role === "aluno" && <MeusTopicos />}
         </div>
       </div>
     </div>
