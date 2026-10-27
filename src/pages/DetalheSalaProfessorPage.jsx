@@ -9,6 +9,7 @@ import { detalheSalaProfessor } from "../lib/professor";
 import {
   CRITERIOS_NOTA,
   definirCriterioNota,
+  definirOrdemAdaptativa,
   tentativasDaSala,
 } from "../lib/salaAberta";
 import { formatarData } from "../lib/relatorios";
@@ -55,7 +56,8 @@ function DetalheSalaProfessorPage() {
   const [detalhe, setDetalhe] = useState(null);
   const [tentativas, setTentativas] = useState(null);
   const [carregando, setCarregando] = useState(true);
-  const [salvandoCriterio, setSalvandoCriterio] = useState(false);
+  // Criterio da nota e ordem adaptativa: um salvamento por vez.
+  const [salvandoConfig, setSalvandoConfig] = useState(false);
   const [erro, setErro] = useState("");
   // Troca de criterio recalcula a nota no banco; a versao sobe para
   // recarregar placar e tentativas com os numeros novos.
@@ -93,11 +95,26 @@ function DetalheSalaProfessorPage() {
     };
   }, [salaId, versao]);
 
+  async function trocarOrdemAdaptativa(ativa) {
+    try {
+      setSalvandoConfig(true);
+      setErro("");
+
+      await definirOrdemAdaptativa(salaId, ativa);
+
+      setVersao((atual) => atual + 1);
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setSalvandoConfig(false);
+    }
+  }
+
   async function trocarCriterio(criterio) {
     if (!criterio || criterio === tentativas?.criterio_nota) return;
 
     try {
-      setSalvandoCriterio(true);
+      setSalvandoConfig(true);
       setErro("");
 
       await definirCriterioNota(salaId, criterio);
@@ -106,7 +123,7 @@ function DetalheSalaProfessorPage() {
     } catch (err) {
       setErro(err.message);
     } finally {
-      setSalvandoCriterio(false);
+      setSalvandoConfig(false);
     }
   }
 
@@ -267,21 +284,41 @@ function DetalheSalaProfessorPage() {
         {/* Cada aluno joga ate `max_tentativas` vezes, mas aqui aparece
             uma nota so (docs/TENTATIVAS-QUIZ-ABERTO.md). */}
         {tentativas && (
-          <label className="d-flex align-items-center gap-2 text-light small mb-0">
-            Nota de cada aluno:
-            <select
-              className="form-select form-select-sm w-auto"
-              value={tentativas.criterio_nota}
-              disabled={salvandoCriterio}
-              onChange={(evento) => trocarCriterio(evento.target.value)}
+          <div className="d-flex flex-wrap align-items-center gap-3">
+            {/* ADR 005: cada aluno ve as perguntas do mais facil ao mais
+                dificil PARA ELE. Quem esta no meio de uma tentativa segue
+                na ordem que ja tinha. */}
+            <label
+              className="d-flex align-items-center gap-2 text-light small mb-0"
+              title="Cada aluno recebe as perguntas do mais fácil ao mais difícil, considerando o desempenho dele em cada tópico."
             >
-              {Object.entries(CRITERIOS_NOTA).map(([valor, rotulo]) => (
-                <option key={valor} value={valor}>
-                  {rotulo}
-                </option>
-              ))}
-            </select>
-          </label>
+              <input
+                type="checkbox"
+                className="form-check-input mt-0"
+                checked={Boolean(tentativas.ordem_adaptativa)}
+                disabled={salvandoConfig}
+                onChange={(evento) => trocarOrdemAdaptativa(evento.target.checked)}
+              />
+              Ordem adaptativa
+              <span style={{ color: CORES.apagado }}>(vale na próxima tentativa)</span>
+            </label>
+
+            <label className="d-flex align-items-center gap-2 text-light small mb-0">
+              Nota de cada aluno:
+              <select
+                className="form-select form-select-sm w-auto"
+                value={tentativas.criterio_nota}
+                disabled={salvandoConfig}
+                onChange={(evento) => trocarCriterio(evento.target.value)}
+              >
+                {Object.entries(CRITERIOS_NOTA).map(([valor, rotulo]) => (
+                  <option key={valor} value={valor}>
+                    {rotulo}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         )}
       </div>
 
