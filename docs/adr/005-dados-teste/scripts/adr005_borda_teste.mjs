@@ -1,0 +1,121 @@
+// Seguranca e casos de borda da ADR 005, pelas RPCs reais.
+//
+// Uso (depois de adr005_replay_teste.mjs, que cria professor, alunos e quizzes):
+//   node docs/adr/005-dados-teste/scripts/adr005_borda_teste.mjs
+//
+// Sai com codigo 1 se algum caso falhar.
+import { conectar, rpcComo } from "./adr005_comum.mjs";
+
+const c = await conectar();
+const rpc = (usuario, sql, params) => rpcComo(c, usuario, sql, params);
+const um = async (sql, params) => (await c.query(sql, params)).rows[0];
+
+const falhas = [];
+const conferir = (ok, msg) => {
+  console.log(`${ok ? "OK   " : "FALHA"} ${msg}`);
+  if (!ok) falhas.push(msg);
+};
+const falha = async (fn) => {
+  try {
+    await fn();
+    return null;
+  } catch (e) {
+    return e.message;
+  }
+};
+
+const prof = (await um(`select id from auth.users where email = 'prof@t.com'`)).id;
+const outro = (await um(`select id from auth.users where email = 'A01@t.com'`)).id;
+const aluno = (
+  await um(`insert into auth.users(email, raw_user_meta_data) values ($1, '{"name":"Borda","tipo":"aluno"}') returning id`, [
+    `borda-${Date.now()}@t.com`,
+  ])
+).id;
+const quiz = (await um(`select id from quizzes where title = 'Simulado Matemática'`)).id;
+const turma = (await um(`select id from turmas limit 1`)).id;
+const manual = (await c.query(`select pergunta_id from quiz_perguntas where quiz_id = $1 order by ordem`, [quiz])).rows.map(
+  (r) => r.pergunta_id
+);
+
+const sala = await rpc(prof, `select * from public.criar_sala_aberta($1, null, null, $2)`, [quiz, turma]);
+
+// --- Seguranca ----------------------------------------------------------
+conferir(
+  (await falha(() => rpc(aluno, `select count(*) from public.sala_ordem_perguntas`))) !== null,
+  "S1 aluno nao le sala_ordem_perguntas"
+);
+conferir(
+  (await falha(() => rpc(aluno, `select public.definir_ordem_adaptativa($1, true)`, [sala.id]))) !== null,
+  "S2 so o host liga a ordem adaptativa"
+);
+const alheias = await rpc(outro, `select count(*)::int n from public.aluno_proficiencia where player_id <> auth.uid()`);
+const proprias = await rpc(outro, `select count(*)::int n from public.minha_proficiencia()`);
+conferir(alheias.n === 0 && proprias.n > 0, `S3 aluno ve so a propria proficiencia (alheias=${alheias.n}, proprias=${proprias.n})`);
+
+// --- E1: chave ligada no meio da tentativa nao reembaralha ----------------
+await rpc(aluno, `select public.entrar_sala($1)`, [sala.codigo]);
+await rpc(aluno, `select public.pergunta_aberta($1)`, [sala.id]);
+await rpc(aluno, `select public.responder_aberta($1, null, 0)`, [sala.id]);
+await rpc(prof, `select public.definir_ordem_adaptativa($1, true)`, [sala.id]);
+
+const p1 = (await rpc(aluno, `select public.pergunta_aberta($1) x`, [sala.id])).x.pergunta;
+const gravadas1 = await um(
+  `select count(*)::int n from sala_ordem_perguntas o join sala_jogadores j on j.id = o.jogador_id where j.player_id = $1`,
+  [aluno]
+);
+conferir(
+  gravadas1.n === 0 && p1.pergunta_id === manual[1],
+  `E1 tentativa em andamento segue a ordem manual (ordens gravadas=${gravadas1.n})`
+);
+
+// Termina a tentativa 1 (tempo esgotado em todas).
+for (let x = (await rpc(aluno, `select public.responder_aberta($1, null, 1) x`, [sala.id])).x; !x.finalizado; ) {
+  await rpc(aluno, `select public.pergunta_aberta($1)`, [sala.id]);
+  x = (await rpc(aluno, `select public.responder_aberta($1, null, $2) x`, [sala.id, x.proximo_index])).x;
+}
+
+// --- E2: jogar_novamente gera uma ordem propria para a nova tentativa ----
+await rpc(aluno, `select public.jogar_novamente($1)`, [sala.id]);
+await rpc(aluno, `select public.pergunta_aberta($1)`, [sala.id]);
+const jogador = await um(`select id, tentativa from sala_jogadores where sala_id = $1 and player_id = $2`, [sala.id, aluno]);
+const ordem = (
+  await c.query(`select pergunta_id from sala_ordem_perguntas where jogador_id = $1 and tentativa = $2 order by posicao`, [
+    jogador.id,
+    jogador.tentativa,
+  ])
+).rows.map((r) => r.pergunta_id);
+conferir(
+  ordem.length === manual.length && new Set(ordem).size === manual.length,
+  `E2 tentativa ${jogador.tentativa} ganhou ordem propria com ${ordem.length} perguntas distintas`
+);
+
+// --- E3: buraco na ordem (pergunta apagada) nao repete pergunta ----------
+// Apagar a pergunta faz o cascade remover a posicao; simulamos removendo a
+// posicao 2 direto, sem mexer nas respostas dos outros alunos.
+await c.query(`delete from sala_ordem_perguntas where jogador_id = $1 and tentativa = $2 and posicao = 2`, [
+  jogador.id,
+  jogador.tentativa,
+]);
+const vistas = [];
+for (const i of [0, 1]) {
+  const p = (await rpc(aluno, `select public.pergunta_aberta($1) x`, [sala.id])).x.pergunta;
+  vistas.push(p.pergunta_id);
+  await rpc(aluno, `select public.responder_aberta($1, null, $2)`, [sala.id, i]);
+}
+const depois = (await rpc(aluno, `select public.pergunta_aberta($1) x`, [sala.id])).x;
+// Cair na ordem manual serviria manual[2], que tambem esta em outra posicao
+// desta tentativa (todas as perguntas estao): repetiria agora ou mais
+// adiante. O certo e encerrar a tentativa.
+conferir(
+  !depois.pergunta && depois.status === "finalizado",
+  `E3 posicao faltando encerra a tentativa sem repetir (status=${depois.status}, ` +
+    `pergunta=${depois.pergunta?.pergunta_id ?? "nenhuma"}, ja vistas=${vistas.length})`
+);
+
+await c.end();
+
+if (falhas.length > 0) {
+  console.error(`\n${falhas.length} caso(s) falharam.`);
+  process.exit(1);
+}
+console.log("\nTodos os casos passaram.");
