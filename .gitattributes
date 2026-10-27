@@ -1,0 +1,2 @@
+# PDFs nao sao texto: sem conversao de fim de linha (autocrlf corromperia).
+*.pdf binary
