@@ -440,10 +440,10 @@ Unica porta de escrita da resposta. `p_alternativa_id` pode ser `null` (tempo es
 Pontuacao (as mesmas contas repetidas em `src/lib/pontuacao.js`, so para a tela poder
 mostrar o resultado antes de o servidor responder):
 
-- base 100;
-- bonus de tempo de ate +100, proporcional ao tempo que sobrou do limite **daquele aluno**
-  (`now() - sala_jogadores.pergunta_iniciada_em`);
-- combo de 1.0x a 2.0x (`+0.2x` por acerto seguido);
+- acerto vale so pela dificuldade da pergunta (`private.pontos_da_dificuldade`):
+  Facil = 100, Medio = 200, Dificil = 300 — velocidade e combo nao entram na conta
+  (migration `20261020180000_pontuacao_por_dificuldade.sql`);
+- o tempo continua sendo o limite **daquele aluno** (`now() - sala_jogadores.pergunta_iniciada_em`);
 - tolerancia de 1500 ms; passou disso, conta como erro (0 ponto) mas **avanca** — assim
   quem fecha o navegador no meio nao trava a participacao.
 
@@ -454,9 +454,8 @@ Se era a ultima pergunta, finaliza a participacao (secao 6.2).
 ```json
 {
   "correta": true,
-  "pontos": 168,
-  "bonus_tempo": 40,
-  "multiplicador": 1.2,
+  "pontos": 200,
+  "dificuldade": "Medio",
   "streak": 3,
   "correta_id": "uuid",
   "explicacao": "texto ou null",

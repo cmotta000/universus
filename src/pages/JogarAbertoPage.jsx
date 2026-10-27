@@ -11,8 +11,12 @@ import { usePerfil } from "../hooks/usePerfil";
 import BarraTempo from "../components/partida/BarraTempo";
 import CartaoAlternativa from "../components/partida/CartaoAlternativa";
 import CartasAjuda from "../components/partida/CartasAjuda";
-import SeloCombo from "../components/partida/SeloCombo";
-import { nivelDoXp, progressoDoNivel, XP_POR_NIVEL } from "../lib/pontuacao";
+import {
+  nivelDoXp,
+  progressoDoNivel,
+  rotuloDificuldade,
+  XP_POR_NIVEL,
+} from "../lib/pontuacao";
 import {
   entrarSala,
   finalizarParticipacao,
@@ -643,8 +647,6 @@ function JogarAbertoPage() {
 
                   {/* Depois de responder, o placar da faixa ja vem do
                       retorno: nao espera a proxima pergunta para subir. */}
-                  <SeloCombo streak={resultado?.streak ?? jogador?.streak ?? 0} />
-
                   <span className="fw-bold text-white" style={{ fontSize: "1.2rem" }}>
                     {resultado?.total_pontos ?? jogador?.pontos ?? 0} pts
                   </span>
@@ -789,8 +791,7 @@ function JogarAbertoPage() {
 
                     {resultado.correta && (
                       <p className="text-light mb-0 small">
-                        100 base + {resultado.bonus_tempo} de velocidade ×{" "}
-                        {Number(resultado.multiplicador).toFixed(1)} de combo
+                        Pergunta {rotuloDificuldade(resultado.dificuldade)}
                       </p>
                     )}
                   </div>
