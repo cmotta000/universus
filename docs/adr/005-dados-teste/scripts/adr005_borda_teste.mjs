@@ -27,7 +27,7 @@ const falha = async (fn) => {
 const prof = (await um(`select id from auth.users where email = 'prof@t.com'`)).id;
 const outro = (await um(`select id from auth.users where email = 'A01@t.com'`)).id;
 const aluno = (
-  await um(`insert into auth.users(email, raw_user_meta_data) values ($1, '{"name":"Borda","tipo":"aluno"}') returning id`, [
+  await um(`insert into auth.users(id, email, raw_user_meta_data) values (gen_random_uuid(), $1, '{"name":"Borda","tipo":"aluno"}') returning id`, [
     `borda-${Date.now()}@t.com`,
   ])
 ).id;
@@ -51,10 +51,33 @@ conferir(
 const alheias = await rpc(outro, `select count(*)::int n from public.aluno_proficiencia where player_id <> auth.uid()`);
 const proprias = await rpc(outro, `select count(*)::int n from public.minha_proficiencia()`);
 conferir(alheias.n === 0 && proprias.n > 0, `S3 aluno ve so a propria proficiencia (alheias=${alheias.n}, proprias=${proprias.n})`);
+conferir(
+  (await falha(() => rpc(aluno, `select count(*) from public.modelo_ordem`))) !== null &&
+    (await falha(() => rpc(aluno, `select count(*) from public.sala_ordem_sombra`))) !== null,
+  "S4 aluno nao le modelo_ordem nem sala_ordem_sombra"
+);
+const relAluno = await rpc(aluno, `select count(*)::int n from public.relatorio_modelo_sombra()`);
+conferir(relAluno.n === 0, `S5 relatorio do modelo nao devolve nada ao aluno (${relAluno.n} linhas)`);
 
 // --- E1: chave ligada no meio da tentativa nao reembaralha ----------------
 await rpc(aluno, `select public.entrar_sala($1)`, [sala.codigo]);
 await rpc(aluno, `select public.pergunta_aberta($1)`, [sala.id]);
+
+// --- E4: o modelo em sombra observa mesmo com a chave desligada ----------
+const temModelo = (await um(`select count(*)::int n from modelo_ordem where modo = 'sombra'`)).n > 0;
+if (temModelo) {
+  const sombra = await um(
+    `select count(*)::int n, count(distinct posicao_ml)::int pos from sala_ordem_sombra o
+       join sala_jogadores j on j.id = o.jogador_id where j.player_id = $1 and o.tentativa = 1`,
+    [aluno]
+  );
+  conferir(
+    sombra.n === manual.length && sombra.pos === manual.length,
+    `E4 sombra registrou ${sombra.n} previsoes com a chave desligada`
+  );
+} else {
+  console.log("PULADO E4/E5: nenhum modelo em sombra (rode ml/treinar_modelo_ordem.py --publicar)");
+}
 await rpc(aluno, `select public.responder_aberta($1, null, 0)`, [sala.id]);
 await rpc(prof, `select public.definir_ordem_adaptativa($1, true)`, [sala.id]);
 
@@ -111,6 +134,34 @@ conferir(
   `E3 posicao faltando encerra a tentativa sem repetir (status=${depois.status}, ` +
     `pergunta=${depois.pergunta?.pergunta_id ?? "nenhuma"}, ja vistas=${vistas.length})`
 );
+
+// --- E5: modelo quebrado nao derruba o jogo -----------------------------
+if (temModelo) {
+  const original = (await um(`select coeficientes from modelo_ordem where modo = 'sombra'`)).coeficientes;
+  await c.query(
+    `update modelo_ordem set coeficientes = jsonb_set(coeficientes, '{w,desvio_topico}', '"x"') where modo = 'sombra'`
+  );
+  try {
+    const novo = (
+      await um(`insert into auth.users(id, email, raw_user_meta_data) values (gen_random_uuid(), $1, '{"name":"E5","tipo":"aluno"}') returning id`, [
+        `e5-${Date.now()}@t.com`,
+      ])
+    ).id;
+    const sala5 = await rpc(prof, `select * from public.criar_sala_aberta($1, null, null, $2)`, [quiz, turma]);
+    await rpc(novo, `select public.entrar_sala($1)`, [sala5.codigo]);
+    const st = (await rpc(novo, `select public.pergunta_aberta($1) x`, [sala5.id])).x;
+    const sombra5 = await um(
+      `select count(*)::int n from sala_ordem_sombra o join sala_jogadores j on j.id = o.jogador_id where j.player_id = $1`,
+      [novo]
+    );
+    conferir(
+      st.status === "em_andamento" && st.pergunta && sombra5.n === 0,
+      `E5 coeficiente invalido: jogo segue (${st.status}) e a sombra so pula (${sombra5.n} linhas)`
+    );
+  } finally {
+    await c.query(`update modelo_ordem set coeficientes = $1 where modo = 'sombra'`, [original]);
+  }
+}
 
 await c.end();
 
