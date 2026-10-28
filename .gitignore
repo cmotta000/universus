@@ -65,3 +65,5 @@ temp/
 
 # ADR 005: saida dos scripts de replay
 docs/adr/005-dados-teste/saida/
+# ADR 005 v2: modelos treinados localmente
+ml/saida/
