@@ -113,6 +113,24 @@ if (!ADAPT) {
   conferir(media(rhos) > 0.7, `[4] Spearman medio (posicao x latente, tentativa 3) = ${media(rhos).toFixed(3)} (> 0,70)`);
 }
 
+// --- 6. modelo em sombra (v2): so informativo, nao e criterio ---------
+const prof = (await c.query(`select id from auth.users where email = 'prof@t.com'`)).rows[0].id;
+await c.query("begin");
+await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [prof]);
+await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: prof, role: "authenticated" })]);
+await c.query("set local role authenticated");
+const sombra = (await c.query(`select * from public.relatorio_modelo_sombra()`)).rows;
+await c.query("commit");
+if (sombra.length === 0) {
+  console.log("[6] nenhum modelo em sombra observou o replay");
+}
+for (const m of sombra) {
+  console.log(
+    `[6] sombra ${m.versao} (${m.modo}): ${m.respostas} respostas, acerto ${m.taxa_acerto} | ` +
+      `Brier modelo ${m.brier_modelo} x v1 ${m.brier_v1} | LogLoss modelo ${m.logloss_modelo} x v1 ${m.logloss_v1}`
+  );
+}
+
 await c.end();
 
 if (falhas.length > 0) {
