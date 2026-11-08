@@ -69,9 +69,12 @@ for (const q of ["M12", "P08"]) {
 }
 
 // --- 3/4/5. a ordem de cada aluno -------------------------------------
+// Mede a ordem PLANEJADA pela v1. O reforco do topico (v1.1) puxa para
+// frente perguntas do topico errado durante a tentativa; a posicao
+// planejada fica em posicao_inicial.
 const pos = (
   await c.query(`
-    select sj.player_id u, o.tentativa t, o.posicao p, o.pergunta_id q
+    select sj.player_id u, o.tentativa t, coalesce(o.posicao_inicial, o.posicao) p, o.pergunta_id q
       from sala_ordem_perguntas o
       join sala_jogadores sj on sj.id = o.jogador_id`)
 ).rows;

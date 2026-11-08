@@ -5,11 +5,13 @@
 Aprovado. Substitui parcialmente o ADR 0001 (apenas a parte "a ordem das perguntas é a que o professor montou").
 
 - **v1 (estatística):** em produção atrás da chave por sala.
+- **v1.1 (reforço do tópico e sugestão de estudo):** proposta em 2026-11-08 (migration `20261108120000`), validada no Supabase local; falta aplicar em produção.
 - **v2 (modelo de ML):** em **sombra** desde 2026-10-28. O modelo calcula e registra a previsão dele, mas a ordem que o aluno vê continua sendo a da v1 (ver "v2 — modelo em sombra").
+- **Produção (2026-11-02):** as duas migrations foram aplicadas no Supabase `UNIVERSUS`, e o modelo `v2-sintetico-202610280034` está em sombra (ver "Implantação em produção").
 
 ## Data
 
-2026-10-27 (v1) · 2026-10-28 (v2 em sombra)
+2026-10-27 (v1) · 2026-10-28 (v2 em sombra) · 2026-11-02 (produção) · 2026-11-08 (v1.1)
 
 ## Contexto
 
@@ -36,7 +38,7 @@ Como só existe o quiz aberto assíncrono (ADR 0004), cada aluno joga sozinho e 
 - **Serviço de ML externo (API Python chamada pelo jogo).** Mais uma peça para hospedar e um ponto de falha no caminho de cada pergunta. Treinar offline e aplicar os coeficientes no SQL dá o mesmo resultado para uma regressão logística.
 - **Embaralhar aleatoriamente.** Não usa o que já sabemos sobre pergunta e aluno.
 - **Ordenar só pela dificuldade declarada.** Rótulos erram (7 de 36 nos dados de teste); a observada corrige.
-- **Reordenar a cada resposta (adaptativo puro, estilo CAT).** Mais complexo, muda o total de perguntas apresentadas e dificulta comparar notas. Adiado.
+- **Reordenar a cada resposta (adaptativo puro, estilo CAT).** Mais complexo, muda o total de perguntas apresentadas e dificulta comparar notas. Adiado. A v1.1 faz uma versão restrita: só reordena o que falta, sem mudar o conjunto.
 
 ## Consequências
 
@@ -65,6 +67,30 @@ Com a chave desligada (`manual`), nenhuma ordem própria é gravada e as estatí
 | Drift M12 (erro vitalício 0,54 → observada 0,39) e P08 (0,42 → 0,36) | reflete a queda | recente pesa mais |
 | Pontos fracos empurrados para o fim da tentativa 3 | 9 de 10 | ≥ 8 de 10 |
 | Spearman médio (posição × dificuldade latente, tentativa 3) | 0,881 | > 0,70 |
+
+## v1.1 — reforço do tópico dentro do quiz e sugestão de estudo
+
+### Decisão
+
+1. **Reforço na tentativa.** Com a chave da sala ligada, quando o aluno erra (ou estoura o tempo) uma pergunta do subtópico T, a próxima pergunta de T ainda não respondida sobe para a posição seguinte. As restantes já estão do mais fácil ao mais difícil, então sobe a mais fácil de T que sobrou: a dificuldade continua subindo degrau a degrau, e quem erra recebe mais T em seguida.
+   - O **conjunto não muda**: todos respondem as mesmas perguntas e a nota continua comparável. Muda só a ordem do que falta.
+   - Pulo não dispara reforço; acerto não mexe na ordem.
+   - Só posições ainda não respondidas mudam, e os números de posição são reaproveitados: o buraco de uma pergunta apagada continua onde estava (caso E3).
+   - `sala_ordem_perguntas.posicao_inicial` guarda a ordem planejada pela v1 antes do primeiro reforço; `reforco` marca a pergunta puxada por um erro. As métricas [3] e [4] medem a ordem planejada.
+   - Ponto de entrada: `private.gravar_resposta` chama `private.reforcar_topico`. Com a chave desligada não há ordem própria e nada muda.
+2. **Tela do quiz.** `pergunta_aberta` devolve também `topico` e `reforco`. A pergunta mostra o subtema e o selo "🔁 Reforço".
+3. **Perfil do aluno.** `meus_temas_estudo()` devolve acerto por **tema** (categoria) e **subtema** (subcategoria), suavizado como na ordem (K = 4, em direção à média do aluno), só com as respostas dele. `recomendado` = pelo menos 2 erros e desvio ≤ −0,05 ou acerto < 50%. O perfil mostra "O que estudar agora" (até 3 subtemas) e a lista agrupada por tema.
+
+### Resultados (Supabase local, replay dos 60 alunos)
+
+- Métricas [1]–[6] continuam passando (pontos fracos no fim da ordem planejada: 9 de 10; Spearman ≈ 0,88 nas duas rodadas; paridade da sombra igual).
+- Casos novos em `adr005_borda_teste.mjs`: S6 (sugestão só com respostas do próprio aluno), E6 (erro puxa a próxima do tópico), E7 (conjunto e posições preservados, ordem planejada guardada), E8 (acerto não reordena).
+- No replay, cerca de 1.300 perguntas (de 6.480) foram puxadas por reforço (1.322 e 1.305 em duas rodadas; varia com o sorteio).
+- Para o aluno sintético A31 (fraco de propósito em Brasil Colônia), o primeiro item sugerido é História › Brasil Colônia (2 de 12).
+
+### Limite
+
+O reforço só antecipa perguntas do tópico que já estão na tentativa; não acrescenta perguntas. Dar **mais** perguntas do tópico fraco (trocar perguntas quando o banco do quiz tem mais do que `total_perguntas`) faria cada aluno responder um conjunto diferente e quebraria a comparação de notas. Fica para uma decisão à parte.
 
 ## v2 — modelo em sombra
 
@@ -124,6 +150,42 @@ Promover exige outra migration (a que troca a ordem servida) e só deve acontece
 - o modelo for retreinado com `--db` e a nova versão confirmar o ganho no corte temporal.
 
 Para desligar a sombra: `update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';`.
+
+### Por que regressão logística e não KNN ou Random Forest
+
+Mesmas 6 features, mesmo corte temporal (70% / 30%), dados sintéticos:
+
+| Modelo (teste) | AUC ↑ | Brier ↓ | Log loss ↓ |
+| --- | --- | --- | --- |
+| Estatística v1 | 0,735 | 0,193 | 0,571 |
+| **Regressão logística (adotada)** | 0,757 | 0,187 | 0,552 |
+| Random Forest (500 árvores, folha ≥ 20) | 0,761 | 0,186 | 0,550 |
+| Gradient boosting (profundidade 3) | 0,742 | 0,191 | 0,562 |
+| KNN (k = 150, padronizado) | 0,742 | 0,191 | 0,561 |
+
+- **Random Forest** empata com a logística: a diferença (0,004 de AUC) fica dentro do ruído de 1.944 respostas. Para colocá-lo no banco seria preciso serializar 500 árvores em SQL ou voltar ao serviço Python externo, que já foi descartado.
+- **KNN** perde e, na hora de prever, precisa de todo o histórico. Não cabe numa função SQL chamada a cada tentativa.
+- A logística vira 7 números numa linha de `modelo_ordem` e cada peso tem leitura direta, o que facilita explicar a ordem ao professor.
+
+Reavaliar quando houver dados reais: se, no `--db`, um modelo de árvores ganhar da logística por margem clara (ex.: Brier ≥ 0,005) no corte temporal, vale estudar como servi-lo. Até lá o gargalo é **dado real**, não algoritmo.
+
+### Implantação em produção (2026-11-02)
+
+- **Migrations.** Produção estava 3 migrations atrás da `main`: `20261004120000_visibilidade_aluno_professor`, `20261020160000_personagens_jogador` e `20261020180000_pontuacao_por_dificuldade`. As migrations desta ADR reescrevem `responder_aberta` e `pular_questao_aberta`, que a de pontuação também altera, então as 5 entraram em ordem com `supabase db push`. Os arquivos são idênticos aos da `main`, e o conjunto foi validado do zero no Supabase local.
+- **Modelo.** Produção tinha 172 respostas reais (9 alunos, 50 perguntas, de 2026-08-11 a 2026-10-02), abaixo do mínimo de 500 do treino. Por isso o modelo publicado em sombra é o treinado com os dados sintéticos, renomeado para `v2-sintetico-202610280034` para não ser confundido com um treino real. Os coeficientes são os de `v2-db-202610280034` (intercepto 0,51; `facilidade_pergunta` 0,83; `habilidade_geral` 0,77; `desvio_topico` 0,37; `log_n_pergunta` −0,26; `log_n_topico` 0,06; `facilidade_rotulo` 0,07).
+- **Por que publicar o sintético.** A sombra não muda a ordem servida e passa a registrar previsões com alunos reais desde já. Assim, quando houver dado para retreinar, já haverá também semanas de comparação real com a v1.
+- **Operação.** Retreino, publicação, acompanhamento e rollback ficam em [`ml/README.md`](../../ml/README.md). O registro semanal fica em [`0005-acompanhamento-sombra.md`](0005-acompanhamento-sombra.md).
+
+### Próximos passos (passo a passo)
+
+1. ~~**Levar para `main`.**~~ PR da branch `embaralhamento-ml` aberto em 2026-11-02.
+2. ~~**Aplicar em produção.**~~ Feito em 2026-11-02 (ver acima).
+3. ~~**Colocar a sombra em produção.**~~ `v2-sintetico-202610280034` em sombra.
+4. **Publicar o front.** Depois do merge, refazer a imagem de produção do front (`Dockerfile`, com os `--build-arg` de `.env.producao.example`) e subir de novo para o checkbox "Ordem adaptativa" aparecer.
+5. **Ligar a v1 em turmas piloto.** Pedir a 2 ou 3 professores que marquem "Ordem adaptativa" em "Detalhe da sala". A sombra registra com a chave ligada ou desligada; o piloto serve para observar a v1 com alunos reais.
+6. **Acompanhar toda semana.** Rodar `relatorio_modelo_sombra()` e anotar Brier e log loss (modelo × v1) e o volume em `0005-acompanhamento-sombra.md`.
+7. **Primeiro treino real** quando houver ≥ 500 respostas válidas (consulta em `ml/README.md`, passo 1). Depois disso, **retreinar todo mês** com `python -I ml/treinar_modelo_ordem.py --db`. Se o corte temporal confirmar o ganho, publicar a nova versão em sombra. Na mesma rodada, refazer a comparação com Random Forest acima.
+8. **Promover** quando os critérios acima forem atingidos: uma nova migration faz `private.candidatos_ordem` ordenar por `p_ml`, com `modo = 'ativo'` e a v1 como fallback se o modelo falhar. Registrar a promoção nesta ADR.
 
 ## Links relacionados
 
