@@ -1,0 +1,137 @@
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import { supabase } from "../lib/supabaseClient";
+
+const PerfilContext = createContext(null);
+
+const CAMPOS =
+  "id, name, email, role, xp, nivel, avatar_config, created_at";
+
+export function PerfilProvider({ children }) {
+  const [usuario, setUsuario] = useState(null);
+  const [perfil, setPerfil] = useState(null);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState("");
+
+  const requisicaoAtual = useRef(0);
+
+  const carregarPerfil = useCallback(async (user) => {
+    const requisicao = ++requisicaoAtual.current;
+
+    if (!user) {
+      setPerfil(null);
+      setCarregando(false);
+      return;
+    }
+
+    try {
+      setErro("");
+
+      const { data, error } = await supabase
+        .from("profiles")
+        .select(CAMPOS)
+        .eq("id", user.id)
+        .single();
+
+      if (error) throw error;
+
+      if (requisicao === requisicaoAtual.current) {
+        setPerfil(data);
+      }
+    } catch (err) {
+      if (requisicao === requisicaoAtual.current) {
+        setPerfil(null);
+        setErro(err.message);
+      }
+    } finally {
+      if (requisicao === requisicaoAtual.current) {
+        setCarregando(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    let ativo = true;
+    let temporizador;
+
+    const { data: listener } =
+      supabase.auth.onAuthStateChange((_event, session) => {
+        const user = session?.user ?? null;
+
+        setUsuario(user);
+        setErro("");
+        setCarregando(Boolean(user));
+
+        if (temporizador) {
+          clearTimeout(temporizador);
+        }
+
+        if (!user) {
+          requisicaoAtual.current++;
+          setPerfil(null);
+          setCarregando(false);
+          return;
+        }
+
+        // Executa a consulta fora do callback de autenticação.
+        temporizador = setTimeout(() => {
+          if (ativo) {
+            carregarPerfil(user);
+          }
+        }, 0);
+      });
+
+    return () => {
+      ativo = false;
+
+      if (temporizador) {
+        clearTimeout(temporizador);
+      }
+
+      listener.subscription.unsubscribe();
+    };
+  }, [carregarPerfil]);
+
+  const recarregar = useCallback(() => {
+    return carregarPerfil(usuario);
+  }, [carregarPerfil, usuario]);
+
+  const valor = useMemo(
+    () => ({
+      usuario,
+      perfil,
+      carregando,
+      erro,
+      recarregar,
+      setPerfil,
+    }),
+    [usuario, perfil, carregando, erro, recarregar]
+  );
+
+  return (
+    <PerfilContext.Provider value={valor}>
+      {children}
+    </PerfilContext.Provider>
+  );
+}
+
+export function usePerfil() {
+  const contexto = useContext(PerfilContext);
+
+  if (!contexto) {
+    throw new Error(
+      "usePerfil deve ser utilizado dentro de PerfilProvider."
+    );
+  }
+
+  return contexto;
+}
