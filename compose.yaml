@@ -183,7 +183,7 @@ services:
       SUPABASE_INTERNAL_JWT_SECRET: ${JWT_SECRET:?Required}
       SUPABASE_INTERNAL_WALLCLOCK_LIMIT_SEC: 150
       SUPABASE_INTERNAL_FUNCTIONS_CONFIG: '{"classificar-questoes":{"verifyJWT":true,"entrypointPath":"supabase/functions/classificar-questoes/index.ts"},"gerar-questoes":{"verifyJWT":true,"entrypointPath":"supabase/functions/gerar-questoes/index.ts"}}'
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     volumes:
       - ./supabase/functions:/app/supabase/functions:ro,z
     healthcheck:
