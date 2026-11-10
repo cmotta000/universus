@@ -10,3 +10,4 @@ Crie um novo ADR sempre que uma decisão alterar escopo, processo, arquitetura, 
 | [0002](0002-quiz-aberto-assincrono.md) | Quiz aberto: modo assíncrono sobre as tabelas da partida ao vivo | Aprovado, parcialmente substituído pelo 0004 |
 | [0003](0003-turma-como-container.md) | Turma como o lugar onde o aluno entra | Aprovado |
 | [0004](0004-remover-modo-ao-vivo.md) | Remover o modo ao vivo: um modo de jogo só | Aprovado |
+| [0005](0005-docker-backend-supabase.md) | Backend Supabase em Docker Compose | Proposto |
