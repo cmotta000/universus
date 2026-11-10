@@ -147,7 +147,8 @@ funcionalidades abaixo.
 # Geração e classificação de questões por IA (Edge Functions).
 # Sem isto, as duas functions respondem erro de configuração e o
 # resto do app segue normal.
-ANTHROPIC_API_KEY=sk-ant-...
+# Chave em https://aistudio.google.com/apikey
+GEMINI_API_KEY=...
 
 # Login com Google no ambiente LOCAL. São as mesmas credenciais do
 # projeto remoto (painel > Authentication > Providers > Google).
@@ -271,7 +272,7 @@ por vez: a CLI e o Compose compartilham as portas padrão do Supabase.
 | `db:start` erra falando em *daemon* / *pipe* | Docker Desktop instalado mas **fechado** |
 | App abre mas toda tela de dados falha | `.env` ausente, vazio, ou Vite não reiniciado após editá-lo |
 | "Unsupported provider: provider is not enabled" no login Google | perfil local com `[auth.external.google] enabled = false` — use e-mail/senha ou configure as credenciais |
-| Funções de IA respondem erro de configuração | falta `ANTHROPIC_API_KEY` em `supabase/.env.local` |
+| Funções de IA respondem erro de configuração | falta `GEMINI_API_KEY` em `supabase/.env.local` |
 | RPC responde 404 / "function not found" | banco local desatualizado — `npm run db:reset` aplica as migrações novas |
 | `db:start` reclama de porta em uso | outro stack do Supabase rodando; `npm run db:stop` no projeto antigo |
 

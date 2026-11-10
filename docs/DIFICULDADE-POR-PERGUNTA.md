@@ -184,6 +184,13 @@ retentado — o que é melhor: você recebe a notícia em 2 segundos em vez de e
 
 ### 4.3 A migração para a Anthropic existe no git, mas nunca foi publicada
 
+> **Atualização 2026-11-09 — decidido: o projeto fica no Gemini.** O código
+> das duas funções voltou para a API do Google Gemini (`_shared/gemini.ts`,
+> modelo `gemini-3.6-flash`, secret `GEMINI_API_KEY`, que já existe). Os campos
+> de dificuldade e subcategoria, a rubrica e os timeouts de 90 s / 45 s foram
+> mantidos, e a `gerar-questoes` voltou a aceitar de 2 a 5 alternativas, como a
+> versão 8. O texto abaixo fica como registro do que aconteceu.
+
 Este é o item mais importante desta seção, e o que mais confunde.
 
 | Onde | O que roda |
@@ -255,6 +262,13 @@ A migration **já está aplicada** no projeto `otxvqphwtuldkrglfwxh` e testada:
 | Advisor de segurança | Nada novo — a RPC aparece no mesmo aviso que todas as outras do painel ✓ |
 
 ### 6.2 O que falta você fazer
+
+> **Atualização 2026-11-09:** os passos abaixo valiam para a Anthropic. Agora
+> basta publicar as duas funções — o secret `GEMINI_API_KEY` já existe:
+>
+> ```bash
+> npx supabase functions deploy gerar-questoes classificar-questoes --project-ref otxvqphwtuldkrglfwxh
+> ```
 
 **1. Criar o secret `ANTHROPIC_API_KEY`** — este passo vem primeiro e não é
 opcional (ver §4.3):
