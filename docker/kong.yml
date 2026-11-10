@@ -1,0 +1,115 @@
+_format_version: '2.1'
+_transform: true
+consumers:
+  - username: anon
+    keyauth_credentials:
+      - key: ${ANON_KEY}
+  - username: service_role
+    keyauth_credentials:
+      - key: ${SERVICE_ROLE_KEY}
+acls:
+  - consumer: anon
+    group: anon
+  - consumer: service_role
+    group: admin
+services:
+  - name: auth-verify
+    url: http://auth:9999/verify
+    routes:
+      - name: auth-verify
+        paths: [/auth/v1/verify]
+        strip_path: true
+    plugins:
+      - name: cors
+  - name: auth-callback
+    url: http://auth:9999/callback
+    routes:
+      - name: auth-callback
+        paths: [/auth/v1/callback]
+        strip_path: true
+    plugins:
+      - name: cors
+  - name: auth-authorize
+    url: http://auth:9999/authorize
+    routes:
+      - name: auth-authorize
+        paths: [/auth/v1/authorize]
+        strip_path: true
+    plugins:
+      - name: cors
+  - name: auth
+    url: http://auth:9999/
+    routes:
+      - name: auth
+        paths: [/auth/v1/]
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: key-auth
+        config:
+          hide_credentials: false
+      - name: acl
+        config:
+          allow: [anon, admin]
+  - name: rest
+    url: http://rest:3000/
+    routes:
+      - name: rest
+        paths: [/rest/v1/]
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: key-auth
+        config:
+          hide_credentials: false
+      - name: acl
+        config:
+          allow: [anon, admin]
+  - name: graphql
+    url: http://rest:3000/rpc/graphql
+    routes:
+      - name: graphql
+        paths: [/graphql/v1]
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: key-auth
+        config:
+          hide_credentials: false
+      - name: acl
+        config:
+          allow: [anon, admin]
+      - name: request-transformer
+        config:
+          add:
+            headers: ['Content-Profile:graphql_public']
+  - name: storage
+    url: http://storage:5000/
+    routes:
+      - name: storage
+        paths: [/storage/v1/]
+        strip_path: true
+    plugins:
+      - name: cors
+  - name: functions
+    url: http://functions:8081/
+    read_timeout: 160000
+    routes:
+      - name: functions
+        paths: [/functions/v1/]
+        strip_path: true
+    # The runtime checks JWTs and functions answer OPTIONS/CORS themselves.
+  - name: realtime
+    url: http://realtime-dev.supabase-realtime:4000/socket
+    routes:
+      - name: realtime
+        paths: [/realtime/v1/]
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: key-auth
+        config:
+          hide_credentials: false
+      - name: acl
+        config:
+          allow: [anon, admin]
