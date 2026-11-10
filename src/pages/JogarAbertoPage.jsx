@@ -741,6 +741,27 @@ function JogarAbertoPage() {
             )}
 
             <div className="partida-painel-forte p-4 mb-4">
+              {(pergunta.topico || pergunta.reforco) && (
+                <div className="d-flex flex-wrap gap-2 mb-2 small">
+                  {pergunta.topico && (
+                    <span className="badge rounded-pill text-bg-dark border border-secondary fw-normal">
+                      {pergunta.topico}
+                    </span>
+                  )}
+                  {/* ADR 005 v1.1: veio para frente porque o aluno errou
+                      outra pergunta deste subtema. */}
+                  {pergunta.reforco && (
+                    <span
+                      className="badge rounded-pill fw-normal"
+                      style={{ background: "#F59E0B33", border: "1px solid #F59E0B", color: "#fff" }}
+                      title="Você errou uma pergunta deste subtema, então veio mais uma para reforçar."
+                    >
+                      🔁 Reforço
+                    </span>
+                  )}
+                </div>
+              )}
+
               <h2 className="text-white mb-0">{pergunta.enunciado}</h2>
 
               {pergunta.imagem_url && (

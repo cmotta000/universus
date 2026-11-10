@@ -110,8 +110,8 @@ racional completo está no
 | 3D / visual | Three.js, React Three Fiber, Drei |
 | Back-end | Supabase (Postgres, Auth, Storage, Edge Functions) |
 | Leitura de PDF | pdf.js (`pdfjs-dist`) |
-| Geração de questões | Edge Function `gerar-questoes` (API da Anthropic) |
-| Classificação de questões | Edge Function `classificar-questoes` (API da Anthropic) |
+| Geração de questões | Edge Function `gerar-questoes` (API do Google Gemini) |
+| Classificação de questões | Edge Function `classificar-questoes` (API do Google Gemini) |
 | Ambiente de desenvolvimento | Vite + Supabase CLI |
 | Lint | ESLint 10 |
 
@@ -204,7 +204,7 @@ npx supabase functions deploy gerar-questoes
 npx supabase functions deploy classificar-questoes
 ```
 
-As duas functions precisam da variável `ANTHROPIC_API_KEY` — nos secrets do
+As duas functions precisam da variável `GEMINI_API_KEY` — nos secrets do
 Supabase para o remoto, em `supabase/.env.local` para o ambiente local.
 Detalhes em [docs/UPLOAD-PDF.md](docs/UPLOAD-PDF.md).
 

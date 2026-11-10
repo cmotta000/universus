@@ -1,0 +1,37 @@
+questao_id,quiz_codigo,materia,subcategoria,enunciado_resumo,resposta_correta,dificuldade_declarada,dificuldade_latente_classe,dificuldade_latente_b,observacao
+M01,QZ-MAT,Matemática,Funções,"Se f(x) = 2x + 3, qual é o valor de f(4)?",B,facil,facil,-1.33,
+M02,QZ-MAT,Matemática,Funções,Qual é a raiz da função f(x) = 3x - 12?,C,medio,medio,-0.237,
+M03,QZ-MAT,Matemática,Funções,Qual é o vértice da parábola y = x² - 6x + 5?,A,medio,medio,-0.112,
+M04,QZ-MAT,Matemática,Funções,Quantos números inteiros x satisfazem x² - 5x + 4 < 0?,B,dificil,dificil,1.262,
+M05,QZ-MAT,Matemática,Geometria,Qual é a área de um retângulo de lados 5 cm e 8 cm?,C,facil,facil,-1.282,
+M06,QZ-MAT,Matemática,Geometria,Qual é a soma dos ângulos internos de um hexágono?,B,facil,medio,0.088,"DESALINHADA: declarada facil, latente medio"
+M07,QZ-MAT,Matemática,Geometria,"Em um triângulo retângulo de catetos 6 e 8, qual é a hipotenusa?",C,medio,facil,-1.204,"DESALINHADA: declarada medio, latente facil"
+M08,QZ-MAT,Matemática,Geometria,Qual é a medida da diagonal de um cubo de aresta 4?,B,dificil,dificil,1.193,
+M09,QZ-MAT,Matemática,Probabilidade,"Ao lançar um dado justo de 6 faces, qual é a probabilidade de sair um número par?",C,facil,facil,-1.439,
+M10,QZ-MAT,Matemática,Probabilidade,"Ao lançar duas moedas justas, qual é a probabilidade de saírem duas caras?",C,medio,medio,-0.235,
+M11,QZ-MAT,Matemática,Probabilidade,"Uma urna tem 3 bolas vermelhas e 2 azuis. Retirando-se uma bola ao acaso, qual é a probabi",B,medio,medio,-0.141,
+M12,QZ-MAT,Matemática,Probabilidade,"Uma urna tem 3 bolas vermelhas e 2 azuis. Retiram-se duas bolas, sem reposição. Qual é a p",B,dificil,dificil,1.403,DRIFT: a partir da semana 4 fica mais facil (professor revisou o conteudo)
+P01,QZ-POR,Português,Gramática,"Em 'O menino correu rápido.', qual palavra é um substantivo?",C,facil,facil,-1.637,
+P02,QZ-POR,Português,Gramática,Qual é o plural correto de 'cidadão'?,B,facil,facil,-1.551,
+P03,QZ-POR,Português,Gramática,Assinale a frase com concordância correta.,B,medio,medio,0.075,
+P04,QZ-POR,Português,Gramática,Em qual alternativa o uso da crase está correto?,B,dificil,dificil,1.422,
+P05,QZ-POR,Português,Ortografia e Acentuação,Assinale a palavra escrita corretamente.,A,facil,facil,-1.54,
+P06,QZ-POR,Português,Ortografia e Acentuação,Qual palavra é acentuada pela mesma regra de 'país' (i tônico em hiato)?,A,medio,dificil,1.445,"DESALINHADA: declarada medio, latente dificil"
+P07,QZ-POR,Português,Ortografia e Acentuação,"Complete: 'Estudei muito, ___ não passei.'",B,medio,facil,-1.245,"DESALINHADA: declarada medio, latente facil"
+P08,QZ-POR,Português,Ortografia e Acentuação,Complete: 'Não sei ___ ele faltou à aula.',B,dificil,dificil,1.153,DRIFT: a partir da semana 4 fica mais facil (professor revisou o conteudo)
+P09,QZ-POR,Português,Interpretação de Texto,"Segundo o texto, onde ficava a biblioteca da escola?",B,facil,facil,-1.247,
+P10,QZ-POR,Português,Interpretação de Texto,"Em 'a luz entrou como se tivesse esperado muito tempo', a luz é apresentada como se:",A,medio,medio,0.099,
+P11,QZ-POR,Português,Interpretação de Texto,O texto permite concluir que a biblioteca:,B,medio,medio,-0.08,
+P12,QZ-POR,Português,Interpretação de Texto,Qual figura de linguagem predomina em 'a luz entrou como se tivesse esperado'?,B,dificil,dificil,1.228,
+H01,QZ-HIS,História,Brasil Colônia,Em que ano os portugueses chegaram ao Brasil?,B,facil,facil,-1.171,
+H02,QZ-HIS,História,Brasil Colônia,"Em que ano foram criadas as capitanias hereditárias, por D. João III?",B,medio,dificil,1.318,"DESALINHADA: declarada medio, latente dificil"
+H03,QZ-HIS,História,Brasil Colônia,Qual foi o principal produto da economia colonial no século XVI?,C,facil,facil,-1.604,
+H04,QZ-HIS,História,Brasil Colônia,A Inconfidência Mineira (1789) foi motivada principalmente por:,B,dificil,medio,-0.202,"DESALINHADA: declarada dificil, latente medio"
+H05,QZ-HIS,História,Brasil Império,Em que ano foi proclamada a Independência do Brasil?,B,facil,facil,-1.226,
+H06,QZ-HIS,História,Brasil Império,Quem foi o primeiro imperador do Brasil?,B,facil,facil,-1.348,
+H07,QZ-HIS,História,Brasil Império,Em que ano foi assinada a Lei Áurea?,C,medio,medio,0.154,
+H08,QZ-HIS,História,Brasil Império,"Qual lei, de 1850, proibiu o tráfico atlântico de africanos escravizados para o Brasil?",C,dificil,dificil,1.515,
+H09,QZ-HIS,História,Brasil República,Em que ano foi proclamada a República no Brasil?,B,facil,facil,-1.382,
+H10,QZ-HIS,História,Brasil República,A chamada 'política do café com leite' consistia em:,B,medio,medio,0.237,
+H11,QZ-HIS,História,Brasil República,Em que ano foi instaurado o Estado Novo por Getúlio Vargas?,B,medio,dificil,1.339,"DESALINHADA: declarada medio, latente dificil"
+H12,QZ-HIS,História,Brasil República,Qual presidente renunciou em agosto de 1961?,B,dificil,dificil,1.426,
