@@ -1,0 +1,46 @@
+name: Docker backend
+
+on:
+  pull_request:
+    paths:
+      - 'compose.yaml'
+      - '.dockerignore'
+      - '.env.docker.example'
+      - 'docker/**'
+      - 'supabase/**'
+      - '.github/workflows/docker.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'compose.yaml'
+      - '.env.docker.example'
+      - 'docker/**'
+      - 'supabase/**'
+      - '.github/workflows/docker.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate disposable credentials
+        run: python3 docker/scripts/setup-env.py
+      - name: Validate Compose
+        run: docker compose --env-file .env.docker --profile tools config --quiet
+      - name: Start an empty backend
+        run: docker compose --env-file .env.docker --profile tools up -d --wait --wait-timeout 300
+      - name: Smoke Auth, RPC, RLS, Storage and Functions
+        run: python3 docker/scripts/smoke.py
+      - name: Verify migrations can run twice
+        run: docker compose --env-file .env.docker run --rm migrate
+      - name: Collect service status
+        if: always()
+        run: docker compose --env-file .env.docker --profile tools ps -a
+      - name: Remove disposable stack
+        if: always()
+        run: docker compose --env-file .env.docker --profile tools down -v
