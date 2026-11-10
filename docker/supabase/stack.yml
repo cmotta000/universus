@@ -1,0 +1,214 @@
+# =====================================================================
+# Universus - stack para Docker Swarm (`docker stack deploy`).
+#
+# Mesmo sistema do docker-compose.yml, com o que o Swarm acrescenta:
+#   - restart automatico de qualquer container que cair ou ficar unhealthy
+#   - atualizacao sem derrubar (start-first) nos servicos sem estado
+#   - rede overlay e configs versionadas
+#
+# NAO rode este arquivo direto: use o orquestrador, que prepara o que o
+# Swarm exige (hash das configs, .env opcionais, ordem dos passos):
+#
+#   python docker/supabase/orquestrar.py tudo
+#
+# Diferencas em relacao ao compose:
+#   - `depends_on` nao existe no Swarm. Quem sobe antes do banco falha e
+#     o restart_policy tenta de novo ate o banco ficar pronto.
+#   - `build` e ignorado: as imagens ja tem que existir (o orquestrador
+#     faz o build com o docker-compose.yml antes do deploy).
+#   - Arquivos do Kong entram como `configs` do Swarm, que sao imutaveis.
+#     O nome leva o hash do conteudo (${CONFIG_HASH}) para que mudar o
+#     kong.yml gere uma config nova em vez de erro no deploy.
+#   - Volumes do Swarm se chamam universus_db-data etc. - sao OUTROS
+#     volumes, diferentes dos do compose e dos da CLI.
+# =====================================================================
+
+x-reinicio: &reinicio
+  restart_policy:
+    condition: any
+    delay: 5s
+    window: 30s
+
+# Servicos sem estado: sobe a versao nova antes de matar a velha.
+x-sem-estado: &sem-estado
+  replicas: 1
+  <<: *reinicio
+  update_config:
+    order: start-first
+    failure_action: rollback
+    monitor: 30s
+  rollback_config:
+    order: start-first
+
+# Servicos com volume: dois ao mesmo tempo no mesmo volume corrompem dados.
+x-com-estado: &com-estado
+  replicas: 1
+  <<: *reinicio
+  update_config:
+    order: stop-first
+    failure_action: rollback
+    monitor: 60s
+
+services:
+  db:
+    image: luismotta19/universus-supabase-db:v1supa
+    env_file: [config/env/db.env]
+    ports: ["54322:5432"]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1 -p 5432"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      # 1o boot roda 39 migrations (~1 min). Sem esta folga o Swarm acha
+      # que o container travou e o mata no meio do init.
+      start_period: 180s
+    deploy: *com-estado
+    networks:
+      default:
+        aliases: [supabase_db_universus, db.supabase.internal]
+
+  kong:
+    image: luismotta19/universus-supabase-kong:v1supa
+    command: ["kong", "docker-start", "--nginx-conf", "/home/kong/custom_nginx.template"]
+    env_file: [config/env/kong.env]
+    ports: ["54321:8000"]
+    configs:
+      - { source: kong_yml, target: /home/kong/kong.yml }
+      - { source: kong_template, target: /home/kong/custom_nginx.template }
+      - { source: kong_crt, target: /home/kong/localhost.crt }
+      - { source: kong_key, target: /home/kong/localhost.key }
+    healthcheck:
+      test: ["CMD-SHELL", "kong health"]
+      interval: 10s
+      retries: 10
+      start_period: 30s
+    deploy: *sem-estado
+    networks:
+      default:
+        aliases: [supabase_kong_universus, api.supabase.internal]
+
+  auth:
+    image: luismotta19/universus-supabase-auth:v1supa
+    command: ["auth"]
+    # auth-google.env pode estar vazio (o orquestrador cria se faltar).
+    env_file: [config/env/auth.env, config/env/auth-google.env]
+    environment:
+      # O Swarm trata {{ }} em variaveis como template Go (para coisas
+      # como {{.Node.Hostname}}) e quebra no {{ .Code }} do GoTrue. O
+      # escape abaixo vira, dentro do container, exatamente:
+      #   Your code is {{ .Code }}
+      GOTRUE_SMS_TEMPLATE: 'Your code is {{"{{"}} .Code {{"}}"}}'
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9999/health"]
+      interval: 10s
+      retries: 10
+      start_period: 60s
+    deploy: *sem-estado
+    networks:
+      default:
+        aliases: [supabase_auth_universus]
+
+  rest:
+    image: luismotta19/universus-supabase-rest:v1supa
+    command: ["/bin/postgrest"]
+    env_file: [config/env/rest.env]
+    deploy: *sem-estado
+    networks:
+      default:
+        aliases: [supabase_rest_universus]
+
+  realtime:
+    image: luismotta19/universus-supabase-realtime:v1supa
+    env_file: [config/env/realtime.env]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sSfL --head -o /dev/null -H Host:realtime-dev http://127.0.0.1:4000/api/ping"]
+      interval: 10s
+      retries: 10
+      start_period: 60s
+    deploy: *sem-estado
+    networks:
+      default:
+        aliases: [supabase_realtime_universus, realtime-dev]
+
+  storage:
+    image: luismotta19/universus-supabase-storage:v1supa
+    env_file: [config/env/storage.env]
+    volumes: [storage-data:/mnt]
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5000/status"]
+      interval: 10s
+      retries: 10
+      start_period: 60s
+    deploy: *com-estado
+    networks:
+      default:
+        aliases: [supabase_storage_universus]
+
+  edge_runtime:
+    image: luismotta19/universus-supabase-edge-runtime:v1supa
+    # segredos.env pode estar vazio (GEMINI_API_KEY opcional).
+    env_file: [config/env/edge_runtime.env, config/env/segredos.env]
+    deploy: *sem-estado
+    networks:
+      default:
+        aliases: [supabase_edge_runtime_universus]
+
+  studio:
+    image: luismotta19/universus-supabase-studio:v1supa
+    env_file: [config/env/studio.env]
+    ports: ["54323:3000"]
+    deploy: *sem-estado
+    networks:
+      default:
+        aliases: [supabase_studio_universus]
+
+  pg_meta:
+    image: luismotta19/universus-supabase-pg-meta:v1supa
+    env_file: [config/env/pg_meta.env]
+    healthcheck:
+      test: ["CMD-SHELL", "node --eval=\"fetch('http://127.0.0.1:8080/health').then((r) => {if (!r.ok) throw new Error(r.status)})\""]
+      interval: 10s
+      retries: 10
+      start_period: 30s
+    deploy: *sem-estado
+    networks:
+      default:
+        aliases: [supabase_pg_meta_universus]
+
+  inbucket:
+    image: luismotta19/universus-supabase-inbucket:v1supa
+    env_file: [config/env/inbucket.env]
+    ports: ["54324:8025"]
+    deploy: *sem-estado
+    networks:
+      default:
+        aliases: [supabase_inbucket_universus]
+
+  web:
+    image: luismotta19/universus-web:v1supa
+    ports: ["8080:80"]
+    deploy: *sem-estado
+
+networks:
+  default:
+    driver: overlay
+    attachable: true
+
+volumes:
+  db-data:
+  storage-data:
+
+configs:
+  kong_yml:
+    file: ./config/kong/kong.yml
+    name: universus_kong_yml_${CONFIG_HASH:?use o orquestrar.py}
+  kong_template:
+    file: ./config/kong/custom_nginx.template
+    name: universus_kong_template_${CONFIG_HASH:?use o orquestrar.py}
+  kong_crt:
+    file: ./config/kong/localhost.crt
+    name: universus_kong_crt_${CONFIG_HASH:?use o orquestrar.py}
+  kong_key:
+    file: ./config/kong/localhost.key
+    name: universus_kong_key_${CONFIG_HASH:?use o orquestrar.py}

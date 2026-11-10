@@ -25,7 +25,7 @@ qual resultado o professor quer.
 |---|---|---|
 | O arquivo é | uma prova, lista de exercícios, simulado | material de estudo: apostila, slide, resumo, capítulo |
 | Quem escreve as perguntas | ninguém — elas já existem, só são lidas | a IA, a partir do conteúdo |
-| Onde processa | leitura no navegador do professor (pdf.js), classificação na Edge Function | Edge Function do Supabase → API da Anthropic |
+| Onde processa | leitura no navegador do professor (pdf.js), classificação na Edge Function | Edge Function do Supabase → API do Google Gemini |
 | **O PDF** sai da máquina | **não** | **sim** |
 | **O texto das questões** sai da máquina | **sim** — vai para classificação | sim |
 | Precisa de internet | só para classificar (falha não impede a importação) | sim |
@@ -320,9 +320,9 @@ quebraria um `instanceof` caladamente.
 | *"A função 'classificar-questoes' não está publicada no Supabase"* | front | idem, para a função de classificação — vira **aviso**, não erro |
 | *"Não foi possível chamar a função... verifique se ela está publicada"* | front | Preflight CORS falhou: função ausente ou usuário offline |
 | *"Sem permissão para chamar a função"* | front | 401/403 — sessão expirada |
-| *"ANTHROPIC_API_KEY não configurada"* | Edge Function | Falta o secret em *Project Settings → Edge Functions → Secrets* |
+| *"GEMINI_API_KEY não configurada"* | Edge Function | Falta o secret em *Project Settings → Edge Functions → Secrets* |
 | *"PDF maior que 10 MB"* | Edge Function | 413 — front burlado |
-| *"O conteúdo do PDF não pôde ser processado"* | Edge Function | 422 — `stop_reason: "refusal"` |
+| *"O conteúdo do PDF não pôde ser processado"* | Edge Function | 422 — Gemini bloqueou (`blockReason` ou `finishReason: SAFETY`) |
 | *"Não foi possível gerar questões a partir deste PDF"* | Edge Function | 422 — o modelo respondeu, mas nada passou na validação |
 | *"A IA não retornou questões"* | Edge Function | 502 — resposta sem bloco de texto |
 | *"A IA passou de 90 segundos sem responder..."* | Edge Function | 504 — timeout interno (§4.4) |
@@ -422,15 +422,14 @@ com as perguntas divergentes primeiro — são as únicas que pedem ação.
 
 Os dois modos precisam de configuração agora, porque os dois classificam.
 
-> ⚠️ **Estado em 2026-08-16:** a `gerar-questoes` **publicada** ainda é a versão
-> antiga, que usa o **Google Gemini** e o secret `GEMINI_API_KEY`. A migração
-> para a Anthropic está commitada mas nunca foi publicada, e o secret
-> `ANTHROPIC_API_KEY` ainda **não existe** no projeto. Criar o secret é o passo
-> 2 abaixo, e ele precisa vir **antes** do deploy — senão a geração por IA, que
-> hoje funciona, para. Contexto completo em `docs/DIFICULDADE-POR-PERGUNTA.md` §4.3.
+> **Estado em 2026-11-09:** as duas funções voltaram para o **Google Gemini**,
+> o único provedor de IA do projeto. A migração para a Anthropic (`f7918ad`)
+> nunca chegou à produção e foi revertida no código. O secret `GEMINI_API_KEY`
+> já existe no projeto.
 
-1. Chave em <https://console.anthropic.com/>
-2. Supabase → *Project Settings → Edge Functions → Secrets* → `ANTHROPIC_API_KEY`
+1. Chave em <https://aistudio.google.com/apikey>
+2. Supabase → *Project Settings → Edge Functions → Secrets* → `GEMINI_API_KEY`
+   (já configurado)
 3. Publicar as duas funções:
 
 ```bash
@@ -446,9 +445,14 @@ injeta nas duas funcoes — ver o bloco `[edge_runtime.secrets]` em
 `supabase/config.toml`. Sem a chave, so a geracao por IA para; o resto do app
 continua funcionando.
 
-Modelo em uso: `claude-opus-5`, escrito direto nas duas funções. `gerar-questoes`
-roda com `effort: "medium"` (redigir questão nova); `classificar-questoes` com
-`effort: "low"` — classificar com uma rubrica pronta é trabalho bem mais raso.
+Modelo em uso: `gemini-3.6-flash` (padrão em `supabase/functions/_shared/gemini.ts`).
+Para trocar sem novo deploy, crie o secret `GEMINI_MODELO` com outro nome da
+[lista de modelos](https://ai.google.dev/gemini-api/docs/models) — útil quando o
+Google aposenta um modelo para chaves novas. `gerar-questoes` roda com
+`thinkingLevel: "medium"` (redigir questão nova); `classificar-questoes` com
+`"low"` — classificar com uma rubrica pronta é trabalho bem mais raso. As duas
+chamam a API REST direto (`fetch`), sem SDK, com `AbortSignal.timeout` e sem
+retry automático.
 
 **Se `classificar-questoes` não estiver publicada**, o modo importar continua
 funcionando: as questões entram herdando os valores do quiz e um aviso amarelo

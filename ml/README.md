@@ -11,11 +11,11 @@ Runbook do modelo que prevê a chance de o aluno acertar cada pergunta. O porqu�
 | Item | Valor |
 | --- | --- |
 | Projeto Supabase | `UNIVERSUS` (`otxvqphwtuldkrglfwxh`) |
-| Migrations | `20261027190000_ordem_adaptativa_dificuldade` (v1) e `20261028120000_modelo_ordem_sombra` (v2) |
-| Modelo em sombra | `v2-sintetico-202610280034` (treinado nos dados sintéticos, ver abaixo) |
+| Migrations | `20261027190000_ordem_adaptativa_dificuldade` (v1), `20261028120000_modelo_ordem_sombra` (v2) e `20261108120000_reforco_topico_e_sugestoes_estudo` (v1.1), aplicadas em 2026-11-08 |
+| Modelo em sombra | nenhum ainda; o próximo a publicar é `v2-sintetico-202610280034` (treinado nos dados sintéticos, ver abaixo) |
 | Respostas reais na data da publicação | 172 respostas, 9 alunos, 50 perguntas (2026-08-11 a 2026-10-02) |
 
-**Por que o modelo publicado é o sintético:** o treino exige no mínimo 500 respostas, e 172 só produziriam ruído. O sintético serve para a sombra começar a registrar previsões com alunos reais desde já. O primeiro retreino real acontece quando a contagem abaixo passar de 500.
+**Por que publicar o sintético:** o treino exige no mínimo 500 respostas, e 172 só produziriam ruído. O sintético serve para a sombra começar a registrar previsões com alunos reais desde já. O primeiro retreino real acontece quando a contagem abaixo passar de 500.
 
 ## Ambiente
 

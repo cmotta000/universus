@@ -5,13 +5,13 @@
 Aprovado. Substitui parcialmente o ADR 0001 (apenas a parte "a ordem das perguntas é a que o professor montou").
 
 - **v1 (estatística):** em produção atrás da chave por sala.
-- **v1.1 (reforço do tópico e sugestão de estudo):** proposta em 2026-11-08 (migration `20261108120000`), validada no Supabase local; falta aplicar em produção.
+- **v1.1 (reforço do tópico e sugestão de estudo):** em produção desde 2026-11-08 (migration `20261108120000`), atrás da mesma chave por sala.
 - **v2 (modelo de ML):** em **sombra** desde 2026-10-28. O modelo calcula e registra a previsão dele, mas a ordem que o aluno vê continua sendo a da v1 (ver "v2 — modelo em sombra").
-- **Produção (2026-11-02):** as duas migrations foram aplicadas no Supabase `UNIVERSUS`, e o modelo `v2-sintetico-202610280034` está em sombra (ver "Implantação em produção").
+- **Produção (2026-11-08):** as migrations `20261027190000`, `20261028120000` e `20261108120000` foram aplicadas no Supabase `UNIVERSUS`. O registro anterior de implantação em 2026-11-02 estava errado: em 2026-11-08 nenhuma das duas primeiras existia em produção. Ainda não há modelo publicado em sombra (ver "Implantação em produção").
 
 ## Data
 
-2026-10-27 (v1) · 2026-10-28 (v2 em sombra) · 2026-11-02 (produção) · 2026-11-08 (v1.1)
+2026-10-27 (v1) · 2026-10-28 (v2 em sombra) · 2026-11-08 (produção, v1 + v2 + v1.1)
 
 ## Contexto
 
@@ -169,19 +169,20 @@ Mesmas 6 features, mesmo corte temporal (70% / 30%), dados sintéticos:
 
 Reavaliar quando houver dados reais: se, no `--db`, um modelo de árvores ganhar da logística por margem clara (ex.: Brier ≥ 0,005) no corte temporal, vale estudar como servi-lo. Até lá o gargalo é **dado real**, não algoritmo.
 
-### Implantação em produção (2026-11-02)
+### Implantação em produção (2026-11-08)
 
-- **Migrations.** Produção estava 3 migrations atrás da `main`: `20261004120000_visibilidade_aluno_professor`, `20261020160000_personagens_jogador` e `20261020180000_pontuacao_por_dificuldade`. As migrations desta ADR reescrevem `responder_aberta` e `pular_questao_aberta`, que a de pontuação também altera, então as 5 entraram em ordem com `supabase db push`. Os arquivos são idênticos aos da `main`, e o conjunto foi validado do zero no Supabase local.
-- **Modelo.** Produção tinha 172 respostas reais (9 alunos, 50 perguntas, de 2026-08-11 a 2026-10-02), abaixo do mínimo de 500 do treino. Por isso o modelo publicado em sombra é o treinado com os dados sintéticos, renomeado para `v2-sintetico-202610280034` para não ser confundido com um treino real. Os coeficientes são os de `v2-db-202610280034` (intercepto 0,51; `facilidade_pergunta` 0,83; `habilidade_geral` 0,77; `desvio_topico` 0,37; `log_n_pergunta` −0,26; `log_n_topico` 0,06; `facilidade_rotulo` 0,07).
+- **Correção do registro.** Esta seção dizia que as migrations tinham sido aplicadas em 2026-11-02 e que `v2-sintetico-202610280034` estava em sombra. Em 2026-11-08, `supabase migration list --linked` mostrou produção parada em `20261020180000_pontuacao_por_dificuldade`: não existiam `aluno_proficiencia`, `modelo_ordem`, `sala_ordem_sombra` nem `salas.ordem_adaptativa`.
+- **Migrations.** Em 2026-11-08 as 3 entraram em ordem com `supabase db push`: `20261027190000_ordem_adaptativa_dificuldade`, `20261028120000_modelo_ordem_sombra` e `20261108120000_reforco_topico_e_sugestoes_estudo`. O conjunto tinha sido validado no Supabase local (replay, métricas e casos de borda). Conferido em produção depois do push: tabelas, colunas e funções criadas; estatística calculada para as 50 perguntas com respostas e 12 linhas de proficiência; nenhuma sala com a chave ligada; `meus_temas_estudo` fechado para `anon`; `supabase db lint --linked` sem erros.
+- **Modelo.** Ainda **não** há modelo em `modelo_ordem` (0 linhas). Produção tem poucas respostas reais (172 em 2026-11-02), abaixo do mínimo de 500 do treino, então o plano é publicar em sombra o treinado com os dados sintéticos: `ml/saida/modelo_v2-sintetico-202610280034.sql` (coeficientes de `v2-db-202610280034`: intercepto 0,51; `facilidade_pergunta` 0,83; `habilidade_geral` 0,77; `desvio_topico` 0,37; `log_n_pergunta` −0,26; `log_n_topico` 0,06; `facilidade_rotulo` 0,07). Sem modelo, a sombra não registra nada; a ordem servida não depende dele.
 - **Por que publicar o sintético.** A sombra não muda a ordem servida e passa a registrar previsões com alunos reais desde já. Assim, quando houver dado para retreinar, já haverá também semanas de comparação real com a v1.
 - **Operação.** Retreino, publicação, acompanhamento e rollback ficam em [`ml/README.md`](../../ml/README.md). O registro semanal fica em [`0005-acompanhamento-sombra.md`](0005-acompanhamento-sombra.md).
 
 ### Próximos passos (passo a passo)
 
 1. ~~**Levar para `main`.**~~ PR da branch `embaralhamento-ml` aberto em 2026-11-02.
-2. ~~**Aplicar em produção.**~~ Feito em 2026-11-02 (ver acima).
-3. ~~**Colocar a sombra em produção.**~~ `v2-sintetico-202610280034` em sombra.
-4. **Publicar o front.** Depois do merge, refazer a imagem de produção do front (`Dockerfile`, com os `--build-arg` de `.env.producao.example`) e subir de novo para o checkbox "Ordem adaptativa" aparecer.
+2. ~~**Aplicar em produção.**~~ Feito em 2026-11-08 (ver acima).
+3. **Colocar a sombra em produção.** Rodar `ml/saida/modelo_v2-sintetico-202610280034.sql` em produção depois de revisado.
+4. **Publicar o front.** Depois do merge, refazer a imagem de produção do front (`Dockerfile`, com os `--build-arg` de `.env.producao.example`) e subir de novo para o checkbox "Ordem adaptativa", o painel "O que estudar agora" do perfil e o selo de reforço aparecerem.
 5. **Ligar a v1 em turmas piloto.** Pedir a 2 ou 3 professores que marquem "Ordem adaptativa" em "Detalhe da sala". A sombra registra com a chave ligada ou desligada; o piloto serve para observar a v1 com alunos reais.
 6. **Acompanhar toda semana.** Rodar `relatorio_modelo_sombra()` e anotar Brier e log loss (modelo × v1) e o volume em `0005-acompanhamento-sombra.md`.
 7. **Primeiro treino real** quando houver ≥ 500 respostas válidas (consulta em `ml/README.md`, passo 1). Depois disso, **retreinar todo mês** com `python -I ml/treinar_modelo_ordem.py --db`. Se o corte temporal confirmar o ganho, publicar a nova versão em sombra. Na mesma rodada, refazer a comparação com Random Forest acima.
