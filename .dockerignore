@@ -25,3 +25,5 @@ tmp
 temp
 entregas
 sprints
+backups
+__pycache__

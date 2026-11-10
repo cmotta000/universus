@@ -17,6 +17,7 @@ Desktop.ini
 .env.*
 !.env.example
 !.env.producao.example
+!.env.docker.example
 *.local
 
 # Dependências e builds comuns
@@ -62,3 +63,6 @@ temp/
 /universus/
 
 .omc/
+
+# Private database/storage/environment backups (see docs/DOCKER.md).
+/backups/
