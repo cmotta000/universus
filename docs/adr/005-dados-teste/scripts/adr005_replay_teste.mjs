@@ -40,15 +40,15 @@ await c.query(`
 
 const prof = (
   await linhas(
-    `insert into auth.users(email, raw_user_meta_data)
-     values ('prof@t.com', '{"name":"Prof","tipo":"professor"}') returning id`
+    `insert into auth.users(id, email, raw_user_meta_data)
+     values (gen_random_uuid(), 'prof@t.com', '{"name":"Prof","tipo":"professor"}') returning id`
   )
 )[0].id;
 
 const uid = {};
 for (const a of alunos) {
   uid[a.aluno_id] = (
-    await linhas(`insert into auth.users(email, raw_user_meta_data) values ($1, $2) returning id`, [
+    await linhas(`insert into auth.users(id, email, raw_user_meta_data) values (gen_random_uuid(), $1, $2) returning id`, [
       `${a.aluno_id}@t.com`,
       JSON.stringify({ name: a.aluno_id, tipo: "aluno" }),
     ])

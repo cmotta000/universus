@@ -1,0 +1,197 @@
+# =====================================================================
+# Universus - stack completo (Supabase + front) com Docker Compose.
+#
+# Reproduz o que `npm run db:start` (Supabase CLI) sobe, mas a partir
+# das imagens publicadas no Docker Hub com a tag v1supa - sem precisar
+# da CLI. Mesmas portas da CLI, entao NAO rode os dois ao mesmo tempo.
+#
+#   python docker/supabase/gerar-config.py     # 1x, com a CLI no ar
+#   npm run db:stop                            # libera as portas
+#   docker compose -f docker/supabase/docker-compose.yml up -d
+#
+#   Front ............ http://localhost:8080
+#   API (Kong) ....... http://127.0.0.1:54321
+#   Postgres ......... postgresql://postgres:postgres@127.0.0.1:54322/postgres
+#   Studio ........... http://127.0.0.1:54323
+#   E-mails (Mailpit)  http://127.0.0.1:54324
+#
+# Banco novo = vazio + as 39 migrations (embutidas na imagem do db).
+# Os dados ficam no volume `db-data`; `down -v` apaga tudo.
+#
+# Chaves e senhas NAO estao nas imagens: vem de config/ (gitignored),
+# gerada pelo gerar-config.py. Sao as chaves de desenvolvimento local da
+# CLI - este stack e para estudo/teste, nao para producao.
+# =====================================================================
+
+name: universus-supabase
+
+# Os aliases de rede repetem os nomes que a CLI da aos containers
+# (supabase_db_universus etc.): e assim que eles aparecem nas variaveis
+# e no kong.yml, entao nada precisa ser reescrito.
+
+services:
+  db:
+    image: luismotta19/universus-supabase-db:v1supa
+    build:
+      context: ../..
+      dockerfile: docker/supabase/db/Dockerfile
+    env_file: config/env/db.env
+    ports: ["54322:5432"]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1 -p 5432"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    networks:
+      default:
+        aliases: [supabase_db_universus, db.supabase.internal]
+
+  kong:
+    image: luismotta19/universus-supabase-kong:v1supa
+    command: ["kong", "docker-start", "--nginx-conf", "/home/kong/custom_nginx.template"]
+    env_file: config/env/kong.env
+    ports: ["54321:8000"]
+    volumes:
+      - ./config/kong/kong.yml:/home/kong/kong.yml:ro
+      - ./config/kong/custom_nginx.template:/home/kong/custom_nginx.template:ro
+      - ./config/kong/localhost.crt:/home/kong/localhost.crt:ro
+      - ./config/kong/localhost.key:/home/kong/localhost.key:ro
+    healthcheck:
+      test: ["CMD-SHELL", "kong health"]
+      interval: 10s
+      retries: 10
+    depends_on:
+      db: { condition: service_healthy }
+    networks:
+      default:
+        aliases: [supabase_kong_universus, api.supabase.internal]
+
+  auth:
+    image: luismotta19/universus-supabase-auth:v1supa
+    command: ["auth"]
+    env_file:
+      - config/env/auth.env
+      # Opcional: login com Google no stack local. Sobrescreve o
+      # GOTRUE_EXTERNAL_GOOGLE_ENABLED=false do auth.env. Conteudo:
+      #   GOTRUE_EXTERNAL_GOOGLE_ENABLED=true
+      #   GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID=...apps.googleusercontent.com
+      #   GOTRUE_EXTERNAL_GOOGLE_SECRET=GOCSPX-...
+      #   GOTRUE_URI_ALLOW_LIST=http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080/auth/callback
+      # E no Google Cloud (OAuth Client > Authorized redirect URIs):
+      #   http://127.0.0.1:54321/auth/v1/callback
+      - path: config/env/auth-google.env
+        required: false
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9999/health"]
+      interval: 10s
+      retries: 10
+    depends_on:
+      db: { condition: service_healthy }
+    networks:
+      default:
+        aliases: [supabase_auth_universus]
+
+  rest:
+    image: luismotta19/universus-supabase-rest:v1supa
+    command: ["/bin/postgrest"]
+    env_file: config/env/rest.env
+    depends_on:
+      db: { condition: service_healthy }
+    networks:
+      default:
+        aliases: [supabase_rest_universus]
+
+  realtime:
+    image: luismotta19/universus-supabase-realtime:v1supa
+    env_file: config/env/realtime.env
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sSfL --head -o /dev/null -H Host:realtime-dev http://127.0.0.1:4000/api/ping"]
+      interval: 10s
+      retries: 10
+    depends_on:
+      db: { condition: service_healthy }
+    networks:
+      default:
+        aliases: [supabase_realtime_universus, realtime-dev]
+
+  storage:
+    image: luismotta19/universus-supabase-storage:v1supa
+    env_file: config/env/storage.env
+    volumes: [storage-data:/mnt]
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5000/status"]
+      interval: 10s
+      retries: 10
+    depends_on:
+      db: { condition: service_healthy }
+      rest: { condition: service_started }
+    networks:
+      default:
+        aliases: [supabase_storage_universus]
+
+  edge_runtime:
+    image: luismotta19/universus-supabase-edge-runtime:v1supa
+    build:
+      context: ../..
+      dockerfile: docker/supabase/edge/Dockerfile
+    env_file:
+      - config/env/edge_runtime.env
+      # Opcional: GEMINI_API_KEY=... para as functions de IA funcionarem.
+      - path: config/env/segredos.env
+        required: false
+    depends_on:
+      db: { condition: service_healthy }
+    networks:
+      default:
+        aliases: [supabase_edge_runtime_universus]
+
+  studio:
+    image: luismotta19/universus-supabase-studio:v1supa
+    env_file: config/env/studio.env
+    ports: ["54323:3000"]
+    depends_on:
+      pg_meta: { condition: service_healthy }
+    networks:
+      default:
+        aliases: [supabase_studio_universus]
+
+  pg_meta:
+    image: luismotta19/universus-supabase-pg-meta:v1supa
+    env_file: config/env/pg_meta.env
+    healthcheck:
+      test: ["CMD-SHELL", "node --eval=\"fetch('http://127.0.0.1:8080/health').then((r) => {if (!r.ok) throw new Error(r.status)})\""]
+      interval: 10s
+      retries: 10
+    depends_on:
+      db: { condition: service_healthy }
+    networks:
+      default:
+        aliases: [supabase_pg_meta_universus]
+
+  inbucket:
+    image: luismotta19/universus-supabase-inbucket:v1supa
+    env_file: config/env/inbucket.env
+    ports: ["54324:8025"]
+    networks:
+      default:
+        aliases: [supabase_inbucket_universus]
+
+  # O front, construido para falar com ESTE stack (Kong local). As
+  # VITE_* entram no bundle no build; ANON_KEY vem do .env desta pasta.
+  web:
+    image: luismotta19/universus-web:v1supa
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: prod
+      args:
+        VITE_SUPABASE_URL: http://127.0.0.1:54321
+        VITE_SUPABASE_ANON_KEY: ${ANON_KEY:?rode gerar-config.py}
+    ports: ["8080:80"]
+    depends_on:
+      kong: { condition: service_healthy }
+
+volumes:
+  db-data:
+  storage-data:

@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Treina o modelo de ordem da ADR 0005 (v2, em sombra).
+
+O banco nao treina nada: ele so aplica uma regressao logistica cujos
+coeficientes ficam em public.modelo_ordem (migration
+20261028120000_modelo_ordem_sombra.sql). Este script:
+
+  1. le o historico de respostas (CSV sintetico ou o banco);
+  2. refaz, resposta a resposta e em ordem cronologica, os mesmos
+     contadores que o SQL mantem (esquecimento da pergunta, proficiencia
+     do aluno por topico). Cada exemplo de treino usa so o que o banco
+     sabia quando a tentativa comecou - igual a hora de servir;
+  3. treina nas tentativas mais antigas (70%) e mede nas mais recentes
+     (30%), comparando com a previsao da v1 (estatistica);
+  4. reajusta em todos os dados e grava ml/saida/modelo_<versao>.json e
+     .sql (o INSERT que poe o modelo em sombra).
+
+Uso:
+  python -I ml/treinar_modelo_ordem.py --csv docs/adr/005-dados-teste/dados
+  python -I ml/treinar_modelo_ordem.py --db              # DATABASE_URL
+  ... --publicar   # aplica o .sql no banco LOCAL (sombra)
+
+Para producao, o .sql gerado passa por revisao do time; este script so
+publica em banco local.
+
+Dependencias: pip install -r ml/requirements.txt
+"""
+import argparse
+import csv
+import json
+import math
+import os
+import sys
+from collections import defaultdict
+from datetime import datetime, timezone
+from urllib.parse import urlparse
+
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
+
+# Mesmos parametros de private.ordem_k / private.prior_erro (SQL).
+LAMBDA, K_PERGUNTA, K_ALUNO, PRIOR_GERAL, PESO_TOPICO = 0.97, 5, 4, 0.6, 0.6
+PRIOR_ERRO = {"Facil": 0.2, "Medio": 0.5, "Dificil": 0.8}
+
+# Mesma ordem e mesmos nomes de private.prever_acerto (SQL).
+FEATURES = [
+    "facilidade_pergunta", "habilidade_geral", "desvio_topico",
+    "log_n_pergunta", "log_n_topico", "facilidade_rotulo",
+]
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+SAIDA = os.path.join(AQUI, "saida")
+DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:54322/postgres")
+
+
+def logit(p):
+    p = min(0.999, max(0.001, p))
+    return math.log(p / (1 - p))
+
+
+def chave_topico(texto):
+    """Espelho de private.chave_topico."""
+    t = (texto or "").lower().translate(str.maketrans("áàâãäéèêëíìîïóòôõöúùûüç", "aaaaaeeeeiiiiooooouuuuc")).strip()
+    return t or None
+
+
+# ---------------------------------------------------------------------------
+# Fontes: cada uma devolve eventos {sessao, aluno, questao, topico, rotulo,
+# acertou, pulou, ordem} ja na ordem em que o banco os viu.
+# ---------------------------------------------------------------------------
+
+def eventos_csv(pasta):
+    ler = lambda n: list(csv.DictReader(open(os.path.join(pasta, n), encoding="utf-8")))
+    gab = {g["questao_id"]: g for g in ler("gabarito_questoes.csv")}
+    rotulo = {"facil": "Facil", "medio": "Medio", "dificil": "Dificil"}
+    resp = ler("respostas_simuladas.csv")
+
+    # Sessoes inteiras, na ordem de inicio: e assim que o replay
+    # (adr005_replay_teste.mjs) as joga pelas RPCs.
+    inicio = defaultdict(lambda: "9999")
+    for r in resp:
+        inicio[r["sessao_id"]] = min(inicio[r["sessao_id"]], r["respondido_em"])
+    resp.sort(key=lambda r: (datetime.fromisoformat(inicio[r["sessao_id"]]), r["sessao_id"],
+                             datetime.fromisoformat(r["respondido_em"])))
+
+    return [
+        {
+            "sessao": r["sessao_id"],
+            "aluno": r["aluno_id"],
+            "questao": r["questao_id"],
+            "topico": chave_topico(gab[r["questao_id"]]["subcategoria"]),
+            "rotulo": rotulo[gab[r["questao_id"]]["dificuldade_declarada"]],
+            "acertou": int(r["acertou"]),
+            "pulou": False,
+        }
+        for r in resp
+    ]
+
+
+def eventos_db():
+    import psycopg
+
+    with psycopg.connect(DATABASE_URL) as con:
+        linhas = con.execute("""
+            select r.jogador_id::text || ':' || r.tentativa, sj.player_id::text, r.pergunta_id::text,
+                   private.chave_topico(coalesce(nullif(btrim(pg.subcategoria), ''), q.subcategoria)),
+                   private.normalizar_dificuldade(pg.dificuldade), r.correta, r.pulou
+              from (select jogador_id, tentativa, pergunta_id, correta, pulou, respondida_em from public.sala_respostas
+                    union all
+                    select jogador_id, tentativa, pergunta_id, correta, pulou, respondida_em from public.sala_respostas_tentativas) r
+              join public.sala_jogadores sj on sj.id = r.jogador_id
+              join public.salas s           on s.id  = sj.sala_id
+              join public.quizzes q         on q.id  = s.quiz_id
+              join public.perguntas pg      on pg.id = r.pergunta_id
+             order by r.respondida_em, r.jogador_id, r.tentativa
+        """).fetchall()
+
+    return [
+        {"sessao": s, "aluno": a, "questao": q, "topico": t, "rotulo": d,
+         "acertou": int(bool(c)), "pulou": bool(p)}
+        for s, a, q, t, d, c, p in linhas
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Replay dos contadores (espelho de private.gravar_resposta e
+# private.candidatos_ordem)
+# ---------------------------------------------------------------------------
+
+def montar_exemplos(eventos):
+    obs_n, obs_a = defaultdict(float), defaultdict(float)
+    prof = defaultdict(lambda: [0, 0])      # (aluno, topico) -> [acertos, tentativas]
+    geral = defaultdict(lambda: [0, 0])     # aluno -> soma de prof (so topicos nao nulos)
+    rotulo = {e["questao"]: e["rotulo"] for e in eventos}
+    topico_de = {e["questao"]: e["topico"] for e in eventos}
+    questoes_da_sessao = defaultdict(set)
+    for e in eventos:
+        questoes_da_sessao[e["sessao"]].add(e["questao"])
+
+    foto = {}            # sessao -> {questao: (features, p_v1)}
+    ordem_sessao = {}    # sessao -> indice de inicio (para o corte temporal)
+    X, y, p_v1, sessao_de = [], [], [], []
+
+    for e in eventos:
+        s, aluno = e["sessao"], e["aluno"]
+
+        if s not in foto:
+            # Inicio da tentativa: o que o banco sabe AGORA.
+            ordem_sessao[s] = len(ordem_sessao)
+            ac, te = geral[aluno]
+            g = (ac + K_ALUNO * PRIOR_GERAL) / (te + K_ALUNO)
+            foto[s] = {}
+            for q in questoes_da_sessao[s]:
+                topico = topico_de[q]
+                n, a = obs_n[q], obs_a[q]
+                prior = PRIOR_ERRO.get(rotulo[q], 0.5)
+                d_q = ((n - a) + K_PERGUNTA * prior) / (n + K_PERGUNTA)
+                pa, pt = prof[(aluno, topico)] if topico else (0, 0)
+                taxa = (pa + K_ALUNO * g) / (pt + K_ALUNO)
+                d_ef = min(1, max(0, d_q + PESO_TOPICO * (g - taxa)))
+                feats = [
+                    logit(1 - d_q), logit(g), logit(taxa) - logit(g),
+                    math.log(1 + n), math.log(1 + pt), logit(1 - prior),
+                ]
+                foto[s][q] = (feats, 1 - d_ef)
+
+        if e["pulou"]:
+            continue  # pulo nao e erro nem acerto
+
+        feats, pv1 = foto[s][e["questao"]]
+        X.append(feats)
+        y.append(e["acertou"])
+        p_v1.append(pv1)
+        sessao_de.append(ordem_sessao[s])
+
+        q = e["questao"]
+        obs_n[q] = obs_n[q] * LAMBDA + 1
+        obs_a[q] = obs_a[q] * LAMBDA + e["acertou"]
+        if e["topico"]:
+            prof[(aluno, e["topico"])][0] += e["acertou"]
+            prof[(aluno, e["topico"])][1] += 1
+            geral[aluno][0] += e["acertou"]
+            geral[aluno][1] += 1
+
+    return np.array(X), np.array(y), np.array(p_v1), np.array(sessao_de)
+
+
+def medir(y, p):
+    p = np.clip(p, 0.001, 0.999)
+    return {
+        "auc": round(float(roc_auc_score(y, p)), 4),
+        "brier": round(float(brier_score_loss(y, p)), 4),
+        "logloss": round(float(log_loss(y, p)), 4),
+    }
+
+
+def principal():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    fonte = ap.add_mutually_exclusive_group(required=True)
+    fonte.add_argument("--csv", help="pasta com gabarito_questoes.csv e respostas_simuladas.csv")
+    fonte.add_argument("--db", action="store_true", help="le sala_respostas(+_tentativas) de DATABASE_URL")
+    ap.add_argument("--publicar", action="store_true", help="aplica o modelo em sombra no banco LOCAL")
+    ap.add_argument("--minimo", type=int, default=500, help="respostas minimas para treinar")
+    args = ap.parse_args()
+
+    eventos = eventos_csv(args.csv) if args.csv else eventos_db()
+    X, y, p_v1, sessao = montar_exemplos(eventos)
+
+    if len(y) < args.minimo:
+        sys.exit(f"So {len(y)} respostas (minimo {args.minimo}). Junte mais dados antes de treinar.")
+
+    # Corte temporal: as 70% tentativas mais antigas treinam, o resto mede.
+    corte = np.quantile(sessao, 0.7)
+    treino, teste = sessao <= corte, sessao > corte
+
+    modelo = LogisticRegression(C=1.0, max_iter=2000).fit(X[treino], y[treino])
+    metricas = {
+        "fonte": "csv" if args.csv else "db",
+        "respostas": int(len(y)),
+        "treino": int(treino.sum()),
+        "teste": int(teste.sum()),
+        "modelo_teste": medir(y[teste], modelo.predict_proba(X[teste])[:, 1]),
+        "v1_teste": medir(y[teste], p_v1[teste]),
+    }
+
+    # Modelo publicado: reajustado em tudo (as metricas acima sao do corte).
+    final = LogisticRegression(C=1.0, max_iter=2000).fit(X, y)
+    metricas["modelo_tudo"] = medir(y, final.predict_proba(X)[:, 1])
+    metricas["v1_tudo"] = medir(y, p_v1)
+
+    versao = f"v2-{metricas['fonte']}-{datetime.now(timezone.utc):%Y%m%d%H%M}"
+    coef = {
+        "intercepto": round(float(final.intercept_[0]), 6),
+        "w": {f: round(float(c), 6) for f, c in zip(FEATURES, final.coef_[0])},
+    }
+
+    os.makedirs(SAIDA, exist_ok=True)
+    base = os.path.join(SAIDA, f"modelo_{versao}")
+    json.dump({"versao": versao, "coeficientes": coef, "metricas": metricas},
+              open(base + ".json", "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+
+    sql = (
+        "begin;\n"
+        "update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';\n"
+        "insert into public.modelo_ordem (versao, modo, coeficientes, metricas)\n"
+        f"values ('{versao}', 'sombra', '{json.dumps(coef)}'::jsonb, '{json.dumps(metricas)}'::jsonb);\n"
+        "commit;\n"
+    )
+    open(base + ".sql", "w", encoding="utf-8").write(sql)
+
+    print(f"versao {versao}: {metricas['respostas']} respostas ({metricas['treino']} treino / {metricas['teste']} teste)")
+    print(f"{'':14}{'AUC':>8}{'Brier':>8}{'LogLoss':>9}")
+    for nome, m in (("modelo teste", metricas["modelo_teste"]), ("v1 teste", metricas["v1_teste"]),
+                    ("modelo tudo", metricas["modelo_tudo"]), ("v1 tudo", metricas["v1_tudo"])):
+        print(f"{nome:14}{m['auc']:>8.4f}{m['brier']:>8.4f}{m['logloss']:>9.4f}")
+    print("coeficientes:", json.dumps(coef, ensure_ascii=False))
+    print("arquivos:", base + ".json", base + ".sql")
+
+    if args.publicar:
+        host = urlparse(DATABASE_URL).hostname
+        if host not in ("localhost", "127.0.0.1", "::1"):
+            sys.exit(f"Recusado: {host} nao e local. Aplique {base}.sql com revisao do time.")
+        import psycopg
+        with psycopg.connect(DATABASE_URL, autocommit=True) as con:
+            con.execute(sql)
+        print(f"publicado em sombra em {host}")
+
+
+if __name__ == "__main__":
+    principal()
