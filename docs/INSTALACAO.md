@@ -254,6 +254,15 @@ docker run --rm -p 8080:80 universus-web:latest
 As variáveis `VITE_*` entram no bundle **no momento do build**. Trocar
 depois exige reconstruir a imagem. Detalhes no cabeçalho do `Dockerfile`.
 
+Para executar o **backend Supabase** com as imagens fornecidas, siga o
+[guia Docker Compose](DOCKER.md). Ele reúne banco, Auth, REST,
+Storage e Edge Functions, com credenciais geradas, volumes persistentes,
+Studio opcional, migrações e testes do backend. O frontend já pronto
+pode conectar-se a essa API; há um perfil opcional para testar a
+integração. Esse fluxo exige
+Docker Compose e Python 3, e dispensa Node e a CLI no host. Use uma stack
+por vez: a CLI e o Compose compartilham as portas padrão do Supabase.
+
 ---
 
 ## 8. Quando algo não sobe
@@ -272,6 +281,7 @@ depois exige reconstruir a imagem. Detalhes no cabeçalho do `Dockerfile`.
 ## Links
 
 - [README](../README.md) — visão geral e como se joga
+- [Docker Compose — backend Supabase](DOCKER.md)
 - [Contrato do quiz aberto](CONTRATO-QUIZ-ABERTO.md)
 - [ADR 0003 — Turmas](decisoes/0003-turma-como-container.md)
 - [ADR 0004 — Remoção do modo ao vivo](decisoes/0004-remover-modo-ao-vivo.md)
