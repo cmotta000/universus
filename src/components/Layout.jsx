@@ -11,7 +11,7 @@ import "../styles/layout.css";
 
 function Layout() {
   const navigate = useNavigate();
-  const { usuario, perfil, carregando } = usePerfil();
+  const { usuario, perfil, carregando, setPerfil } = usePerfil();
 
   // Sem sessão não existe dado nenhum para mostrar: volta para o login.
   useEffect(() => {
@@ -44,7 +44,7 @@ function Layout() {
             {carregando ? (
               <p className="text-light">Carregando...</p>
             ) : (
-              <Outlet />
+              <Outlet context={{ perfil, setPerfil }} />
             )}
           </main>
         </div>

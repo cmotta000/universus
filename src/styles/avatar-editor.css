@@ -1,0 +1,318 @@
+.avatar-editor {
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 28px;
+  color: #f4f0ff;
+}
+
+.avatar-editor__header {
+  margin-bottom: 24px;
+}
+
+.avatar-editor__header h1 {
+  margin: 0 0 8px;
+  color: #fff;
+  font-size: clamp(1.8rem, 3vw, 2.5rem);
+  font-weight: 800;
+}
+
+.avatar-editor__header p,
+.avatar-editor__categories p,
+.avatar-editor__items > p {
+  margin: 0;
+  color: #a8a2bf;
+  line-height: 1.6;
+}
+
+.avatar-editor__eyebrow {
+  display: inline-block;
+  margin-bottom: 8px;
+  color: #a78bfa;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.avatar-editor__alert {
+  padding: 13px 16px;
+  margin-bottom: 18px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+
+.avatar-editor__alert.is-error {
+  color: #fecaca;
+  background: rgb(127 29 29 / 30%);
+  border-color: rgb(248 113 113 / 40%);
+}
+
+.avatar-editor__alert.is-success {
+  color: #bbf7d0;
+  background: rgb(20 83 45 / 30%);
+  border-color: rgb(74 222 128 / 35%);
+}
+
+.avatar-editor__content {
+  display: grid;
+  grid-template-columns: minmax(175px, 0.75fr) minmax(250px, 1.35fr) minmax(230px, 1fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+.avatar-editor__categories,
+.avatar-editor__preview,
+.avatar-editor__items {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid rgb(167 139 250 / 18%);
+  border-radius: 20px;
+  background: rgb(20 17 42 / 92%);
+  box-shadow: 0 15px 45px rgb(0 0 0 / 16%);
+}
+
+.avatar-editor__categories h2,
+.avatar-editor__items h2 {
+  margin: 0 0 8px;
+  color: #fff;
+  font-size: 1.15rem;
+}
+
+.avatar-editor__categories p,
+.avatar-editor__items > p {
+  margin-bottom: 20px;
+  font-size: 0.82rem;
+}
+
+.avatar-editor__categories nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.avatar-editor__categories nav button,
+.avatar-editor__gender button {
+  border: 1px solid rgb(255 255 255 / 15%);
+  border-radius: 10px;
+  background: transparent;
+  color: #eee9ff;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.avatar-editor__categories nav button {
+  padding: 12px;
+  text-align: left;
+}
+
+.avatar-editor__categories nav button:hover,
+.avatar-editor__categories nav button.is-active,
+.avatar-editor__gender button:hover,
+.avatar-editor__gender button.is-active {
+  border-color: #9386ff;
+  background: #6355c9;
+}
+
+.avatar-editor__preview {
+  position: relative;
+  display: flex;
+  min-height: 560px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at center, rgb(124 58 237 / 20%), transparent 65%),
+    linear-gradient(145deg, #17132f, #100e23);
+}
+
+.avatar-editor__gender {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+}
+
+.avatar-editor__gender button {
+  padding: 8px 11px;
+  font-size: 0.78rem;
+}
+
+.avatar-editor__stage {
+  width: min(100%, 390px);
+  margin: 28px auto 12px;
+  aspect-ratio: 1;
+}
+
+.avatar-editor__preview > h2 {
+  margin: 0 0 6px;
+  color: #c5c9ff;
+  font-size: 1.2rem;
+}
+
+.avatar-editor__status {
+  min-height: 1.4em;
+  margin: 0;
+  color: #aaaac5;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.avatar-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.avatar-editor__actions button {
+  padding: 10px 14px;
+  border-radius: 9px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.avatar-editor__actions button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.avatar-editor__reset {
+  border: 1px solid #aaaac5;
+  background: transparent;
+  color: #fff;
+}
+
+.avatar-editor__save {
+  border: 1px solid #796be0;
+  background: #6355c9;
+  color: #fff;
+}
+
+.avatar-editor__save:hover:not(:disabled) {
+  background: #796be0;
+}
+
+.avatar-editor__items-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.avatar-editor__item {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 118px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border: 1px solid rgb(255 255 255 / 15%);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 6%);
+  color: #eee9ff;
+  cursor: pointer;
+}
+
+.avatar-editor__item:hover,
+.avatar-editor__item.is-selected {
+  border-color: #b6aaff;
+  background: #6355c9;
+}
+
+.avatar-editor__item small {
+  font-size: 0.7rem;
+  text-align: center;
+}
+
+.avatar-editor__item-thumb {
+  display: flex;
+  width: min(100%, 74px);
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 18%);
+}
+
+.avatar-editor__item-none {
+  color: #aaaac5;
+  font-size: 1.8rem;
+}
+
+.avatar-editor__price {
+  color: #7ff0bd;
+  font-size: 0.62rem;
+  font-style: normal;
+}
+
+.avatar-editor__price.is-paid {
+  color: #ffd18a;
+}
+
+.avatar-editor__item-check {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 50%;
+  background: #b6aaff;
+  color: #1a1440;
+  font-size: 0.7rem;
+}
+
+@media (max-width: 1150px) {
+  .avatar-editor__content {
+    grid-template-columns: minmax(160px, 0.65fr) minmax(250px, 1.35fr);
+  }
+
+  .avatar-editor__items {
+    grid-column: 1 / -1;
+  }
+
+  .avatar-editor__items-grid {
+    grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .avatar-editor {
+    padding: 18px;
+  }
+
+  .avatar-editor__content {
+    grid-template-columns: 1fr;
+  }
+
+  .avatar-editor__categories nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .avatar-editor__preview {
+    min-height: 440px;
+  }
+
+  .avatar-editor__items {
+    grid-column: auto;
+  }
+
+  .avatar-editor__gender {
+    position: static;
+    align-self: flex-start;
+  }
+
+  .avatar-editor__stage {
+    width: min(100%, 330px);
+    margin-top: 8px;
+  }
+}
