@@ -1,6 +1,12 @@
 // src/components/Avatar.jsx
 
 import "../styles/avatar.css";
+import AvatarRenderer from "./AvatarRenderer";
+import {
+  avatarConfigForEditor,
+  isLegacyAvatarConfig,
+  isNewAvatarConfig,
+} from "../lib/avatarConfig.js";
 
 const CORES = {
   pele: "#E8B18D",
@@ -695,6 +701,26 @@ export default function Avatar({
   tamanho = 100,
   className = "",
 }) {
+  if (
+    isNewAvatarConfig(configuracao) ||
+    isLegacyAvatarConfig(configuracao)
+  ) {
+    const avatar = avatarConfigForEditor(configuracao);
+    const nomeModelo = avatar.gender === "female" ? "feminino" : "masculino";
+
+    return (
+      <div
+        className={`avatar-personagem avatar-personagem-camadas ${className}`.trim()}
+        style={{ width: tamanho, height: tamanho }}
+      >
+        <AvatarRenderer
+          avatar={avatar}
+          label={`Avatar de personagem ${nomeModelo}`}
+        />
+      </div>
+    );
+  }
+
   const personagem = {
     modelo: configuracao.modelo === "feminino" ? "feminino" : "masculino",
     cabelo: limitarOpcao(configuracao.cabelo),
