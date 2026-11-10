@@ -1,12 +1,15 @@
 import { RouterProvider } from "react-router-dom";
 import { router } from "./routes";
+import { PerfilProvider } from "./hooks/usePerfil";
 import UniverseBackground from "./components/UniverseBackground";
 
 function App() {
   return (
-    <UniverseBackground>
-      <RouterProvider router={router} />
-    </UniverseBackground>
+    <PerfilProvider>
+      <UniverseBackground>
+        <RouterProvider router={router} />
+      </UniverseBackground>
+    </PerfilProvider>
   );
 }
 

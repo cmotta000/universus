@@ -17,6 +17,7 @@ Desktop.ini
 .env.*
 !.env.example
 !.env.producao.example
+!.env.docker.example
 *.local
 
 # Dependências e builds comuns

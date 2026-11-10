@@ -208,6 +208,23 @@ As duas functions precisam da variável `GEMINI_API_KEY` — nos secrets do
 Supabase para o remoto, em `supabase/.env.local` para o ambiente local.
 Detalhes em [docs/UPLOAD-PDF.md](docs/UPLOAD-PDF.md).
 
+### Backend com Docker
+
+Para executar o backend Supabase com as imagens fornecidas no Docker Hub:
+
+```bash
+python3 docker/scripts/setup-env.py
+docker compose --env-file .env.docker --profile tools up -d --wait --wait-timeout 300
+python3 docker/scripts/smoke.py --env-file .env.docker
+```
+
+A API fica em <http://localhost:54321> e o Studio em
+<http://localhost:54323>. O frontend já pronto deve apontar para essa API.
+As imagens do backend fornecidas
+são Linux AMD64. Veja o [guia Docker](docs/DOCKER.md) para portas,
+credenciais, migrações, persistência, backups e o perfil opcional de
+integração com o frontend existente.
+
 ### Deploy
 
 `npm run build` gera o site estático em `dist/` — HTML, CSS e JS prontos para
