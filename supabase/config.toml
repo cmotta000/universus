@@ -414,11 +414,11 @@ inspector_port = 8083
 deno_version = 2
 
 [edge_runtime.secrets]
-# A chave da Anthropic nao entra no repositorio. Coloque-a em
+# A chave do Gemini (Google AI Studio) nao entra no repositorio. Coloque-a em
 # supabase/.env.local (ja ignorado pelo git) ou exporte no shell antes de
 # `npm run db:start`. Sem ela, as duas functions respondem erro de
 # configuracao - o resto do app funciona normalmente.
-ANTHROPIC_API_KEY = "env(ANTHROPIC_API_KEY)"
+GEMINI_API_KEY = "env(GEMINI_API_KEY)"
 
 [analytics]
 # Desligado: o Logflare sobe mais dois containers e pesa no notebook.

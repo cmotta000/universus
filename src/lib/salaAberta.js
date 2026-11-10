@@ -154,6 +154,13 @@ export async function minhaProficiencia() {
   return (await chamar("minha_proficiencia")) ?? [];
 }
 
+// ADR 005 v1.1: acerto do próprio aluno por tema (categoria) e subtema
+// (subcategoria), do mais urgente para o menos urgente. `recomendado`
+// marca o que o perfil sugere estudar. Só conta as respostas dele.
+export async function meusTemasEstudo() {
+  return (await chamar("meus_temas_estudo")) ?? [];
+}
+
 // --- Aluno -------------------------------------------------------------
 
 // Porta de entrada por código. O aluno digita os 6 caracteres que o

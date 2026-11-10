@@ -7,13 +7,12 @@
 //   - entra so texto, nao um PDF de 10 MB, entao responde em segundos e
 //     nao precisa do timeout de 90 s;
 //   - classificar e bem mais barato que redigir, entao roda com
-//     effort "low";
+//     raciocinio "low";
 //   - o modo importar nao pode ficar preso ao caminho de codigo do PDF.
 //
 // A chave e a mesma de gerar-questoes:
-//   supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
+//   supabase secrets set GEMINI_API_KEY=...
 
-import Anthropic from "npm:@anthropic-ai/sdk";
 import {
   CAMPO_DIFICULDADE,
   CAMPO_SUBCATEGORIA,
@@ -22,6 +21,7 @@ import {
   normalizarSubcategoria,
   RUBRICA,
 } from "../_shared/dificuldade.ts";
+import { gerarJson, RecusaGemini } from "../_shared/gemini.ts";
 import { ehTimeout } from "../_shared/tempo.ts";
 
 const CORS = {
@@ -42,12 +42,9 @@ const MAX_CARACTERES = 1200;
 // Mesma logica da gerar-questoes: menor que o teto do cliente (60 s em
 // src/lib/classificarQuestoes.js), para a funcao conseguir responder
 // antes de o navegador desistir. Bem mais curto que os 90 s de la porque
-// aqui nao sobe PDF nenhum - so o texto ja extraido.
-//
-// `maxRetries: 0` pelo mesmo motivo: com o padrao de 2 tentativas extras,
-// os 45 s viravam ate 135 s de relogio, o dobro do teto do cliente.
+// aqui nao sobe PDF nenhum - so o texto ja extraido. Sem retry
+// automatico, para o relogio nao passar do teto do cliente.
 const TEMPO_LIMITE_MS = 45_000;
-const MAX_TENTATIVAS = 0;
 
 const SCHEMA = {
   type: "object",
@@ -105,11 +102,11 @@ Deno.serve(async (req) => {
     return json({ erro: "Metodo nao permitido." }, 405);
   }
 
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
 
   if (!apiKey) {
     return json(
-      { erro: "ANTHROPIC_API_KEY não configurada no projeto Supabase." },
+      { erro: "GEMINI_API_KEY não configurada no projeto Supabase." },
       500,
     );
   }
@@ -147,38 +144,26 @@ Deno.serve(async (req) => {
     .join("\n");
 
   try {
-    const anthropic = new Anthropic({ apiKey });
+    const resultado = (await gerarJson({
+      apiKey,
+      partes: [{ text: instrucoes }],
+      schema: SCHEMA,
+      timeoutMs: TEMPO_LIMITE_MS,
+      // Classificar com uma rubrica pronta e trabalho raso perto de
+      // redigir questao nova - por isso "low" aqui e "medium" na
+      // gerar-questoes.
+      raciocinio: "low",
+      // Folga suficiente: a saida e pequena (10 objetos curtos), mas o
+      // raciocinio conta no mesmo teto, e estourar aqui devolveria JSON
+      // cortado no meio.
+      maxTokens: 8000,
+    })) as { classificacoes?: unknown[] } | null;
 
-    const resposta = await anthropic.messages.create(
-      {
-        model: "claude-opus-5",
-        // Folga suficiente: a saida em si e pequena (10 objetos curtos),
-        // mas no Opus 5 o raciocinio conta dentro do mesmo teto, e
-        // estourar aqui devolveria JSON cortado no meio.
-        max_tokens: 8000,
-        output_config: {
-          // Classificar com uma rubrica pronta e trabalho raso perto de
-          // redigir questao nova - por isso "low" aqui e "medium" na
-          // gerar-questoes.
-          effort: "low",
-          format: { type: "json_schema", schema: SCHEMA },
-        },
-        messages: [{ role: "user", content: instrucoes }],
-      },
-      { timeout: TEMPO_LIMITE_MS, maxRetries: MAX_TENTATIVAS },
-    );
-
-    if (resposta.stop_reason === "refusal") {
-      return json({ erro: "O conteúdo das questões não pôde ser processado." }, 422);
-    }
-
-    const texto = resposta.content.find((bloco) => bloco.type === "text");
-
-    if (!texto) {
+    if (!resultado) {
       return json({ erro: "A IA não retornou classificações." }, 502);
     }
 
-    const { classificacoes } = JSON.parse(texto.text);
+    const { classificacoes } = resultado;
 
     // Normaliza em vez de descartar: um rotulo estranho nao pode fazer o
     // professor perder a questao que ele acabou de importar. Sem nivel
@@ -201,6 +186,10 @@ Deno.serve(async (req) => {
     return json({ classificacoes: validas });
   } catch (err) {
     console.error("Erro ao classificar questões:", err);
+
+    if (err instanceof RecusaGemini) {
+      return json({ erro: "O conteúdo das questões não pôde ser processado." }, 422);
+    }
 
     // Vira aviso amarelo na tela, nunca erro: a importação em si já deu
     // certo neste ponto (ver src/lib/classificarQuestoes.js).
