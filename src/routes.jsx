@@ -1,4 +1,3 @@
-// src/routes.jsx
 
 import { createBrowserRouter } from "react-router-dom";
 
@@ -56,10 +55,16 @@ export const router = createBrowserRouter([
     path: "/dashboard",
     element: <Layout />,
     children: [
+      // Página inicial — Professor e Aluno
       {
         index: true,
         element: <HomePage />,
       },
+
+      // ==========================================
+      // ROTAS EXCLUSIVAS DO PROFESSOR
+      // ==========================================
+
       {
         path: "jogos",
         element: (
@@ -68,6 +73,7 @@ export const router = createBrowserRouter([
           </RotaProtegida>
         ),
       },
+
       {
         path: "criar-quiz",
         element: (
@@ -76,43 +82,7 @@ export const router = createBrowserRouter([
           </RotaProtegida>
         ),
       },
-      {
-        path: "pesquisa",
-        element: <PesquisaPage />,
-      },
-      {
-        path: "resultados",
-        element: <ResultadosPage />,
-      },
 
-      // Detalhe da sala para o professor. Precisa vir ANTES de
-      // "resultados/:salaId", senão o parâmetro engole o "turma".
-      {
-        path: "resultados/turma/:salaId",
-        element: (
-          <RotaProtegida papel="professor">
-            <DetalheSalaProfessorPage />
-          </RotaProtegida>
-        ),
-      },
-
-      // Respostas de uma partida, pergunta a pergunta (aluno)
-      {
-        path: "resultados/:salaId",
-        element: <DetalhePartidaPage />,
-      },
-      {
-        path: "temas",
-        element: (
-          <RotaProtegida papel="aluno">
-            <TemasPage />
-          </RotaProtegida>
-        ),
-      },
-      {
-        path: "ranking",
-        element: <RankingPage />,
-      },
       {
         path: "salas",
         element: (
@@ -122,22 +92,29 @@ export const router = createBrowserRouter([
         ),
       },
 
-      // Turmas atende os dois papéis, como "resultados": o professor
-      // administra as que criou, o aluno vê as que entrou e a vitrine
-      // das públicas. Sem RotaProtegida, portanto — quem decide o que
-      // mostrar é a própria página, e o banco só devolve o que é de
-      // quem chamou.
+      // Detalhe da sala para o professor
       {
-        path: "turmas",
-        element: <TurmasPage />,
+        path: "resultados/turma/:salaId",
+        element: (
+          <RotaProtegida papel="professor">
+            <DetalheSalaProfessorPage />
+          </RotaProtegida>
+        ),
       },
 
-      // :turmaId aceita também o pseudo-id "sem-turma", que abre para o
-      // professor as salas que ficaram sem turma nenhuma.
+      // ==========================================
+      // ROTAS EXCLUSIVAS DO ALUNO
+      // ==========================================
+
       {
-        path: "turmas/:turmaId",
-        element: <DetalheTurmaPage />,
+        path: "temas",
+        element: (
+          <RotaProtegida papel="aluno">
+            <TemasPage />
+          </RotaProtegida>
+        ),
       },
+
       {
         path: "entrar-sala",
         element: (
@@ -147,20 +124,6 @@ export const router = createBrowserRouter([
         ),
       },
 
-      // Vitrine dos quizzes abertos. Uma rota so, duas visoes: o aluno ve
-      // tudo o que pode jogar, o professor so os quizzes que publicou
-      // (salas_abertas ja filtra por papel).
-      {
-        path: "quizzes-abertos",
-        element: <QuizzesAbertosPage />,
-      },
-
-      // A partida. Sem RotaProtegida: o professor também entra, mas só no
-      // quiz que ele publicou (modo teste) — entrar_sala barra os outros.
-      {
-        path: "quiz-aberto/:codigo",
-        element: <JogarAbertoPage />,
-      },
       {
         path: "personagem",
         element: (
@@ -169,10 +132,60 @@ export const router = createBrowserRouter([
           </RotaProtegida>
         ),
       },
+
+      // ==========================================
+      // ROTAS COMPARTILHADAS
+      // ==========================================
+
+      {
+        path: "pesquisa",
+        element: <PesquisaPage />,
+      },
+
+      {
+        path: "resultados",
+        element: <ResultadosPage />,
+      },
+
+      // Detalhes de uma partida
+      {
+        path: "resultados/:salaId",
+        element: <DetalhePartidaPage />,
+      },
+
+      {
+        path: "ranking",
+        element: <RankingPage />,
+      },
+
+      // Turmas: professor administra e aluno participa
+      {
+        path: "turmas",
+        element: <TurmasPage />,
+      },
+
+      {
+        path: "turmas/:turmaId",
+        element: <DetalheTurmaPage />,
+      },
+
+      // Vitrine de quizzes abertos
+      {
+        path: "quizzes-abertos",
+        element: <QuizzesAbertosPage />,
+      },
+
+      // Partida individual de quiz aberto
+      {
+        path: "quiz-aberto/:codigo",
+        element: <JogarAbertoPage />,
+      },
+
       {
         path: "perfil",
         element: <PerfilPage />,
       },
+
       {
         path: "configuracoes",
         element: <ConfiguracoesPage />,
