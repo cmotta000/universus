@@ -51,7 +51,7 @@ x-com-estado: &com-estado
 
 services:
   db:
-    image: luismotta19/universus-supabase-db:v1supa
+    image: ${IMG_DB:-luismotta19/universus-supabase-db:v1supa}
     env_file: [config/env/db.env]
     ports: ["54322:5432"]
     volumes: [db-data:/var/lib/postgresql/data]
@@ -146,7 +146,7 @@ services:
         aliases: [supabase_storage_universus]
 
   edge_runtime:
-    image: luismotta19/universus-supabase-edge-runtime:v1supa
+    image: ${IMG_EDGE:-luismotta19/universus-supabase-edge-runtime:v1supa}
     # segredos.env pode estar vazio (GEMINI_API_KEY opcional).
     env_file: [config/env/edge_runtime.env, config/env/segredos.env]
     deploy: *sem-estado
@@ -186,7 +186,7 @@ services:
         aliases: [supabase_inbucket_universus]
 
   web:
-    image: luismotta19/universus-web:v1supa
+    image: ${IMG_WEB:-luismotta19/universus-web:v1supa}
     ports: ["8080:80"]
     deploy: *sem-estado
 
