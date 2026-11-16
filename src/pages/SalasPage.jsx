@@ -15,6 +15,10 @@ import {
   encerrarSalaAberta,
   minhasSalasAbertas,
 } from "../lib/salaAberta";
+import {
+  quizzesCompartilhadosComigo,
+  salasCompartilhadasComigo,
+} from "../lib/compartilhamento";
 import { corAproveitamento, rotuloTema } from "../components/ui/formato";
 import {
   daquiADias,
@@ -53,6 +57,8 @@ function SalasPage() {
   const [encerrando, setEncerrando] = useState(null);
   const [publicado, setPublicado] = useState(null);
   const [copiado, setCopiado] = useState("");
+  // ADR 0006: salas de outros professores que este acompanha (leitura).
+  const [salasRecebidas, setSalasRecebidas] = useState([]);
 
   const ativoRef = useRef(true);
   const timerCopia = useRef(null);
@@ -101,9 +107,18 @@ function SalasPage() {
           .order("created_at", { ascending: false });
 
         if (meusQuizzes.error) throw meusQuizzes.error;
+
+        // ADR 0006: quizzes compartilhados comigo tambem podem ser
+        // publicados nas minhas turmas. Falha aqui nao derruba a lista.
+        const [recebidos, salas] = await Promise.all([
+          quizzesCompartilhadosComigo().catch(() => []),
+          salasCompartilhadasComigo().catch(() => []),
+        ]);
+
         if (!ativo) return;
 
-        setQuizzes(meusQuizzes.data ?? []);
+        setQuizzes([...(meusQuizzes.data ?? []), ...recebidos]);
+        setSalasRecebidas(salas);
         setErro("");
       } catch (err) {
         if (ativo) setErro(err.message);
@@ -402,6 +417,42 @@ function SalasPage() {
         )}
       </div>
 
+      {/* ---------- SALAS COMPARTILHADAS COMIGO (ADR 0006) ---------- */}
+      {salasRecebidas.length > 0 && (
+        <div className="partida-painel p-4 mb-5">
+          <h2 className="h4 mb-1">Salas compartilhadas comigo</h2>
+
+          <p className="text-light small mb-3">
+            Você acompanha os resultados; quem abriu a sala continua cuidando
+            do prazo e da configuração.
+          </p>
+
+          <div className="d-flex flex-column gap-2">
+            {salasRecebidas.map((sala) => (
+              <div
+                key={sala.sala_id}
+                className="d-flex flex-wrap align-items-center justify-content-between gap-2"
+              >
+                <div>
+                  <span className="text-white fw-semibold">{sala.quiz_titulo}</span>{" "}
+                  <span className="small text-light">
+                    · {sala.turma_nome ?? "sem turma"} · de {sala.dono_nome} ·{" "}
+                    {sala.estado === "encerrada" ? "encerrada" : "aberta"}
+                  </span>
+                </div>
+
+                <Link
+                  to={`/dashboard/resultados/turma/${sala.sala_id}`}
+                  className="btn btn-sm btn-outline-light"
+                >
+                  Ver resultados
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ---------------- MEUS QUIZZES ---------------- */}
       <h2 className="h4 mb-1">Meus quizzes</h2>
 
@@ -479,6 +530,12 @@ function SalasPage() {
             <div key={quiz.id} className="col-lg-4 col-md-6">
               <div className="partida-painel h-100 p-4 d-flex flex-column">
                 <h3 className="h5 text-white mb-2">{quiz.title}</h3>
+
+                {quiz.dono_nome && (
+                  <p className="small mb-2" style={{ color: "#A78BFA" }}>
+                    🤝 compartilhado por {quiz.dono_nome}
+                  </p>
+                )}
 
                 <p className="text-light mb-1">
                   📚 {rotuloTema(quiz.category, quiz.subcategoria)} ·{" "}

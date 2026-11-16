@@ -98,6 +98,64 @@ intacto; o professor pode arquivá-las uma a uma pelo painel de resultados. O
 racional completo está no
 [ADR 0003](docs/decisoes/0003-turma-como-container.md).
 
+## Compartilhar com outros professores
+
+Um professor pode passar um **quiz** ou uma **sala** para um colega. São duas coisas
+diferentes:
+
+| | Compartilhar o quiz | Compartilhar a sala |
+| --- | --- | --- |
+| **Onde** | Meus Jogos → **🤝 Compartilhar** | Detalhe da sala → **🤝 Compartilhar sala com professor** |
+| **Quem pode** | Só o dono do quiz | Só quem abriu a sala |
+| **O colega pode** | Ver o quiz com o gabarito, publicá-lo nas turmas **dele** e duplicá-lo | Ver placar, tentativas e o pergunta a pergunta |
+| **O colega não pode** | Editar, excluir nem recompartilhar o original | Mudar a configuração, o prazo nem encerrar a sala |
+
+### Passo a passo: compartilhar um quiz
+
+1. Em **Meus Jogos**, clique em **🤝 Compartilhar** no quiz.
+2. Digite o e-mail do colega e clique em **Compartilhar**. O e-mail precisa ser de uma
+   conta de **professor** já cadastrada no Universus. E-mail de aluno, inexistente ou o
+   seu próprio é recusado com uma mensagem explicando o motivo. Compartilhar de novo
+   com a mesma pessoa não cria registro repetido.
+3. O colega aparece na lista abaixo do campo. **Remover** tira o acesso.
+
+Do lado de quem recebe:
+
+- O quiz aparece em **Meus Jogos → Compartilhados comigo**, com o nome do dono e três
+  botões: **Publicar** (leva à tela **Salas**, onde ele escolhe uma turma dele e abre a
+  sala), **Duplicar para mim** e
+  **Sair** (deixa de receber o quiz).
+- Em **Salas**, o quiz entra na lista de publicação com o selo "compartilhado por …".
+- **Duplicar para mim** cria uma cópia só dele: privada, com código novo e com a
+  dificuldade observada zerada. É o caminho para quem quer **editar** o quiz; o
+  original continua intocado e as correções do dono não chegam à cópia.
+
+O que acontece quando o acesso acaba (o dono remove ou o colega sai):
+
+- o colega não abre salas novas com o quiz;
+- as salas que ele **já abriu** continuam, com histórico, ranking e resultados dele;
+- cópias feitas com "Duplicar para mim" continuam dele.
+
+> **Por que não consigo excluir meu quiz?** Se algum colega já abriu sala com ele,
+> a exclusão apagaria em cascata os resultados das turmas desse colega, então o banco
+> recusa. Tire o compartilhamento: ninguém abre salas novas e o quiz fica guardado.
+
+### Passo a passo: compartilhar uma sala
+
+1. Abra os resultados da sala (Salas → a sala → detalhe).
+2. Clique em **🤝 Compartilhar sala com professor**, informe o e-mail e confirme.
+3. O colega encontra a sala em **Salas → Salas compartilhadas comigo** e vê os
+   resultados com o aviso "🤝 Sala compartilhada com você"; a configuração e o
+   encerramento aparecem desabilitados.
+
+Serve para co-docência e coordenação acompanharem uma turma sem poder alterar nada.
+Lembre que o colega passa a ver nomes e notas dos alunos daquela sala.
+
+As regras ficam no banco, não só na tela: as policies de escrita continuam exigindo o
+dono, e o aluno continua sem ler o gabarito antes de responder. Detalhes, RPCs e o
+teste automatizado estão no
+[ADR 0006](docs/decisoes/0006-compartilhamento-quiz-professores.md).
+
 ## Como rodar o projeto
 
 ### Stack
