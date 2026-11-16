@@ -212,7 +212,10 @@ Regras:
 - exige `auth.uid()`;
 - **`p_turma_id` e obrigatorio** e precisa ser uma turma do proprio professor — toda
   sala nasce dentro de uma turma (ver [ADR 0003](decisoes/0003-turma-como-container.md));
-- o quiz precisa ser do professor **ou** ter `visibilidade = 'publico'`;
+- o quiz precisa ser do professor, ter `visibilidade = 'publico'` **ou** ter sido
+  compartilhado com ele (`quiz_compartilhamentos`, ver
+  [ADR 0006](decisoes/0006-compartilhamento-quiz-professores.md)). A turma continua
+  sendo a de quem abre a sala, nunca a do dono do quiz;
 - o quiz precisa ter pelo menos uma pergunta;
 - `p_fecha_em`, quando informado, precisa ser maior que `now()` e maior que `p_abre_em`;
 - gera `codigo` de 6 caracteres por um alfabeto sem ambiguidade (sem `0`/`O`, sem `1`/`I`);
@@ -229,7 +232,7 @@ Erros (mensagens exatas, o front so repassa):
 - `'Escolha uma turma para publicar o quiz. Todo quiz aberto fica dentro de uma turma.'`
 - `'Essa turma nao e sua.'`
 - `'Quiz nao encontrado.'`
-- `'Esse quiz e privado. Peca ao criador para publicar.'`
+- `'Esse quiz e privado. Peca ao criador para publicar ou compartilhar com voce.'`
 - `'Esse quiz ainda nao tem perguntas.'`
 - `'A data de fechamento precisa ser no futuro.'`
 - `'A data de fechamento precisa ser depois da abertura.'`
@@ -238,6 +241,12 @@ Erros (mensagens exatas, o front so repassa):
 
 Retorna a linha de `public.salas` atualizada. So o anfitriao, so `modo = 'assincrono'`, so
 enquanto `estado = 'aberta'`. Mesmas validacoes de data.
+
+> **Sala compartilhada (ADR 0006).** Um professor que recebeu a sala por
+> `compartilhar_sala` le `detalhe_sala_professor` e `tentativas_da_sala`
+> (`private.pode_ver_sala`), que devolvem `sala.eh_dono = false` para a tela esconder os
+> controles. `atualizar_janela_sala`, `encerrar_sala_aberta` e a configuracao da sala
+> continuam exigindo `host_id = auth.uid()`.
 
 ### RPC `encerrar_sala_aberta(p_sala_id uuid)`
 

@@ -1,0 +1,284 @@
+<title>Universus em 09/11</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: relatório de uma coluna com barra de seções fixa; cada seção abre com o veredito e desce para o detalhe. Paleta tirada do próprio app (céu noturno + violeta). */
+:root{
+  --bg:#f6f5fb; --surface:#ffffff; --sunk:#eeecf6; --fg:#1b1830; --muted:#5f5a78; --line:#dcd8ea;
+  --accent:#6a4cdb; --accent-soft:#ebe5ff;
+  --ok:#1d7f55; --ok-soft:#dff3e9; --warn:#a2600a; --warn-soft:#fcefd9; --bad:#b4233a; --bad-soft:#fbe3e7;
+  --display:"Sora","Segoe UI",system-ui,sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e0c1a; --surface:#17142a; --sunk:#110f20; --fg:#e8e5f7; --muted:#a29dbd; --line:#2c2846;
+  --accent:#a48cff; --accent-soft:#251d4a;
+  --ok:#4fcf93; --ok-soft:#123326; --warn:#f0b04d; --warn-soft:#3a2a10; --bad:#ff7088; --bad-soft:#3d1520; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e0c1a; --surface:#17142a; --sunk:#110f20; --fg:#e8e5f7; --muted:#a29dbd; --line:#2c2846;
+  --accent:#a48cff; --accent-soft:#251d4a;
+  --ok:#4fcf93; --ok-soft:#123326; --warn:#f0b04d; --warn-soft:#3a2a10; --bad:#ff7088; --bad-soft:#3d1520; color-scheme:dark}
+
+body{background:var(--bg);color:var(--fg);font:16px/1.6 var(--body)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:920px;margin:0 auto;padding-block:28px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:56px}
+h1,h2,h3{font-family:var(--display);line-height:1.2;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,4.6vw,40px);letter-spacing:-.01em}
+h2{font-size:clamp(22px,3.2vw,28px)}
+h3{font-size:17px}
+p{margin:0;max-width:68ch}
+code,.mono{font-family:var(--mono);font-size:.88em}
+:not(pre)>code{background:var(--sunk);border:1px solid var(--line);padding:0 5px;border-radius:4px;overflow-wrap:anywhere}
+a{color:var(--accent)}
+.eyebrow{font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.lead{font-size:18px;color:var(--muted)}
+.stack{display:grid;gap:16px}
+.section{display:grid;gap:22px;scroll-margin-top:72px}
+
+/* barra de seções */
+.nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);margin-inline:calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:10px max(16px,env(safe-area-inset-left,0px));display:flex;gap:6px;flex-wrap:wrap}
+.nav a{font:500 14px var(--body);text-decoration:none;color:var(--muted);padding:6px 12px;border-radius:999px}
+.nav a:hover,.nav a:focus-visible{background:var(--accent-soft);color:var(--fg);outline:none}
+
+/* veredito */
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.vcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:grid;gap:6px;min-width:0}
+.vcard .k{font:500 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.vcard .v{font:600 20px var(--display)}
+.pill{display:inline-flex;align-items:center;gap:6px;font:600 12px var(--body);padding:2px 10px;border-radius:999px;white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.ok{color:var(--ok);background:var(--ok-soft)} .warn{color:var(--warn);background:var(--warn-soft)} .bad{color:var(--bad);background:var(--bad-soft)} .todo{color:var(--muted);background:var(--sunk)}
+
+/* diagrama */
+.flow{display:grid;gap:8px;font-size:14px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.box b{font-family:var(--display);font-weight:600}
+.box .p{font:500 13px var(--mono);color:var(--accent)}
+.box small{display:block;color:var(--muted);line-height:1.45}
+.gw{border-color:var(--accent);background:var(--accent-soft)}
+.svcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.arrow{text-align:center;color:var(--muted);font:12px var(--mono)}
+.dim{opacity:.6}
+
+/* tabelas */
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 12px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:var(--sunk)}
+tr:last-child td{border-bottom:0}
+td.n{text-align:right;white-space:nowrap}
+tr.best td{background:var(--accent-soft)}
+
+/* pipeline */
+.pipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;counter-reset:p}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:4px;min-width:0}
+.step .num{font:500 12px var(--mono);color:var(--accent)}
+.step b{font-family:var(--display);font-size:15px}
+.step small{color:var(--muted);line-height:1.4}
+
+/* barras de progresso */
+.meters{display:grid;gap:14px}
+.meter{display:grid;gap:6px}
+.meter .row{display:flex;justify-content:space-between;gap:12px;font-size:14px;flex-wrap:wrap}
+.meter .row span:last-child{font-family:var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.bar{height:10px;border-radius:999px;background:var(--sunk);border:1px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:999px;min-width:2px}
+
+/* roteiro */
+.road{display:grid;gap:10px;list-style:none;margin:0;padding:0}
+.road li{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.road li .body{display:grid;gap:4px;min-width:0}
+.road li .meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
+.road li.crit{border-color:var(--bad);box-shadow:inset 3px 0 0 var(--bad)}
+.road .idx{font:600 15px var(--display);color:var(--accent);min-width:22px}
+
+pre{background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font:13px/1.55 var(--mono);margin:0}
+.note{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:14px 16px;display:grid;gap:6px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.foot{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+
+<div class="wrap">
+
+<header class="stack">
+  <div class="eyebrow">Universus · estado do projeto · 09/11/2026 · branch embaralhamento-ml (ecb8919)</div>
+  <h1>Universus em 09/11</h1>
+  <p class="lead">O sistema inteiro já sobe com um comando, passa por 16 testes automáticos e está publicado no Docker Hub. No ML, o código está em produção, mas o modelo ainda não registrou nenhuma previsão: falta publicar um arquivo SQL para o relógio da comparação começar a contar.</p>
+  <nav class="nav" aria-label="Seções">
+    <a href="#resumo">Resumo</a>
+    <a href="#containers">Containers</a>
+    <a href="#orquestrador">Orquestrador</a>
+    <a href="#ml">Algoritmo de ML</a>
+    <a href="#falta">O que falta</a>
+  </nav>
+</header>
+
+<!-- RESUMO -->
+<section class="section" id="resumo">
+  <h2>Resumo</h2>
+  <div class="verdict">
+    <div class="vcard"><span class="k">Containers</span><span class="v">11 serviços no ar</span><span class="pill ok">16/16 testes</span></div>
+    <div class="vcard"><span class="k">Docker Hub</span><span class="v">11 imagens <code>:v1supa</code></span><span class="pill ok">publicado e conferido</span></div>
+    <div class="vcard"><span class="k">IA das functions</span><span class="v">Gemini em produção</span><span class="pill ok">v9 / v2 publicadas</span></div>
+    <div class="vcard"><span class="k">ML · ordem adaptativa</span><span class="v">v1 pronta, v2 em espera</span><span class="pill bad">0 previsões na sombra</span></div>
+    <div class="vcard"><span class="k">Dados reais para treinar</span><span class="v">162 de 500 respostas</span><span class="pill warn">32% do mínimo</span></div>
+    <div class="vcard"><span class="k">Código na main</span><span class="v">PRs #62 e #63 abertos</span><span class="pill warn">falta merge</span></div>
+  </div>
+</section>
+
+<!-- CONTAINERS -->
+<section class="section" id="containers">
+  <div class="eyebrow">Parte 1</div>
+  <h2>Como tudo funciona nos containers</h2>
+  <p>O "Supabase" do Universus são 10 containers que trabalham juntos, mais o front. O navegador só conhece uma porta: o Kong, que recebe tudo e repassa para o serviço certo pelo caminho da URL.</p>
+
+  <div class="flow">
+    <div class="box"><b>Navegador</b> · front em <span class="p">:8080</span><small>supabase-js com a URL da API e a anon key embutidas no build</small></div>
+    <div class="arrow">↓</div>
+    <div class="box gw"><b>Kong</b> <span class="p">:54321</span><small>porta de entrada: confere a chave e roteia por caminho</small></div>
+    <div class="arrow">↓ rede interna</div>
+    <div class="svcs">
+      <div class="box"><b>Auth</b><span class="p">/auth/v1</span><small>e-mail/senha e Google, emite o JWT</small></div>
+      <div class="box"><b>PostgREST</b><span class="p">/rest/v1</span><small>tabelas e RPCs viram API, com RLS</small></div>
+      <div class="box"><b>Storage</b><span class="p">/storage/v1</span><small>arquivos, URL assinada</small></div>
+      <div class="box"><b>Edge runtime</b><span class="p">/functions/v1</span><small>gerar e classificar questões (Gemini)</small></div>
+      <div class="box dim"><b>Realtime</b><span class="p">/realtime/v1</span><small>no ar, mas o app não usa mais</small></div>
+    </div>
+    <div class="arrow">↓ SQL</div>
+    <div class="box"><b>Postgres 17</b> <span class="p">:54322</span><small>39 migrations do Universus, RLS, e as funções da ordem adaptativa e do modelo em sombra</small></div>
+    <div class="svcs">
+      <div class="box"><b>Studio</b> <span class="p">:54323</span><small>painel web</small></div>
+      <div class="box"><b>pg-meta</b><small>o Studio lê o schema por ele</small></div>
+      <div class="box"><b>Mailpit</b> <span class="p">:54324</span><small>e-mails falsos de auth</small></div>
+    </div>
+  </div>
+
+  <h3>As 11 imagens no Docker Hub</h3>
+  <div class="tbl"><table>
+    <tr><th>Imagem <code>luismotta19/…:v1supa</code></th><th>O que tem dentro</th></tr>
+    <tr><td><code>universus-supabase-db</code></td><td>Postgres oficial <b>+ as 39 migrations</b>, aplicadas no 1º boot</td></tr>
+    <tr><td><code>universus-supabase-edge-runtime</code></td><td>runtime oficial <b>+ as duas functions</b> do Universus</td></tr>
+    <tr><td><code>universus-web</code></td><td>front construído para o Kong local (127.0.0.1:54321)</td></tr>
+    <tr><td><code>…-kong, -auth, -rest, -realtime, -storage, -studio, -pg-meta, -inbucket</code></td><td>cópia fixa das imagens oficiais, nas versões testadas</td></tr>
+  </table></div>
+  <p>Nenhuma imagem tem dados nem chaves. Os dados ficam em volumes do Docker; chaves locais, Google e Gemini ficam em <code>docker/supabase/config/</code>, fora do git.</p>
+
+  <h3>Três jeitos de rodar (um de cada vez: usam as mesmas portas)</h3>
+  <div class="tbl"><table>
+    <tr><th>Modo</th><th>Comando</th><th>Quando usar</th><th>Banco</th></tr>
+    <tr><td>Supabase CLI</td><td><code>npm run db:start</code></td><td>desenvolver migrations e functions com hot reload</td><td>volume da CLI (seus dados de dev)</td></tr>
+    <tr><td>Docker Compose</td><td><code>docker compose -f docker/supabase/docker-compose.yml up -d</code></td><td>testar à mão, passo a passo (manual)</td><td>volume do compose</td></tr>
+    <tr><td><b>Docker Swarm</b></td><td><code>python docker/supabase/orquestrar.py tudo</code></td><td>o ciclo automático: build, teste e publicação</td><td><code>universus_db-data</code></td></tr>
+  </table></div>
+</section>
+
+<!-- ORQUESTRADOR -->
+<section class="section" id="orquestrador">
+  <div class="eyebrow">Parte 1 · automação</div>
+  <h2>O orquestrador</h2>
+  <p>Um comando faz o ciclo inteiro e <b>só publica o que passou nos testes</b>. Última execução completa: 09/11, 16/16 testes, push das 11 imagens, conteúdo do Hub conferido camada por camada contra o que rodou.</p>
+  <div class="pipe">
+    <div class="step"><span class="num">1 · preparar</span><b>Config</b><small>chaves locais, .env opcionais, hash do Kong</small></div>
+    <div class="step"><span class="num">2 · build</span><b>Imagens</b><small>db, edge e web</small></div>
+    <div class="step"><span class="num">3 · subir</span><b>Deploy</b><small>Swarm; troca containers de imagem velha</small></div>
+    <div class="step"><span class="num">4 · esperar</span><b>Saúde</b><small>11/11 saudáveis (82 s)</small></div>
+    <div class="step"><span class="num">4b · migrar</span><b>Migrations</b><small>aplica só as pendentes</small></div>
+    <div class="step"><span class="num">5 · testar</span><b>16 testes</b><small>para no 1º erro grave</small></div>
+    <div class="step"><span class="num">6 · publicar</span><b>Docker Hub</b><small>só se tudo passou</small></div>
+  </div>
+
+  <div class="two">
+    <div class="tbl"><table>
+      <tr><th>Grupo</th><th>Testes</th></tr>
+      <tr><td>Swarm</td><td>imagem rodando = imagem a publicar</td></tr>
+      <tr><td>Banco</td><td>39 de 39 migrations</td></tr>
+      <tr><td>Auth / RLS</td><td>cadastro, profile pelo trigger, anon não vê nada</td></tr>
+      <tr><td>Storage</td><td>bucket, upload, download, anon bloqueado, URL assinada</td></tr>
+      <tr><td>Functions</td><td>JWT inválido → 401; a função executa</td></tr>
+      <tr><td>Front e ferramentas</td><td>healthz, rota SPA, Studio, Mailpit</td></tr>
+    </table></div>
+    <div class="tbl"><table>
+      <tr><th>O que o Swarm dá a mais</th><th>Medido</th></tr>
+      <tr><td>Container caiu → volta sozinho</td><td class="n">Kong em ~6 s</td></tr>
+      <tr><td>Atualizar sem tirar do ar</td><td class="n">59 req., 0 falhas</td></tr>
+      <tr><td>Migration nova em banco com dados</td><td class="n">passo <code>migrar</code></td></tr>
+      <tr><td>Config do Kong versionada</td><td class="n">nome com hash</td></tr>
+    </table></div>
+  </div>
+
+  <pre>python docker/supabase/orquestrar.py tudo            # ciclo completo
+python docker/supabase/orquestrar.py testar          # só os 16 testes
+python docker/supabase/orquestrar.py status | logs auth | atualizar web
+python docker/supabase/orquestrar.py parar | zerar --sim | voltar-cli</pre>
+  <p>Manual passo a passo: <code>docker/supabase/MANUAL-DE-TESTE.md</code>.</p>
+</section>
+
+<!-- ML -->
+<section class="section" id="ml">
+  <div class="eyebrow">Parte 2</div>
+  <h2>Algoritmo de ML: ordem adaptativa das perguntas</h2>
+  <p>Cada aluno recebe as mesmas perguntas do quiz, em ordem própria: do mais fácil ao mais difícil <em>para ele</em>. A nota continua comparável entre alunos, porque só muda a ordem. São três camadas (ADR 0005):</p>
+
+  <div class="tbl"><table>
+    <tr><th>Camada</th><th>O que faz</th><th>Em produção</th></tr>
+    <tr><td><b>v1 · estatística</b></td><td>dificuldade efetiva = dificuldade observada da pergunta + 0,6 × (acerto geral − acerto no tópico), com esquecimento (0,97) e um sorteio pequeno</td><td><span class="pill warn">pronta, 0 salas ligadas</span></td></tr>
+    <tr><td><b>v1.1 · reforço</b></td><td>errou um tópico → a próxima pergunta daquele tópico sobe; perfil mostra "O que estudar agora"</td><td><span class="pill warn">pronta, depende da chave</span></td></tr>
+    <tr><td><b>v2 · ML em sombra</b></td><td>regressão logística com 6 features prevê a chance de <em>aquele aluno</em> acertar cada pergunta, ou seja, a dificuldade da pergunta para ele (1 − p_ml); registra a previsão ao lado da v1, sem mudar o que o aluno vê</td><td><span class="pill bad">0 modelos publicados</span></td></tr>
+  </table></div>
+
+  <h3>Como o ML funciona</h3>
+  <p>O modelo não dá uma dificuldade única por pergunta: ele calcula a dificuldade <em>para cada aluno</em>. Junta o que se sabe da pergunta (<code>facilidade_pergunta</code>, <code>facilidade_rotulo</code>, <code>log_n_pergunta</code>) com o que se sabe do aluno (<code>habilidade_geral</code>, <code>desvio_topico</code>, <code>log_n_topico</code>). A mesma pergunta sai fácil para quem domina o tópico e difícil para quem vai mal nele; a ordem vai do maior <code>p_ml</code> (mais fácil para ele) ao menor.</p>
+  <div class="pipe">
+    <div class="step"><span class="num">treino</span><b>Python offline</b><small><code>ml/treinar_modelo_ordem.py</code>, corte temporal 70/30</small></div>
+    <div class="step"><span class="num">publicar</span><b>7 números</b><small>coeficientes numa linha de <code>modelo_ordem</code></small></div>
+    <div class="step"><span class="num">sombra</span><b>SQL aplica</b><small>cada tentativa grava p_ml × p_stat</small></div>
+    <div class="step"><span class="num">semanal</span><b>Relatório</b><small><code>relatorio_modelo_sombra()</code></small></div>
+    <div class="step"><span class="num">promover</span><b>Migration</b><small>p_ml passa a ordenar; v1 de reserva</small></div>
+  </div>
+
+  <h3>Resultado nos dados sintéticos (60 alunos, 6.480 respostas)</h3>
+  <div class="tbl"><table>
+    <tr><th>Modelo (corte de teste, 1.944 respostas)</th><th class="n">AUC ↑</th><th class="n">Brier ↓</th><th class="n">Log loss ↓</th></tr>
+    <tr><td>Estatística v1</td><td class="n">0,735</td><td class="n">0,193</td><td class="n">0,571</td></tr>
+    <tr class="best"><td><b>Regressão logística (adotada)</b></td><td class="n">0,757</td><td class="n">0,187</td><td class="n">0,552</td></tr>
+    <tr><td>Random Forest</td><td class="n">0,761</td><td class="n">0,186</td><td class="n">0,550</td></tr>
+    <tr><td>Gradient boosting</td><td class="n">0,742</td><td class="n">0,191</td><td class="n">0,562</td></tr>
+    <tr><td>KNN</td><td class="n">0,742</td><td class="n">0,191</td><td class="n">0,561</td></tr>
+  </table></div>
+  <p>A logística empata com Random Forest e vira só 7 números no banco, com cada peso explicável ao professor. O banco aplica as features do mesmo jeito que o Python: Brier 0,1904 nos dois. O limite é que os dados são sintéticos; o ganho real só aparece na sombra, com alunos de verdade.</p>
+
+  <h3>Situação em produção, medida agora</h3>
+  <div class="meters">
+    <div class="meter"><div class="row"><span>Respostas válidas para o 1º treino real</span><span>162 / 500</span></div><div class="bar"><i style="width:32.4%"></i></div></div>
+    <div class="meter"><div class="row"><span>Alunos ativos para promover</span><span>9 / ~200</span></div><div class="bar"><i style="width:4.5%"></i></div></div>
+    <div class="meter"><div class="row"><span>Respostas registradas na sombra</span><span>0 / ~20.000</span></div><div class="bar"><i style="width:0%"></i></div></div>
+    <div class="meter"><div class="row"><span>Semanas seguidas com o modelo ganhando da v1</span><span>0 / 3</span></div><div class="bar"><i style="width:0%"></i></div></div>
+  </div>
+  <div class="note">
+    <b>O bloqueio é um arquivo SQL, não o algoritmo.</b>
+    <p>Sem modelo em <code>modelo_ordem</code>, a sombra não grava nada, e as 3 semanas de comparação nunca começam a contar. Publicar o modelo treinado nos dados sintéticos (<code>ml/saida/modelo_v2-sintetico-202610280034.sql</code>) não muda o que o aluno vê e liga o registro com alunos reais desde já. Quando passar de 500 respostas, ele é substituído pelo primeiro treino real.</p>
+  </div>
+</section>
+
+<!-- FALTA -->
+<section class="section" id="falta">
+  <div class="eyebrow">Para fechar</div>
+  <h2>O que falta, em ordem</h2>
+  <p>A ordem segue a dependência: os primeiros itens destravam os outros. Os três primeiros cabem num dia.</p>
+  <ol class="road">
+    <li class="crit"><span class="idx">1</span><div class="body"><b>Merge dos PRs #62 e #63 na main</b><p>A ordem adaptativa, o modelo em sombra, a migração para o Gemini e o stack Docker estão todos na branch <code>embaralhamento-ml</code>. Abertos desde 28/10.</p><div class="meta"><span class="pill bad">bloqueia o resto</span><span>GitHub</span></div></div></li>
+    <li class="crit"><span class="idx">2</span><div class="body"><b>Publicar o modelo em sombra</b><p>Revisar e rodar <code>modelo_v2-sintetico-202610280034.sql</code> no SQL editor de produção. Conferir com <code>select versao, modo from modelo_ordem</code>.</p><div class="meta"><span class="pill bad">liga o relógio do ML</span><span>1 SQL</span></div></div></li>
+    <li><span class="idx">3</span><div class="body"><b>Publicar o front de produção</b><p>A imagem <code>luismotta19/universus-web:v1</code> já foi construída com o código atual e o Supabase da nuvem. Falta subir no servidor para aparecerem o checkbox "Ordem adaptativa", o "O que estudar agora" e o selo de reforço.</p><div class="meta"><span class="pill warn">imagem pronta</span><span>deploy</span></div></div></li>
+    <li><span class="idx">4</span><div class="body"><b>Turmas piloto</b><p>Pedir a 2 ou 3 professores que liguem "Ordem adaptativa" em "Detalhe da sala". É o que gera respostas reais para chegar às 500.</p><div class="meta"><span class="pill todo">a fazer</span><span>professores</span></div></div></li>
+    <li><span class="idx">5</span><div class="body"><b>Rotina semanal do relatório</b><p><code>select * from relatorio_modelo_sombra();</code> e uma linha em <code>docs/decisoes/0005-acompanhamento-sombra.md</code>. Pode virar uma rotina agendada.</p><div class="meta"><span class="pill todo">a fazer</span><span>5 min/semana</span></div></div></li>
+    <li><span class="idx">6</span><div class="body"><b>Primeiro treino real (≥ 500 respostas)</b><p><code>python -I ml/treinar_modelo_ordem.py --db</code>; publicar em sombra só se ganhar da v1 em Brier e log loss. Refazer a comparação com Random Forest.</p><div class="meta"><span class="pill todo">esperando dados</span><span>162/500</span></div></div></li>
+    <li><span class="idx">7</span><div class="body"><b>Containers: CI no GitHub Actions</b><p>Rodar o <code>orquestrar.py tudo</code> a cada push na main, com o token do Docker Hub nos secrets. Trocar a tag fixa <code>v1supa</code> por versão + commit para poder voltar atrás.</p><div class="meta"><span class="pill todo">a fazer</span><span>automação</span></div></div></li>
+    <li><span class="idx">8</span><div class="body"><b>Arrumações pequenas</b><p>Tirar o Realtime do stack (o app não usa mais). Desativar o secret Google antigo (ficar só com o terminado em LJa8). Quando o app usar Storage, criar bucket e policies numa migration. <code>GEMINI_API_KEY</code> em <code>segredos.env</code> para testar a IA no stack local.</p><div class="meta"><span class="pill todo">a fazer</span><span>limpeza</span></div></div></li>
+    <li><span class="idx">9</span><div class="body"><b>Promover o modelo</b><p>Quando houver ~200 alunos, ~20 mil respostas na sombra e 3 semanas seguidas ganhando da v1: migration que faz <code>p_ml</code> ordenar, com a v1 de reserva.</p><div class="meta"><span class="pill todo">depende de uso real</span><span>meses</span></div></div></li>
+  </ol>
+</section>
+
+<p class="foot">Fontes: <code>docker/supabase/</code> (compose, stack, orquestrador, manual), <code>docs/decisoes/0005-*.md</code>, <code>ml/README.md</code> e consulta em produção (projeto UNIVERSUS) em 09/11/2026: <code>modelo_ordem</code> 0 linhas, <code>sala_ordem_sombra</code> 0, salas com ordem adaptativa 0, 162 respostas válidas, 9 alunos. Este arquivo: <code>docs/estado-projeto/universus-estado.html</code>.</p>
+</div>

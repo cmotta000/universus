@@ -4,6 +4,18 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
+import { CompartilharQuiz } from "../components/compartilhamento/CompartilharQuiz";
+import {
+  duplicarQuiz,
+  quizzesCompartilhadosComigo,
+  revogarCompartilhamentoQuiz,
+} from "../lib/compartilhamento";
+
+const CARTAO = {
+  background: "rgba(255,255,255,.03)",
+  border: "1px solid rgba(255,255,255,.08)",
+  borderRadius: "20px",
+};
 
 function MeusJogosPage() {
   const { perfil } = usePerfil();
@@ -12,6 +24,12 @@ function MeusJogosPage() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [excluindo, setExcluindo] = useState(null);
+  // ADR 0006: painel de compartilhamento aberto (id do quiz) e os quizzes
+  // que outros professores passaram para este.
+  const [compartilhando, setCompartilhando] = useState(null);
+  const [recebidos, setRecebidos] = useState([]);
+  const [ocupado, setOcupado] = useState(null);
+  const [aviso, setAviso] = useState("");
 
   const carregar = useCallback(async () => {
     if (!perfil) return;
@@ -31,6 +49,9 @@ function MeusJogosPage() {
       if (error) throw error;
 
       setQuizzes(data ?? []);
+
+      // Falha aqui nao esconde os quizzes do proprio professor.
+      setRecebidos(await quizzesCompartilhadosComigo().catch(() => []));
     } catch (err) {
       setErro(err.message);
     } finally {
@@ -82,6 +103,41 @@ function MeusJogosPage() {
     }
   }
 
+  async function duplicar(quiz) {
+    try {
+      setOcupado(quiz.id);
+      setErro("");
+      setAviso("");
+
+      await duplicarQuiz(quiz.id);
+
+      setAviso(`"${quiz.title}" foi copiado para os seus quizzes. A cópia é sua: pode publicar e mudar à vontade.`);
+
+      await carregar();
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  async function sair(quiz) {
+    if (!window.confirm(`Deixar de receber "${quiz.title}"? Salas que você já abriu com ele continuam.`)) return;
+
+    try {
+      setOcupado(quiz.id);
+      setErro("");
+
+      await revogarCompartilhamentoQuiz(quiz.id, perfil.id);
+
+      setRecebidos((lista) => lista.filter((item) => item.id !== quiz.id));
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setOcupado(null);
+    }
+  }
+
   return (
     <div className="container-fluid">
       <div className="d-flex justify-content-between align-items-center mb-5">
@@ -105,17 +161,14 @@ function MeusJogosPage() {
       </div>
 
       {erro && <div className="alert alert-danger">{erro}</div>}
+      {aviso && <div className="alert alert-success">{aviso}</div>}
 
       {carregando ? (
         <p className="text-light">Carregando seus quizzes...</p>
       ) : quizzes.length === 0 ? (
         <div
           className="card border-0 text-center"
-          style={{
-            background: "rgba(255,255,255,.03)",
-            border: "1px solid rgba(255,255,255,.08)",
-            borderRadius: "20px",
-          }}
+          style={CARTAO}
         >
           <div className="card-body py-5">
             <h4 className="text-white">Nenhum quiz criado ainda</h4>
@@ -131,11 +184,7 @@ function MeusJogosPage() {
             <div key={quiz.id} className="col-lg-4 col-md-6">
               <div
                 className="card border-0 h-100"
-                style={{
-                  background: "rgba(255,255,255,.03)",
-                  border: "1px solid rgba(255,255,255,.08)",
-                  borderRadius: "20px",
-                }}
+                style={CARTAO}
               >
                 <div className="card-body d-flex flex-column">
                   <div className="d-flex justify-content-between align-items-start mb-2">
@@ -189,7 +238,17 @@ function MeusJogosPage() {
                     🔑 Código: <strong>{quiz.access_code}</strong>
                   </p>
 
-                  <div className="mt-auto d-flex gap-2">
+                  <div className="mt-auto d-flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-light"
+                      onClick={() =>
+                        setCompartilhando(compartilhando === quiz.id ? null : quiz.id)
+                      }
+                    >
+                      {compartilhando === quiz.id ? "Fechar" : "🤝 Compartilhar"}
+                    </button>
+
                     <button
                       type="button"
                       className="btn btn-sm btn-outline-light flex-grow-1"
@@ -209,11 +268,73 @@ function MeusJogosPage() {
                       {excluindo === quiz.id ? "..." : "Excluir"}
                     </button>
                   </div>
+
+                  {compartilhando === quiz.id && <CompartilharQuiz quizId={quiz.id} />}
                 </div>
               </div>
             </div>
           ))}
         </div>
+      )}
+
+      {/* ADR 0006: quizzes que outros professores compartilharam. */}
+      {recebidos.length > 0 && (
+        <>
+          <h2 className="h4 text-white mt-5 mb-1">Compartilhados comigo 🤝</h2>
+
+          <p className="text-light small mb-3">
+            Publique em Salas para abrir nas suas turmas. Para mudar perguntas,
+            duplique: a cópia passa a ser sua.
+          </p>
+
+          <div className="row g-4">
+            {recebidos.map((quiz) => (
+              <div key={quiz.id} className="col-lg-4 col-md-6">
+                <div className="card border-0 h-100" style={CARTAO}>
+                  <div className="card-body d-flex flex-column">
+                    <h4 className="text-white mb-1">{quiz.title}</h4>
+
+                    <p className="small mb-2" style={{ color: "#A78BFA" }}>
+                      de {quiz.dono_nome}
+                    </p>
+
+                    <p className="text-light mb-1">
+                      📚 {quiz.category} · {quiz.difficulty}
+                    </p>
+
+                    <p className="text-light mb-4">
+                      ❓ {quiz.qtd_perguntas ?? 0} perguntas
+                    </p>
+
+                    <div className="mt-auto d-flex flex-wrap gap-2">
+                      <Link to="/dashboard/salas" className="btn btn-sm btn-outline-light">
+                        🚪 Publicar
+                      </Link>
+
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-light flex-grow-1"
+                        disabled={ocupado === quiz.id}
+                        onClick={() => duplicar(quiz)}
+                      >
+                        {ocupado === quiz.id ? "..." : "📄 Duplicar para mim"}
+                      </button>
+
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-danger"
+                        disabled={ocupado === quiz.id}
+                        onClick={() => sair(quiz)}
+                      >
+                        Sair
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
