@@ -16,10 +16,8 @@ function AuthCallback() {
         return;
       }
 
-      const user = session.user;
-
       // Aqui futuramente você poderá criar o perfil do usuário
-      // caso ainda não exista.
+      // (session.user) caso ainda não exista.
 
       navigate("/dashboard");
     }

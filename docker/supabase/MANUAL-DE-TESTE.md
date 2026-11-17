@@ -7,8 +7,9 @@ python docker/supabase/orquestrar.py tudo --sem-publicar
 ```
 
 Prepara a config → build das imagens → `docker compose up -d` (projeto
-`universus-supabase`) → espera os 11 containers ficarem saudáveis → aplica
-migrations novas → roda os testes deste manual (19 checagens) → **só se todos
+`universus-supabase`) → confere o DNS interno da rede (recria a rede sozinho se
+estiver quebrado) → espera os 11 containers ficarem saudáveis → aplica
+migrations novas → roda os testes deste manual (20 checagens) → **só se todos
 passarem** e sem `--sem-publicar`, faz push das imagens `:v1supa` no Docker Hub.
 
 | Comando | O que faz |
@@ -27,11 +28,8 @@ stack sobe junto com o Docker Desktop. O `subir` usa `--pull never`, então a
 imagem testada é sempre o build local, nunca a `:v1supa` do Hub.
 
 > CLI e compose usam **as mesmas portas**. O orquestrador para a CLI antes de
-> subir (e remove o stack antigo do Swarm `universus`, se ainda existir).
-> Cada um tem **seus próprios volumes**: o banco do compose é
-> `universus-supabase_db-data`. Em 17/11/2026 o Swarm foi aposentado: os dados
-> dele foram copiados para esse volume e o banco anterior do compose ficou em
-> `universus-supabase_db-data-bak-20261117`.
+> subir. Cada um tem **seus próprios volumes**: o banco do compose é
+> `universus-supabase_db-data`; `parar` nunca apaga volume, só `zerar --sim`.
 
 O resto deste manual é o mesmo teste feito à mão, passo a passo — útil para
 entender cada peça ou investigar quando o `testar` acusar falha.
