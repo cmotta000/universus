@@ -6,8 +6,11 @@
 # da CLI. Mesmas portas da CLI, entao NAO rode os dois ao mesmo tempo.
 #
 #   python docker/supabase/gerar-config.py     # 1x, com a CLI no ar
-#   npm run db:stop                            # libera as portas
-#   docker compose -f docker/supabase/docker-compose.yml up -d
+#   python docker/supabase/orquestrar.py tudo --sem-publicar
+#
+# O orquestrador e o caminho padrao: para a CLI, faz build, sobe, aplica
+# migrations novas e roda os testes. `up -d` direto tambem funciona, mas
+# nao aplica migrations num banco que ja tem dados.
 #
 #   Front ............ http://localhost:8080
 #   API (Kong) ....... http://127.0.0.1:54321
@@ -15,7 +18,7 @@
 #   Studio ........... http://127.0.0.1:54323
 #   E-mails (Mailpit)  http://127.0.0.1:54324
 #
-# Banco novo = vazio + as 39 migrations (embutidas na imagem do db).
+# Banco novo = vazio + todas as migrations (embutidas na imagem do db).
 # Os dados ficam no volume `db-data`; `down -v` apaga tudo.
 #
 # Chaves e senhas NAO estao nas imagens: vem de config/ (gitignored),
@@ -32,6 +35,7 @@ name: universus-supabase
 services:
   db:
     image: luismotta19/universus-supabase-db:v1supa
+    restart: unless-stopped
     build:
       context: ../..
       dockerfile: docker/supabase/db/Dockerfile
@@ -43,12 +47,14 @@ services:
       interval: 5s
       timeout: 5s
       retries: 60
+      start_period: 180s
     networks:
       default:
         aliases: [supabase_db_universus, db.supabase.internal]
 
   kong:
     image: luismotta19/universus-supabase-kong:v1supa
+    restart: unless-stopped
     command: ["kong", "docker-start", "--nginx-conf", "/home/kong/custom_nginx.template"]
     env_file: config/env/kong.env
     ports: ["54321:8000"]
@@ -61,6 +67,7 @@ services:
       test: ["CMD-SHELL", "kong health"]
       interval: 10s
       retries: 10
+      start_period: 30s
     depends_on:
       db: { condition: service_healthy }
     networks:
@@ -69,6 +76,7 @@ services:
 
   auth:
     image: luismotta19/universus-supabase-auth:v1supa
+    restart: unless-stopped
     command: ["auth"]
     env_file:
       - config/env/auth.env
@@ -86,6 +94,7 @@ services:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9999/health"]
       interval: 10s
       retries: 10
+      start_period: 60s
     depends_on:
       db: { condition: service_healthy }
     networks:
@@ -94,6 +103,7 @@ services:
 
   rest:
     image: luismotta19/universus-supabase-rest:v1supa
+    restart: unless-stopped
     command: ["/bin/postgrest"]
     env_file: config/env/rest.env
     depends_on:
@@ -104,11 +114,13 @@ services:
 
   realtime:
     image: luismotta19/universus-supabase-realtime:v1supa
+    restart: unless-stopped
     env_file: config/env/realtime.env
     healthcheck:
       test: ["CMD-SHELL", "curl -sSfL --head -o /dev/null -H Host:realtime-dev http://127.0.0.1:4000/api/ping"]
       interval: 10s
       retries: 10
+      start_period: 60s
     depends_on:
       db: { condition: service_healthy }
     networks:
@@ -117,12 +129,14 @@ services:
 
   storage:
     image: luismotta19/universus-supabase-storage:v1supa
+    restart: unless-stopped
     env_file: config/env/storage.env
     volumes: [storage-data:/mnt]
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5000/status"]
       interval: 10s
       retries: 10
+      start_period: 60s
     depends_on:
       db: { condition: service_healthy }
       rest: { condition: service_started }
@@ -132,6 +146,7 @@ services:
 
   edge_runtime:
     image: luismotta19/universus-supabase-edge-runtime:v1supa
+    restart: unless-stopped
     build:
       context: ../..
       dockerfile: docker/supabase/edge/Dockerfile
@@ -148,6 +163,7 @@ services:
 
   studio:
     image: luismotta19/universus-supabase-studio:v1supa
+    restart: unless-stopped
     env_file: config/env/studio.env
     ports: ["54323:3000"]
     depends_on:
@@ -158,11 +174,13 @@ services:
 
   pg_meta:
     image: luismotta19/universus-supabase-pg-meta:v1supa
+    restart: unless-stopped
     env_file: config/env/pg_meta.env
     healthcheck:
       test: ["CMD-SHELL", "node --eval=\"fetch('http://127.0.0.1:8080/health').then((r) => {if (!r.ok) throw new Error(r.status)})\""]
       interval: 10s
       retries: 10
+      start_period: 30s
     depends_on:
       db: { condition: service_healthy }
     networks:
@@ -171,6 +189,7 @@ services:
 
   inbucket:
     image: luismotta19/universus-supabase-inbucket:v1supa
+    restart: unless-stopped
     env_file: config/env/inbucket.env
     ports: ["54324:8025"]
     networks:
@@ -181,6 +200,7 @@ services:
   # VITE_* entram no bundle no build; ANON_KEY vem do .env desta pasta.
   web:
     image: luismotta19/universus-web:v1supa
+    restart: unless-stopped
     build:
       context: ../..
       dockerfile: Dockerfile

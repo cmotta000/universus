@@ -1,14 +1,15 @@
 """
-Orquestrador do stack Supabase + front do Universus em Docker Swarm.
+Orquestrador do stack Supabase + front do Universus em Docker Compose
+(docker/supabase/docker-compose.yml, projeto `universus-supabase`).
 
 Um comando para o ciclo inteiro:
 
     python docker/supabase/orquestrar.py tudo
 
-    [1] preparar   confere config/, cria .env opcionais vazios, hash das configs
+    [1] preparar   confere config/, cria .env opcionais vazios
     [2] build      imagens customizadas (db com migrations, edge com functions, web)
-    [3] subir      libera as portas (CLI/compose) e faz `docker stack deploy`
-    [4] esperar    todos os servicos 1/1 e healthy
+    [3] subir      libera as portas (CLI / Swarm antigo) e faz `docker compose up -d`
+    [4] esperar    todos os containers rodando e healthy
     [4b] migrar    aplica migrations novas num banco que ja tem dados
     [5] testar    o MANUAL-DE-TESTE.md automatizado (para no 1o erro grave)
     [6] publicar   push das 11 imagens :v1supa - SO se todos os testes passaram
@@ -16,11 +17,11 @@ Um comando para o ciclo inteiro:
 Subcomandos avulsos:
 
     preparar | build | subir | esperar | migrar | testar | publicar
-    status                  servicos e replicas
+    status                  containers e health
     logs <servico>          ultimas linhas de log (db, auth, kong, storage...)
-    atualizar <servico>     reinicia um servico sem derrubar o resto
-    parar                   remove o stack (volumes e dados ficam)
-    zerar --sim             remove o stack E os volumes (banco volta vazio)
+    atualizar <servico>     recria um servico sem derrubar o resto
+    parar                   `compose down` (volumes e dados ficam)
+    zerar --sim             `compose down -v` (banco volta vazio)
     voltar-cli              parar + `npm run db:start`
 
 Opcoes de `tudo`: --sem-build, --sem-publicar.
@@ -30,9 +31,10 @@ Sem dependencias: so a biblioteca padrao do Python e o docker no PATH.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
+import re
+import socket
 import shutil
 import subprocess
 import sys
@@ -43,7 +45,9 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parent.parent
-STACK = "universus"
+PROJETO = "universus-supabase"           # o `name:` do docker-compose.yml
+COMPOSE = ("docker", "compose", "-f", "docker-compose.yml")
+STACK_SWARM_LEGADO = "universus"         # removido no 1o `subir`, se existir
 API = "http://127.0.0.1:54321"
 
 # Ordem de push: as customizadas primeiro (sao as que mudam).
@@ -59,8 +63,9 @@ USUARIO_HUB = "luismotta19"
 
 ENV_OBRIGATORIOS = ["db", "kong", "auth", "rest", "realtime", "storage",
                     "edge_runtime", "studio", "pg_meta", "inbucket"]
-# Podem nao existir; o Swarm nao aceita env_file opcional, entao
-# criamos vazios. Vazio = recurso desligado (Google / IA).
+# Podem nao existir. O compose aceita env_file opcional, mas criar
+# vazio deixa o estado (ligado/desligado) explicito no `preparar`.
+# Vazio = recurso desligado (Google / IA).
 ENV_OPCIONAIS = ["auth-google", "segredos"]
 ARQUIVOS_KONG = ["kong.yml", "custom_nginx.template", "localhost.crt", "localhost.key"]
 
@@ -124,9 +129,27 @@ def http(metodo: str, caminho: str, *, token: str | None = None, apikey: str | N
         return 0, str(e).encode()
 
 
+def compose(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    return rodar(*COMPOSE, *args, env=env)
+
+
+def websocket_status(caminho: str) -> int:
+    """Status HTTP do handshake WebSocket (101 = upgrade aceito)."""
+    host, porta = API.split("//", 1)[1].split(":")
+    pedido = (f"GET {caminho} HTTP/1.1\r\nHost: {host}:{porta}\r\n"
+              "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n"
+              "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n")
+    try:
+        with socket.create_connection((host, int(porta)), timeout=10) as s:
+            s.sendall(pedido.encode())
+            linha = s.recv(256).split(b"\r\n", 1)[0].decode("latin-1")
+        return int(linha.split()[1])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
 def container_do(servico: str) -> str:
-    cid = saida("docker", "ps", "-q", "--filter",
-                f"label=com.docker.swarm.service.name={STACK}_{servico}")
+    cid = saida(*COMPOSE, "ps", "-q", servico)
     if not cid:
         raise Falha(f"nenhum container rodando para {servico}")
     return cid.splitlines()[0]
@@ -158,40 +181,31 @@ def preparar() -> dict:
         estado = "ligado" if arquivo.read_text(encoding="utf-8").strip() else "desligado"
         print(f"  {nome:<12} {estado}")
 
-    h = hashlib.sha256()
-    for a in ARQUIVOS_KONG:
-        h.update((AQUI / "config" / "kong" / a).read_bytes())
-    hash_config = h.hexdigest()[:12]
-    print(f"  hash das configs do Kong: {hash_config}")
-    return {"CONFIG_HASH": hash_config}
+    # O compose monta os arquivos do Kong direto do disco. Mudou o
+    # kong.yml? `orquestrar.py atualizar kong` recarrega.
+    return {}
 
 
 # ------------------------------------------------------------- 2. build
 
 def build() -> None:
     titulo("[2] build (db, edge_runtime, web)")
-    rodar("docker", "compose", "-f", "docker-compose.yml", "build", "db", "edge_runtime", "web")
+    compose("build", "db", "edge_runtime", "web")
 
 
 # ------------------------------------------------------------- 3. subir
 
-def garantir_swarm() -> None:
-    estado = saida("docker", "info", "--format", "{{.Swarm.LocalNodeState}}")
-    if estado == "active":
-        return
-    print("  Docker ainda nao esta em modo Swarm - iniciando (docker swarm init)")
-    r = rodar("docker", "swarm", "init", checar=False, capturar=True)
-    if r.returncode != 0:
-        # Mais de uma interface de rede: o Swarm pede para escolher.
-        rodar("docker", "swarm", "init", "--advertise-addr", "127.0.0.1", capturar=True)
-
-
 def liberar_portas() -> None:
-    """CLI, compose e Swarm usam as mesmas portas: so um pode rodar."""
-    compose = saida("docker", "ps", "-q", "--filter", "label=com.docker.compose.project=universus-supabase")
-    if compose:
-        print("  parando o stack do docker compose (volumes ficam)")
-        rodar("docker", "compose", "-f", "docker-compose.yml", "down", capturar=True)
+    """CLI, Swarm (legado) e compose usam as mesmas portas: so um pode rodar."""
+    swarm = rodar("docker", "stack", "ls", "--format", "{{.Name}}", checar=False, capturar=True)
+    if swarm.returncode == 0 and STACK_SWARM_LEGADO in swarm.stdout.split():
+        print(f"  removendo o stack antigo do Swarm '{STACK_SWARM_LEGADO}' (volumes ficam)")
+        rodar("docker", "stack", "rm", STACK_SWARM_LEGADO, capturar=True)
+        for _ in range(60):
+            if not saida("docker", "ps", "-q", "--filter",
+                         f"label=com.docker.stack.namespace={STACK_SWARM_LEGADO}"):
+                break
+            time.sleep(2)
     cli = saida("docker", "ps", "-q", "--filter", "name=supabase_db_universus")
     if cli:
         print("  parando o stack da Supabase CLI (dados ficam)")
@@ -200,80 +214,38 @@ def liberar_portas() -> None:
 
 def subir(env: dict) -> None:
     titulo("[3] subir")
-    garantir_swarm()
     liberar_portas()
-    # --resolve-image never: usa as imagens LOCAIS. Assim o que acabou de
-    # ser construido e testado antes de ir para o Hub.
-    # Isso nao basta: com a tag ja publicada no Hub, o Swarm faz `pull` ao
-    # iniciar cada task referenciada por TAG e sobrescreve o build local com
-    # a imagem antiga. Referenciada por DIGEST que ja existe localmente, ele
-    # nao puxa - por isso as customizadas vao fixadas no digest local.
-    rodar("docker", "stack", "deploy", "-c", "stack.yml", "--prune",
-          "--resolve-image", "never", "--detach=true", STACK,
-          env={**env, **digests_locais()})
-    print("  deploy enviado")
-    sincronizar_imagens()
+    # Maquina nova ou CI: baixa do Hub so o que falta e so as imagens que
+    # NAO sao construidas aqui (kong, auth, rest...). db, edge e web ficam
+    # de fora (--ignore-buildable): essas vem sempre do build da etapa [2].
+    compose("pull", "--ignore-buildable", "--policy", "missing", "--quiet", env=env)
+    # --no-build: o build e a etapa [2]. --pull never: nada mais e baixado
+    # no `up`. Sem isso, uma tag :v1supa mais nova no Hub poderia
+    # substituir o build que vai ser testado.
+    # O compose compara o ID da imagem: se o build mudou a imagem, ele
+    # recria so aquele container.
+    compose("up", "-d", "--no-build", "--pull", "never", "--remove-orphans", env=env)
+    print("  containers no ar")
 
 
-CUSTOMIZADAS = {"IMG_DB": "universus-supabase-db",
-                "IMG_EDGE": "universus-supabase-edge-runtime",
-                "IMG_WEB": "universus-web"}
-
-
-def digests_locais() -> dict:
-    """IMG_* do stack.yml apontando para repo@digest da imagem local."""
-    env = {}
-    for var, nome in CUSTOMIZADAS.items():
-        repo = f"{USUARIO_HUB}/{nome}"
-        r = rodar("docker", "image", "inspect", f"{repo}:{TAG}", "--format", "{{.Id}}",
-                  checar=False, capturar=True)
-        if r.returncode == 0 and r.stdout.strip().startswith("sha256:"):
-            env[var] = f"{repo}@{r.stdout.strip()}"
-            print(f"  {nome}: fixada em {r.stdout.strip()[:19]}")
-    return env
-
-
-def ref_local(spec: str) -> str:
-    """Tag local equivalente a imagem da spec (que pode vir como repo@digest)."""
-    ref = spec.split("@")[0]
-    if ":" not in ref.rsplit("/", 1)[-1]:
-        ref += f":{TAG}"
-    return ref
-
-
-def sincronizar_imagens() -> None:
-    """Troca os containers que rodam uma imagem mais velha que a local.
-
-    A tag e sempre :v1supa. Depois de um build, a imagem local muda mas a
-    spec do servico continua igual - e o Swarm so recria task quando a
-    spec muda. Sem isto, o `testar` rodaria contra os containers antigos e
-    o `publicar` mandaria para o Hub imagens que nunca foram testadas.
-    """
-    for servico in imagens_desatualizadas():
-        print(f"  {servico}: imagem nova, recriando o container")
-        # --no-resolve-image: sem isso o `service update` consulta o Hub,
-        # puxa a :v1supa publicada (antiga) e sobrescreve a tag local recem
-        # construida - os testes rodariam contra a imagem velha.
-        rodar("docker", "service", "update", "--force", "--no-resolve-image",
-              "--detach=true", servico, capturar=True)
+def ids_servicos() -> dict[str, str]:
+    """servico -> ID do container do projeto (inclusive parados)."""
+    linhas = saida(*COMPOSE, "ps", "-a", "--format",
+                   "{{.Service}} {{.ID}}").splitlines()
+    return dict(l.split() for l in linhas if l.strip())
 
 
 def imagens_desatualizadas() -> list[str]:
-    """Servicos com algum container rodando imagem diferente da local."""
+    """Servicos cujo container roda uma imagem diferente da tag local."""
     desatualizados = []
-    servicos = saida("docker", "service", "ls", "--filter",
-                     f"label=com.docker.stack.namespace={STACK}",
-                     "--format", "{{.Name}}").splitlines()
-    for servico in servicos:
-        ref = ref_local(saida("docker", "service", "inspect", servico, "--format",
-                              "{{.Spec.TaskTemplate.ContainerSpec.Image}}"))
-        local = saida("docker", "image", "inspect", ref, "--format", "{{.Id}}")
-        cids = saida("docker", "ps", "-q", "--filter",
-                     f"label=com.docker.swarm.service.name={servico}").splitlines()
-        for cid in cids:
-            if saida("docker", "inspect", cid, "--format", "{{.Image}}") != local:
-                desatualizados.append(servico)
-                break
+    for servico, cid in ids_servicos().items():
+        ref = saida("docker", "inspect", cid, "--format", "{{.Config.Image}}")
+        r = rodar("docker", "image", "inspect", ref, "--format", "{{.Id}}",
+                  checar=False, capturar=True)
+        if r.returncode != 0:
+            continue
+        if saida("docker", "inspect", cid, "--format", "{{.Image}}") != r.stdout.strip():
+            desatualizados.append(servico)
     return desatualizados
 
 
@@ -313,35 +285,23 @@ def esperar(limite_s: int = 420) -> None:
     inicio = time.time()
     ultimo = ""
     while True:
-        servicos = saida("docker", "service", "ls", "--filter",
-                         f"label=com.docker.stack.namespace={STACK}",
-                         "--format", "{{.Name}} {{.Replicas}}").splitlines()
-        conteineres = saida("docker", "ps", "--filter",
-                            f"label=com.docker.stack.namespace={STACK}",
-                            "--format", "{{.Label \"com.docker.swarm.service.name\"}} {{.Status}}").splitlines()
-        pendentes = [s.split()[0] for s in servicos
-                     if s.split()[1].split("/")[0] != s.split()[1].split("/")[1].split()[0]]
-        nao_saudaveis = [c.split()[0] for c in conteineres
-                         if "(health: starting)" in c or "(unhealthy)" in c]
-        # Troca de imagem em andamento (start-first deixa o container velho
-        # saudavel ate o novo subir) ou ainda nao iniciada.
-        em_troca = [s.split()[0] for s in servicos
-                    if saida("docker", "service", "inspect", s.split()[0], "--format",
-                             "{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}") == "updating"]
-        if not em_troca and not pendentes:
-            em_troca = imagens_desatualizadas()
-        resumo = (f"{len(servicos) - len(pendentes)}/{len(servicos)} rodando, "
-                  f"{len(nao_saudaveis)} aguardando health, {len(em_troca)} trocando imagem")
+        linhas = saida(*COMPOSE, "ps", "-a", "--format",
+                       "{{.Service}}|{{.State}}|{{.Health}}").splitlines()
+        estados = [l.split("|") for l in linhas if l.strip()]
+        parados = [s for s, st, _ in estados if st != "running"]
+        sem_saude = [s for s, st, h in estados if st == "running" and h not in ("", "healthy")]
+        resumo = (f"{len(estados) - len(parados)}/{len(estados)} rodando, "
+                  f"{len(sem_saude)} aguardando health")
         if resumo != ultimo:
             print(f"  [{int(time.time() - inicio):>3}s] {resumo}", flush=True)
             ultimo = resumo
-        if servicos and not pendentes and not nao_saudaveis and not em_troca:
+        if estados and not parados and not sem_saude:
             # Ultima barreira: o Kong respondendo pela porta publicada.
             if http("GET", "/auth/v1/health", apikey=ler_env(AQUI / ".env", "ANON_KEY"))[0] == 200:
                 print("  tudo pronto")
                 return
         if time.time() - inicio > limite_s:
-            raise Falha(f"passou de {limite_s}s. Pendentes: {pendentes + nao_saudaveis + em_troca}\n"
+            raise Falha(f"passou de {limite_s}s. Pendentes: {parados + sem_saude}\n"
                         f"  veja: python docker/supabase/orquestrar.py logs <servico>")
         time.sleep(5)
 
@@ -364,7 +324,7 @@ def testar() -> bool:
     try:
         # O que esta rodando e exatamente o que sera publicado?
         velhos = imagens_desatualizadas()
-        checa("swarm/imagens-locais", not velhos,
+        checa("compose/imagens-locais", not velhos,
               "todas iguais as locais" if not velhos else f"desatualizados: {velhos}")
 
         # banco
@@ -378,6 +338,9 @@ def testar() -> bool:
                                 "data": {"nome": "Orquestrador"}})
         token = json.loads(corpo).get("access_token", "") if st == 200 else ""
         checa("auth/cadastro", bool(token), f"HTTP {st}")
+        st, corpo = http("POST", "/auth/v1/token?grant_type=password", apikey=anon,
+                         corpo={"email": email, "password": "senha-teste-123"})
+        checa("auth/login-senha", st == 200 and b"access_token" in corpo, f"HTTP {st}")
 
         # rest + RLS
         if token:
@@ -420,9 +383,18 @@ def testar() -> bool:
             checa("functions/executa", executou,
                   "sem GEMINI_API_KEY (ok, IA desligada)" if sem_chave else f"HTTP {st} {texto[:60]}")
 
+        # realtime: o handshake WebSocket atravessa o Kong (101 = aceito)
+        st = websocket_status(f"/realtime/v1/websocket?apikey={anon}&vsn=1.0.0")
+        checa("realtime/websocket", st == 101, f"HTTP {st}")
+
         # front e ferramentas
         st, _ = http("GET", "/healthz", base="http://localhost:8080")
         checa("web/healthz", st == 200, f"HTTP {st}")
+        st, html = http("GET", "/", base="http://localhost:8080")
+        js = re.search(rb'/assets/[^"]+\.js', html) if st == 200 else None
+        _, bundle = http("GET", js.group().decode(), base="http://localhost:8080") if js else (0, b"")
+        checa("web/bundle-aponta-kong", API.encode() in bundle,
+              "VITE_SUPABASE_URL = Kong local" if API.encode() in bundle else "URL do Kong ausente no JS")
         st, _ = http("GET", "/ranking", base="http://localhost:8080")
         checa("web/rota-spa", st == 200, f"HTTP {st}")
         st, _ = http("GET", "/", base="http://127.0.0.1:54323")
@@ -461,38 +433,33 @@ def publicar() -> None:
 # ------------------------------------------------------------ comandos
 
 def status() -> None:
-    rodar("docker", "stack", "services", STACK)
+    compose("ps", "-a")
 
 
 def logs(servico: str) -> None:
-    rodar("docker", "service", "logs", "--tail", "60", "--no-trunc", f"{STACK}_{servico}")
+    compose("logs", "--tail", "60", "--no-log-prefix", servico)
 
 
 def atualizar(servico: str) -> None:
     titulo(f"atualizar {servico}")
-    rodar("docker", "service", "update", "--force", "--detach=false", f"{STACK}_{servico}")
+    # --no-deps: so este servico; os outros continuam no ar.
+    compose("up", "-d", "--no-build", "--pull", "never", "--no-deps",
+            "--force-recreate", "--wait", servico)
 
 
 def parar() -> None:
     titulo("parar")
-    rodar("docker", "stack", "rm", STACK, checar=False)
-    # stack rm volta antes de os containers sairem; esperar evita "porta
-    # em uso" num `subir` logo em seguida.
-    for _ in range(60):
-        if not saida("docker", "ps", "-q", "--filter", f"label=com.docker.stack.namespace={STACK}"):
-            break
-        time.sleep(2)
-    print("  stack removido (volumes mantidos)")
+    compose("down", "--remove-orphans")
+    print("  containers removidos (volumes mantidos)")
 
 
 def zerar(confirmado: bool) -> None:
     if not confirmado:
-        raise Falha("isto apaga o banco e os arquivos do Storage do Swarm.\n"
+        raise Falha("isto apaga o banco e os arquivos do Storage do compose.\n"
                     "  confirme com: python docker/supabase/orquestrar.py zerar --sim")
-    parar()
-    for vol in ("db-data", "storage-data"):
-        rodar("docker", "volume", "rm", f"{STACK}_{vol}", checar=False, capturar=True)
-    print("  volumes removidos")
+    titulo("zerar")
+    compose("down", "--remove-orphans", "--volumes")
+    print("  containers e volumes removidos")
 
 
 def voltar_cli() -> None:

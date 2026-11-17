@@ -1,0 +1,135 @@
+name: Compose do orquestrador
+
+# Testa o stack que roda nas maquinas do time: docker/supabase/docker-compose.yml
+# dirigido pelo orquestrar.py (build de db/edge/web + 11 containers + 16 testes).
+# O docker.yml continua testando o compose.yaml da raiz.
+#
+# Publicar no Docker Hub e SEMPRE manual: Actions > "Compose do orquestrador" >
+# Run workflow > marque "publicar". Exige os secrets DOCKERHUB_USERNAME e
+# DOCKERHUB_TOKEN (token com permissao de escrita em luismotta19/*).
+
+on:
+  pull_request:
+    paths:
+      - 'docker/supabase/**'
+      - 'supabase/**'
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.js'
+      - 'Dockerfile'
+      - 'docker/nginx.conf'
+      - '.dockerignore'
+      - '.github/workflows/compose-orquestrador.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docker/supabase/**'
+      - 'supabase/**'
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.js'
+      - 'Dockerfile'
+      - 'docker/nginx.conf'
+      - '.dockerignore'
+      - '.github/workflows/compose-orquestrador.yml'
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: 'Depois dos testes verdes, fazer push das 11 imagens :v1supa no Docker Hub'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compose-orquestrador-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  front:
+    name: Front (lint + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Ainda ha erros antigos de react-hooks em src/: o lint aparece como
+      # aviso ate serem corrigidos. Depois, remova o continue-on-error.
+      - name: Lint (informativo)
+        id: lint
+        run: npm run lint
+        continue-on-error: true
+      - name: Avisa se o lint falhou
+        if: steps.lint.outcome == 'failure'
+        run: echo "::warning title=Lint::npm run lint tem erros. O job segue verde por enquanto; veja o passo Lint."
+      - name: Build de producao
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:54321
+          VITE_SUPABASE_ANON_KEY: ci-placeholder
+
+  stack:
+    name: Stack Supabase + web (compose)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Instala a Supabase CLI (versao travada no package-lock)
+        run: npm ci
+
+      # config/ e gitignored: gerada a partir da CLI, igual numa maquina nova.
+      # As chaves sao as de desenvolvimento local da CLI, nao segredos reais.
+      - name: Sobe a Supabase CLI
+        run: npx supabase start
+      - name: Gera config/ a partir da CLI
+        run: python3 docker/supabase/gerar-config.py
+      - name: Confere se os arquivos versionados batem com a CLI
+        run: |
+          if ! git diff --quiet -- docker/supabase/db docker/supabase/edge; then
+            git diff --stat -- docker/supabase/db docker/supabase/edge
+            echo "::warning title=CLI mudou::postgresql.schema.sql ou edge/main/index.ts diferem do que a CLI gera. Rode gerar-config.py localmente e commite."
+          fi
+      - name: Para a CLI (libera as portas)
+        run: npx supabase stop --no-backup
+
+      - name: Build, subida, migrations e testes
+        run: python3 docker/supabase/orquestrar.py tudo --sem-publicar
+
+      - name: Diagnostico
+        if: failure()
+        run: |
+          python3 docker/supabase/orquestrar.py status || true
+          for s in db kong auth rest realtime storage edge_runtime web; do
+            echo "::group::logs $s"
+            python3 docker/supabase/orquestrar.py logs "$s" || true
+            echo "::endgroup::"
+          done
+
+      - name: Login no Docker Hub
+        if: github.event_name == 'workflow_dispatch' && inputs.publicar
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Publica as imagens testadas
+        if: github.event_name == 'workflow_dispatch' && inputs.publicar
+        run: python3 docker/supabase/orquestrar.py publicar
+
+      - name: Remove o stack descartavel
+        if: always()
+        run: python3 docker/supabase/orquestrar.py zerar --sim || true
