@@ -128,23 +128,35 @@ function JogarAbertoPage() {
   const tentativas = dados?.tentativas;
   const finalizado = status === "finalizado";
 
-  const perguntaIniciadaEm = pergunta?.iniciada_em ?? null;
-  const perguntaTempo = pergunta?.tempo ?? null;
   const perguntaIndex = pergunta?.index ?? null;
 
-  useEffect(() => {
-    setVencidaNaAbertura(tempoJaEstourado(perguntaIniciadaEm, perguntaTempo));
-  }, [perguntaIniciadaEm, perguntaTempo]);
+  // Chave da pergunta que esta na tela: vencidaNaAbertura so e recalculada
+  // quando chega uma pergunta (ou um tempo) diferente.
+  const chavePerguntaRef = useRef(null);
 
-  // Sincroniza o estado do poder com o que veio do banco de dados.
-  // Se o aluno der F5 ou for para a próxima pergunta, isso garante
-  // que o botão continuará bloqueado se ele já usou na partida.
-  useEffect(() => {
-    if (dados?.jogador) {
-      // Se for true no banco, bloqueia aqui. Se for false/undefined, libera.
-      setPoderUsado(Boolean(dados.jogador.congelamento_usado));
+  // Toda resposta de pergunta_aberta passa por aqui. Os estados derivados
+  // do payload sao ajustados no mesmo momento em que ele chega, e nao num
+  // efeito depois do render.
+  const receberPayload = useCallback((payload) => {
+    setDados(payload);
+
+    const iniciadaEm = payload?.pergunta?.iniciada_em ?? null;
+    const tempo = payload?.pergunta?.tempo ?? null;
+    const chave = `${iniciadaEm}|${tempo}`;
+
+    if (chave !== chavePerguntaRef.current) {
+      chavePerguntaRef.current = chave;
+      setVencidaNaAbertura(tempoJaEstourado(iniciadaEm, tempo));
     }
-  }, [dados]);
+
+    // Sincroniza o estado do poder com o que veio do banco de dados.
+    // Se o aluno der F5 ou for para a próxima pergunta, isso garante
+    // que o botão continuará bloqueado se ele já usou na partida.
+    if (payload?.jogador) {
+      // Se for true no banco, bloqueia aqui. Se for false/undefined, libera.
+      setPoderUsado(Boolean(payload.jogador.congelamento_usado));
+    }
+  }, []);
 
   const carregarPergunta = useCallback(async (id) => {
     try {
@@ -154,7 +166,7 @@ function JogarAbertoPage() {
 
       if (!ativoRef.current) return;
 
-      setDados(payload);
+      receberPayload(payload);
       setEscolhida(null);
       setResultado(null);
       setErro("");
@@ -173,7 +185,7 @@ function JogarAbertoPage() {
         setOcupado(false);
       }
     }
-  }, []);
+  }, [receberPayload]);
 
   const pular = async () => {
     if (!salaId || ocupado || finalizado || jogador?.pulo_usado) return;
@@ -219,7 +231,7 @@ function JogarAbertoPage() {
         if (!ativo) return;
 
         setSalaId(info.sala_id);
-        setDados(payload);
+        receberPayload(payload);
         setCartasUsadas(Boolean(cartasBanco?.usadas));
         setCartasSalvas(cartasBanco);
         setErro("");
@@ -235,7 +247,7 @@ function JogarAbertoPage() {
     return () => {
       ativo = false;
     };
-  }, [codigo]);
+  }, [codigo, receberPayload]);
 
   const ativarCongelamento = async () => {
     if (poderUsado || congelando || escolhida || ocupado || vencidaNaAbertura) return;

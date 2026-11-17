@@ -56,10 +56,14 @@ function BarraTempo({
 
   const jaAvisou = useRef(false);
 
+  // "Agora" vem do relogio de 100 ms abaixo, nao de Date.now() no render:
+  // o render fica puro e a tela continua atualizando 10x por segundo.
+  const [agora, setAgora] = useState(() => Date.now());
+
   const congelamentoAtivo =
     Boolean(congelamentoIniciadoEm) &&
     Boolean(congelamentoAte) &&
-    Date.now() <
+    agora <
       new Date(congelamentoAte).getTime();
 
   useEffect(() => {
@@ -85,6 +89,7 @@ function BarraTempo({
       );
 
       setRestante(valor);
+      setAgora(Date.now());
 
       if (
         valor <= 0 &&

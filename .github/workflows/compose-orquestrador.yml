@@ -64,15 +64,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # Ainda ha erros antigos de react-hooks em src/: o lint aparece como
-      # aviso ate serem corrigidos. Depois, remova o continue-on-error.
-      - name: Lint (informativo)
-        id: lint
+      - name: Lint
         run: npm run lint
-        continue-on-error: true
-      - name: Avisa se o lint falhou
-        if: steps.lint.outcome == 'failure'
-        run: echo "::warning title=Lint::npm run lint tem erros. O job segue verde por enquanto; veja o passo Lint."
       - name: Build de producao
         run: npm run build
         env:

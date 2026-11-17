@@ -8,7 +8,8 @@ Um comando para o ciclo inteiro:
 
     [1] preparar   confere config/, cria .env opcionais vazios
     [2] build      imagens customizadas (db com migrations, edge com functions, web)
-    [3] subir      libera as portas (CLI / Swarm antigo) e faz `docker compose up -d`
+    [3] subir      para a CLI, `docker compose up -d` e confere o DNS da rede
+                   (recria a rede sozinho se o DNS interno estiver quebrado)
     [4] esperar    todos os containers rodando e healthy
     [4b] migrar    aplica migrations novas num banco que ja tem dados
     [5] testar    o MANUAL-DE-TESTE.md automatizado (para no 1o erro grave)
@@ -47,7 +48,6 @@ AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parent.parent
 PROJETO = "universus-supabase"           # o `name:` do docker-compose.yml
 COMPOSE = ("docker", "compose", "-f", "docker-compose.yml")
-STACK_SWARM_LEGADO = "universus"         # removido no 1o `subir`, se existir
 API = "http://127.0.0.1:54321"
 
 # Ordem de push: as customizadas primeiro (sao as que mudam).
@@ -196,24 +196,47 @@ def build() -> None:
 # ------------------------------------------------------------- 3. subir
 
 def liberar_portas() -> None:
-    """CLI, Swarm (legado) e compose usam as mesmas portas: so um pode rodar."""
-    swarm = rodar("docker", "stack", "ls", "--format", "{{.Name}}", checar=False, capturar=True)
-    if swarm.returncode == 0 and STACK_SWARM_LEGADO in swarm.stdout.split():
-        print(f"  removendo o stack antigo do Swarm '{STACK_SWARM_LEGADO}' (volumes ficam)")
-        rodar("docker", "stack", "rm", STACK_SWARM_LEGADO, capturar=True)
-        for _ in range(60):
-            if not saida("docker", "ps", "-q", "--filter",
-                         f"label=com.docker.stack.namespace={STACK_SWARM_LEGADO}"):
-                break
-            time.sleep(2)
+    """CLI e compose usam as mesmas portas: so um pode rodar."""
     cli = saida("docker", "ps", "-q", "--filter", "name=supabase_db_universus")
     if cli:
         print("  parando o stack da Supabase CLI (dados ficam)")
         rodar("npx", "supabase", "stop", cwd=RAIZ, capturar=True)
 
 
+# Nomes que o Kong e os servicos usam para se achar na rede do compose.
+NOMES_DA_REDE = ["db", "auth", "rest", "realtime", "storage", "edge_runtime",
+                 "supabase_auth_universus", "supabase_rest_universus"]
+
+
+def dns_quebrado() -> list[str]:
+    """Nomes que o DNS interno do Docker nao resolve, vistos de dentro do Kong.
+
+    Ja aconteceu: uma rede criada com o Docker em outro modo (Swarm) ficou
+    com os containers saudaveis, mas sem DNS - o Kong respondia 503 para
+    tudo. Containers no ar nao provam que a rede funciona; isto prova.
+    """
+    try:
+        kong = container_do("kong")
+    except Falha:
+        return NOMES_DA_REDE
+    r = rodar("docker", "exec", kong, "sh", "-c",
+              " ".join(f'getent hosts {n} >/dev/null || echo {n};' for n in NOMES_DA_REDE),
+              checar=False, capturar=True)
+    return r.stdout.split()
+
+
+def recriar_rede(env: dict) -> None:
+    """down (volumes ficam) + up: o compose cria a rede do zero."""
+    print("  recriando a rede do compose (containers saem, volumes e dados ficam)")
+    compose("down", "--remove-orphans")
+    compose("up", "-d", "--no-build", "--pull", "never", "--remove-orphans", env=env)
+
+
 def subir(env: dict) -> None:
     titulo("[3] subir")
+    if saida("docker", "info", "--format", "{{.Swarm.LocalNodeState}}") == "active":
+        print("  AVISO: o Docker esta em modo Swarm. O compose funciona, mas redes\n"
+              "  criadas assim ja perderam o DNS interno. Para sair: docker swarm leave --force")
     liberar_portas()
     # Maquina nova ou CI: baixa do Hub so o que falta e so as imagens que
     # NAO sao construidas aqui (kong, auth, rest...). db, edge e web ficam
@@ -226,6 +249,25 @@ def subir(env: dict) -> None:
     # recria so aquele container.
     compose("up", "-d", "--no-build", "--pull", "never", "--remove-orphans", env=env)
     print("  containers no ar")
+
+    # O Kong sobe por ultimo (depends_on). Dando uns segundos para o DNS
+    # registrar todos, se ainda faltar nome a rede esta quebrada: recria.
+    for _ in range(10):
+        falhando = dns_quebrado()
+        if not falhando:
+            print("  rede ok: o Kong resolve todos os servicos")
+            return
+        time.sleep(3)
+    print(f"  DNS interno nao resolve: {falhando}")
+    recriar_rede(env)
+    for _ in range(10):
+        falhando = dns_quebrado()
+        if not falhando:
+            print("  rede ok depois de recriada")
+            return
+        time.sleep(3)
+    raise Falha(f"DNS interno continua quebrado depois de recriar a rede: {falhando}\n"
+                "  reinicie o Docker Desktop e rode de novo")
 
 
 def ids_servicos() -> dict[str, str]:
@@ -330,6 +372,11 @@ def testar() -> bool:
         # banco
         esperadas = len(list((RAIZ / "supabase" / "migrations").glob("*.sql")))
         aplicadas = int(psql("select count(*) from supabase_migrations.schema_migrations"))
+        # rede: o Kong acha cada servico pelo DNS interno do compose
+        falhando = dns_quebrado()
+        checa("rede/dns-interno", not falhando,
+              f"{len(NOMES_DA_REDE)} nomes resolvidos" if not falhando else f"sem DNS: {falhando}")
+
         checa("db/migrations", aplicadas == esperadas, f"{aplicadas} de {esperadas}")
 
         # auth

@@ -17,6 +17,23 @@ const CARTAO = {
   borderRadius: "20px",
 };
 
+async function buscarMeusJogos(perfilId) {
+  const { data, error } = await supabase
+    .from("quizzes")
+    .select(
+      "id, title, description, category, subcategoria, difficulty, qtd_perguntas, access_code, visibilidade, created_at"
+    )
+    .eq("creator_id", perfilId)
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+
+  // Falha aqui nao esconde os quizzes do proprio professor.
+  const recebidos = await quizzesCompartilhadosComigo().catch(() => []);
+
+  return { quizzes: data ?? [], recebidos };
+}
+
 function MeusJogosPage() {
   const { perfil } = usePerfil();
 
@@ -31,37 +48,43 @@ function MeusJogosPage() {
   const [ocupado, setOcupado] = useState(null);
   const [aviso, setAviso] = useState("");
 
+  const aplicar = useCallback((resultado) => {
+    setQuizzes(resultado.quizzes);
+    setRecebidos(resultado.recebidos);
+    setErro("");
+  }, []);
+
+  // Recarga depois de uma acao do professor: mostra o carregando de novo.
   const carregar = useCallback(async () => {
     if (!perfil) return;
 
     try {
       setErro("");
       setCarregando(true);
-
-      const { data, error } = await supabase
-        .from("quizzes")
-        .select(
-          "id, title, description, category, subcategoria, difficulty, qtd_perguntas, access_code, visibilidade, created_at"
-        )
-        .eq("creator_id", perfil.id)
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-
-      setQuizzes(data ?? []);
-
-      // Falha aqui nao esconde os quizzes do proprio professor.
-      setRecebidos(await quizzesCompartilhadosComigo().catch(() => []));
+      aplicar(await buscarMeusJogos(perfil.id));
     } catch (err) {
       setErro(err.message);
     } finally {
       setCarregando(false);
     }
-  }, [perfil]);
+  }, [perfil, aplicar]);
 
+  // Carga inicial (e quando o perfil muda): o estado so muda quando a
+  // resposta chega. carregando ja comeca true.
   useEffect(() => {
-    carregar();
-  }, [carregar]);
+    if (!perfil) return;
+
+    let ativo = true;
+
+    buscarMeusJogos(perfil.id)
+      .then((resultado) => ativo && aplicar(resultado))
+      .catch((err) => ativo && setErro(err.message))
+      .finally(() => ativo && setCarregando(false));
+
+    return () => {
+      ativo = false;
+    };
+  }, [perfil, aplicar]);
 
   async function alternarVisibilidade(quiz) {
     const novo = quiz.visibilidade === "publico" ? "privado" : "publico";
