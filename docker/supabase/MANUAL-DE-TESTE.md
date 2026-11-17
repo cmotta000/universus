@@ -1,34 +1,37 @@
 # Manual de teste — stack Supabase do Universus em Docker
 
-## Atalho: o orquestrador (Docker Swarm) faz tudo isto sozinho
+## Atalho: o orquestrador (Docker Compose) faz tudo isto sozinho
 
 ```powershell
-python docker/supabase/orquestrar.py tudo
+python docker/supabase/orquestrar.py tudo --sem-publicar
 ```
 
-Prepara a config → build das imagens → `docker stack deploy` → espera os 11
-serviços ficarem saudáveis → roda os testes deste manual (15 checagens) →
-**só se todos passarem**, faz push das imagens `:v1supa` no Docker Hub.
+Prepara a config → build das imagens → `docker compose up -d` (projeto
+`universus-supabase`) → espera os 11 containers ficarem saudáveis → aplica
+migrations novas → roda os testes deste manual (19 checagens) → **só se todos
+passarem** e sem `--sem-publicar`, faz push das imagens `:v1supa` no Docker Hub.
 
 | Comando | O que faz |
 |---|---|
 | `tudo` | ciclo completo (opções: `--sem-build`, `--sem-publicar`) |
-| `testar` | só os 15 testes, no stack que está no ar |
-| `status` | serviços e réplicas |
+| `testar` | só os testes, no stack que está no ar |
+| `status` | containers e health (`docker compose ps -a`) |
 | `logs <servico>` | últimas linhas (`db`, `auth`, `kong`, `storage`...) |
-| `atualizar <servico>` | reinicia um serviço sem derrubar o site |
-| `parar` | remove o stack (dados ficam nos volumes) |
-| `zerar --sim` | remove o stack **e** os volumes do Swarm |
+| `atualizar <servico>` | recria só esse serviço (`up --no-deps --force-recreate`) |
+| `parar` | `compose down` (dados ficam nos volumes) |
+| `zerar --sim` | `compose down -v`: apaga banco e Storage |
 | `voltar-cli` | `parar` + `npm run db:start` |
 
-O que o Swarm dá a mais que o compose: container que cai ou fica *unhealthy* é
-recriado sozinho (testado: Kong morto voltou em ~6 s) e `atualizar` troca o
-container sem queda (testado: 59 requisições durante a troca, 0 falhas).
+Todo serviço tem `restart: unless-stopped`: container que cai volta sozinho e o
+stack sobe junto com o Docker Desktop. O `subir` usa `--pull never`, então a
+imagem testada é sempre o build local, nunca a `:v1supa` do Hub.
 
-> CLI, compose e Swarm usam **as mesmas portas** — o orquestrador para os
-> outros dois antes de subir. Cada um tem **seus próprios volumes** (o banco
-> do Swarm é `universus_db-data`). Para tirar o Docker do modo Swarm:
-> `docker swarm leave --force`.
+> CLI e compose usam **as mesmas portas**. O orquestrador para a CLI antes de
+> subir (e remove o stack antigo do Swarm `universus`, se ainda existir).
+> Cada um tem **seus próprios volumes**: o banco do compose é
+> `universus-supabase_db-data`. Em 17/11/2026 o Swarm foi aposentado: os dados
+> dele foram copiados para esse volume e o banco anterior do compose ficou em
+> `universus-supabase_db-data-bak-20261117`.
 
 O resto deste manual é o mesmo teste feito à mão, passo a passo — útil para
 entender cada peça ou investigar quando o `testar` acusar falha.
