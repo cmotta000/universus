@@ -40,8 +40,11 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 
 # Mesmos parametros de private.ordem_k / private.prior_erro (SQL).
-LAMBDA, K_PERGUNTA, K_ALUNO, PRIOR_GERAL, PESO_TOPICO = 0.97, 5, 4, 0.6, 0.6
+LAMBDA, K_PERGUNTA, K_ALUNO, PESO_TOPICO = 0.97, 5, 4, 0.6
 PRIOR_ERRO = {"Facil": 0.2, "Medio": 0.5, "Dificil": 0.8}
+# Cold start (migration 20261121150000): o aluno sem historico parte da
+# media da turma, espelho de private.media_turma.
+K_TURMA, PRIOR_TURMA = 5, 0.5
 
 # Mesma ordem e mesmos nomes de private.prever_acerto (SQL).
 FEATURES = [
@@ -65,9 +68,15 @@ def chave_topico(texto):
     return t or None
 
 
+def media_turma(acertos, respostas):
+    """Espelho de private.media_turma: acerto da turma suavizado para 0,5."""
+    return (acertos + K_TURMA * PRIOR_TURMA) / (respostas + K_TURMA)
+
+
 # ---------------------------------------------------------------------------
-# Fontes: cada uma devolve eventos {sessao, aluno, questao, topico, rotulo,
-# acertou, pulou, ordem} ja na ordem em que o banco os viu.
+# Fontes: cada uma devolve eventos {sessao, aluno, turma, questao, topico,
+# rotulo, acertou, pulou} ja na ordem em que o banco os viu. `turma` e a
+# chave da turma da sala (a propria sala quando ela nao tem turma).
 # ---------------------------------------------------------------------------
 
 def eventos_csv(pasta):
@@ -88,6 +97,8 @@ def eventos_csv(pasta):
         {
             "sessao": r["sessao_id"],
             "aluno": r["aluno_id"],
+            # O CSV sintetico nao tem turma: os 60 alunos sao uma turma so.
+            "turma": "csv",
             "questao": r["questao_id"],
             "topico": chave_topico(gab[r["questao_id"]]["subcategoria"]),
             "rotulo": rotulo[gab[r["questao_id"]]["dificuldade_declarada"]],
@@ -103,7 +114,8 @@ def eventos_db():
 
     with psycopg.connect(DATABASE_URL) as con:
         linhas = con.execute("""
-            select r.jogador_id::text || ':' || r.tentativa, sj.player_id::text, r.pergunta_id::text,
+            select r.jogador_id::text || ':' || r.tentativa, sj.player_id::text,
+                   coalesce(s.turma_id, s.id)::text, r.pergunta_id::text,
                    private.chave_topico(coalesce(nullif(btrim(pg.subcategoria), ''), q.subcategoria)),
                    private.normalizar_dificuldade(pg.dificuldade), r.correta, r.pulou
               from (select jogador_id, tentativa, pergunta_id, correta, pulou, respondida_em from public.sala_respostas
@@ -117,9 +129,9 @@ def eventos_db():
         """).fetchall()
 
     return [
-        {"sessao": s, "aluno": a, "questao": q, "topico": t, "rotulo": d,
+        {"sessao": s, "aluno": a, "turma": tu, "questao": q, "topico": t, "rotulo": d,
          "acertou": int(bool(c)), "pulou": bool(p)}
-        for s, a, q, t, d, c, p in linhas
+        for s, a, tu, q, t, d, c, p in linhas
     ]
 
 
@@ -132,6 +144,7 @@ def montar_exemplos(eventos):
     obs_n, obs_a = defaultdict(float), defaultdict(float)
     prof = defaultdict(lambda: [0, 0])      # (aluno, topico) -> [acertos, tentativas]
     geral = defaultdict(lambda: [0, 0])     # aluno -> soma de prof (so topicos nao nulos)
+    turma = defaultdict(lambda: [0, 0])     # turma -> [acertos, respostas validas] (com ou sem topico)
     rotulo = {e["questao"]: e["rotulo"] for e in eventos}
     topico_de = {e["questao"]: e["topico"] for e in eventos}
     questoes_da_sessao = defaultdict(set)
@@ -149,7 +162,7 @@ def montar_exemplos(eventos):
             # Inicio da tentativa: o que o banco sabe AGORA.
             ordem_sessao[s] = len(ordem_sessao)
             ac, te = geral[aluno]
-            g = (ac + K_ALUNO * PRIOR_GERAL) / (te + K_ALUNO)
+            g = (ac + K_ALUNO * media_turma(*turma[e["turma"]])) / (te + K_ALUNO)
             foto[s] = {}
             for q in questoes_da_sessao[s]:
                 topico = topico_de[q]
@@ -177,6 +190,8 @@ def montar_exemplos(eventos):
         q = e["questao"]
         obs_n[q] = obs_n[q] * LAMBDA + 1
         obs_a[q] = obs_a[q] * LAMBDA + e["acertou"]
+        turma[e["turma"]][0] += e["acertou"]
+        turma[e["turma"]][1] += 1
         if e["topico"]:
             prof[(aluno, e["topico"])][0] += e["acertou"]
             prof[(aluno, e["topico"])][1] += 1
