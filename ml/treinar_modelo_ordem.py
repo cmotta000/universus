@@ -109,6 +109,35 @@ def eventos_csv(pasta):
     ]
 
 
+def eventos_arquivo(caminho):
+    """CSV de eventos ja no formato do Universus, na ordem cronologica
+    (o que ml/preparar_dataset_publico.py gera a partir de um dataset
+    publico): sessao, aluno, turma, questao, topico, rotulo, acertou, pulou."""
+    with open(caminho, encoding="utf-8", newline="") as f:
+        return [
+            {
+                "sessao": r["sessao"],
+                "aluno": r["aluno"],
+                "turma": r["turma"] or r["sessao"],
+                "questao": r["questao"],
+                "topico": chave_topico(r["topico"]),
+                "rotulo": r["rotulo"] or "Medio",
+                "acertou": int(r["acertou"]),
+                "pulou": r["pulou"] == "1",
+            }
+            for r in csv.DictReader(f)
+        ]
+
+
+def carregar_eventos(csv_caminho=None):
+    """--csv aceita a pasta do sintetico ou um arquivo de eventos; sem ele, o banco."""
+    if csv_caminho is None:
+        return eventos_db()
+    if os.path.isdir(csv_caminho):
+        return eventos_csv(csv_caminho)
+    return eventos_arquivo(csv_caminho)
+
+
 def eventos_db():
     import psycopg
 
@@ -153,7 +182,8 @@ def montar_exemplos(eventos):
 
     foto = {}            # sessao -> {questao: (features, p_v1)}
     ordem_sessao = {}    # sessao -> indice de inicio (para o corte temporal)
-    X, y, p_v1, sessao_de = [], [], [], []
+    respondidas = defaultdict(int)  # aluno -> respostas validas ate agora (cold start)
+    X, y, p_v1, sessao_de, historico = [], [], [], [], []
 
     for e in eventos:
         s, aluno = e["sessao"], e["aluno"]
@@ -186,6 +216,8 @@ def montar_exemplos(eventos):
         y.append(e["acertou"])
         p_v1.append(pv1)
         sessao_de.append(ordem_sessao[s])
+        historico.append(respondidas[aluno])
+        respondidas[aluno] += 1
 
         q = e["questao"]
         obs_n[q] = obs_n[q] * LAMBDA + 1
@@ -198,7 +230,7 @@ def montar_exemplos(eventos):
             geral[aluno][0] += e["acertou"]
             geral[aluno][1] += 1
 
-    return np.array(X), np.array(y), np.array(p_v1), np.array(sessao_de)
+    return np.array(X), np.array(y), np.array(p_v1), np.array(sessao_de), np.array(historico)
 
 
 def medir(y, p):
@@ -213,14 +245,15 @@ def medir(y, p):
 def principal():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     fonte = ap.add_mutually_exclusive_group(required=True)
-    fonte.add_argument("--csv", help="pasta com gabarito_questoes.csv e respostas_simuladas.csv")
+    fonte.add_argument("--csv", help="pasta do sintetico (gabarito_questoes.csv + respostas_simuladas.csv) "
+                                     "ou arquivo de eventos de ml/preparar_dataset_publico.py")
     fonte.add_argument("--db", action="store_true", help="le sala_respostas(+_tentativas) de DATABASE_URL")
     ap.add_argument("--publicar", action="store_true", help="aplica o modelo em sombra no banco LOCAL")
     ap.add_argument("--minimo", type=int, default=500, help="respostas minimas para treinar")
     args = ap.parse_args()
 
-    eventos = eventos_csv(args.csv) if args.csv else eventos_db()
-    X, y, p_v1, sessao = montar_exemplos(eventos)
+    eventos = carregar_eventos(args.csv)
+    X, y, p_v1, sessao, _ = montar_exemplos(eventos)
 
     if len(y) < args.minimo:
         sys.exit(f"So {len(y)} respostas (minimo {args.minimo}). Junte mais dados antes de treinar.")
@@ -231,7 +264,7 @@ def principal():
 
     modelo = LogisticRegression(C=1.0, max_iter=2000).fit(X[treino], y[treino])
     metricas = {
-        "fonte": "csv" if args.csv else "db",
+        "fonte": ("csv" if os.path.isdir(args.csv) else "publico") if args.csv else "db",
         "respostas": int(len(y)),
         "treino": int(treino.sum()),
         "teste": int(teste.sum()),
