@@ -159,6 +159,20 @@ def psql(sql: str) -> str:
     return saida("docker", "exec", container_do("db"), "psql", "-U", "postgres", "-tAc", sql)
 
 
+def psql_arquivo(arquivo: Path) -> tuple[bool, str]:
+    """Roda um script SQL no db (via stdin). Devolve (passou, ultima linha util)."""
+    r = subprocess.run(
+        [shutil.which("docker") or "docker", "exec", "-i", container_do("db"),
+         "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-q"],
+        input=arquivo.read_text(encoding="utf-8"), text=True, encoding="utf-8",
+        errors="replace", capture_output=True,
+    )
+    linhas = [l.strip() for l in (r.stderr + r.stdout).splitlines() if l.strip()]
+    erro = next((l for l in linhas if l.startswith("ERROR")), "")
+    oks = [l for l in linhas if "ok caso" in l]
+    return r.returncode == 0, (f"{len(oks)} casos ok" if r.returncode == 0 else erro or (linhas or ["?"])[-1])
+
+
 # ---------------------------------------------------------- 1. preparar
 
 def preparar() -> dict:
@@ -311,8 +325,9 @@ for sql in "$dir"/*.sql; do
   echo "$aplicadas" | grep -qx "$versao" && continue
   echo "  aplicando $arquivo"
   psql -v ON_ERROR_STOP=1 -U postgres -q -f "$sql"
-  psql -v ON_ERROR_STOP=1 -U postgres -q -v versao="$versao" -v nome="$nome" \
-    -c "insert into supabase_migrations.schema_migrations (version, name) values (:'versao', :'nome')"
+  # Variaveis :'x' do psql so valem em script/stdin, nunca com -c.
+  printf "insert into supabase_migrations.schema_migrations (version, name) values (:'versao', :'nome');\n" \
+    | psql -v ON_ERROR_STOP=1 -U postgres -q -v versao="$versao" -v nome="$nome"
   n=$((n+1))
 done
 echo "  $n migration(s) aplicada(s)"
@@ -378,6 +393,11 @@ def testar() -> bool:
               f"{len(NOMES_DA_REDE)} nomes resolvidos" if not falhando else f"sem DNS: {falhando}")
 
         checa("db/migrations", aplicadas == esperadas, f"{aplicadas} de {esperadas}")
+
+        # ML: cold start da ordem adaptativa (dados de teste em transacao,
+        # desfeitos no fim - ml/tests/cold_start.sql)
+        passou, detalhe = psql_arquivo(RAIZ / "ml" / "tests" / "cold_start.sql")
+        checa("ml/cold-start", passou, detalhe)
 
         # auth
         st, corpo = http("POST", "/auth/v1/signup", apikey=anon,

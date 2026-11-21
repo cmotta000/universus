@@ -22,6 +22,7 @@ on:
       - 'Dockerfile'
       - 'docker/nginx.conf'
       - '.dockerignore'
+      - 'ml/tests/**'
       - '.github/workflows/compose-orquestrador.yml'
   push:
     branches: [main]
@@ -37,6 +38,7 @@ on:
       - 'Dockerfile'
       - 'docker/nginx.conf'
       - '.dockerignore'
+      - 'ml/tests/**'
       - '.github/workflows/compose-orquestrador.yml'
   workflow_dispatch:
     inputs:
