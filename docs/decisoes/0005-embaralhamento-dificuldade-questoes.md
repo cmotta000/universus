@@ -151,6 +151,18 @@ Promover exige outra migration (a que troca a ordem servida) e só deve acontece
 
 Para desligar a sombra: `update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';`.
 
+#### Proposta de critério atingível (Proposto, 2026-11-21 — decisão do time)
+
+O critério acima não é atingível no semestre: em 2026-10-02 havia 172 respostas reais de 9 alunos, longe de ~200 alunos e ~20 mil respostas. Proposta para substituí-lo:
+
+- **Volume:** pelo menos **500 respostas reais** casadas com a sombra (coluna `respostas` de [`ml/consultas/relatorio_sombra.sql`](../../ml/consultas/relatorio_sombra.sql)), o mesmo mínimo que `ml/treinar_modelo_ordem.py` exige para treinar.
+- **Ganho:** **Brier do modelo menor que o da v1** na sombra, sem log loss pior, em **2 relatórios semanais seguidos** (uma semana só pode ser ruído com tão poucas respostas).
+- **Modelo:** o que estiver em sombra precisa ter sido treinado com a mesma conta de features do banco em produção (ver a migration `20261121150000`, que mudou `habilidade_geral`).
+
+A evidência a favor do método vem do dataset público (ASSISTments 2009-2010, 2.000 alunos): a regressão logística ganhou da v1 em AUC, Brier e log loss em todas as faixas de histórico, inclusive alunos sem nenhuma resposta anterior ([`ml/saida/comparacao_publico.md`](../../ml/saida/comparacao_publico.md)). Esse resultado prova o método, não o desempenho no Universus, e por isso o critério continua exigindo o ganho na sombra, com alunos reais.
+
+Até a decisão, vale o critério original.
+
 ### Por que regressão logística e não KNN ou Random Forest
 
 Mesmas 6 features, mesmo corte temporal (70% / 30%), dados sintéticos:
