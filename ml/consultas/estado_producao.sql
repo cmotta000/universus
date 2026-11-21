@@ -1,8 +1,9 @@
 -- =====================================================================
 -- Estado do ML em producao (ML-FASE-FINAL, item 0.2)
 --
--- SO LEITURA: a transacao e READ ONLY, entao o Postgres recusa qualquer
--- escrita. Nao muda nada no banco.
+-- SO LEITURA: e uma unica consulta SELECT, que nao grava nada. (Sem
+-- begin/rollback de proposito: o SQL Editor mostra o resultado da ultima
+-- instrucao, e um rollback no fim deixaria a tela vazia.)
 --
 -- Como rodar no projeto UNIVERSUS:
 --   Painel do Supabase > SQL Editor > cole o arquivo inteiro > Run.
@@ -15,8 +16,6 @@
 --   * se ha modelo em sombra e quantas previsoes ele ja registrou;
 --   * quais migrations do ML ja foram aplicadas.
 -- =====================================================================
-
-begin transaction read only;
 
 with r as (
   select r.jogador_id, r.tentativa, r.pergunta_id, r.correta, r.respondida_em
@@ -87,5 +86,3 @@ select ord, indicador, valor, detalhe from (
     from ml
 ) t
 order by ord;
-
-rollback;
