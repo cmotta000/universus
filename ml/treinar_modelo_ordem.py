@@ -68,9 +68,9 @@ def chave_topico(texto):
     return t or None
 
 
-def media_turma(acertos, respostas):
+def media_turma(acertos, respostas, k_turma=K_TURMA):
     """Espelho de private.media_turma: acerto da turma suavizado para 0,5."""
-    return (acertos + K_TURMA * PRIOR_TURMA) / (respostas + K_TURMA)
+    return (acertos + k_turma * PRIOR_TURMA) / (respostas + k_turma)
 
 
 # ---------------------------------------------------------------------------
@@ -169,7 +169,9 @@ def eventos_db():
 # private.candidatos_ordem)
 # ---------------------------------------------------------------------------
 
-def montar_exemplos(eventos):
+def montar_exemplos(eventos, k_pergunta=K_PERGUNTA, k_aluno=K_ALUNO, k_turma=K_TURMA):
+    """Os k padrao sao os do banco (private.ordem_k); outros valores so
+    servem para testar a suavizacao (ml/testar_suavizacao.py)."""
     obs_n, obs_a = defaultdict(float), defaultdict(float)
     prof = defaultdict(lambda: [0, 0])      # (aluno, topico) -> [acertos, tentativas]
     geral = defaultdict(lambda: [0, 0])     # aluno -> soma de prof (so topicos nao nulos)
@@ -192,15 +194,15 @@ def montar_exemplos(eventos):
             # Inicio da tentativa: o que o banco sabe AGORA.
             ordem_sessao[s] = len(ordem_sessao)
             ac, te = geral[aluno]
-            g = (ac + K_ALUNO * media_turma(*turma[e["turma"]])) / (te + K_ALUNO)
+            g = (ac + k_aluno * media_turma(*turma[e["turma"]], k_turma)) / (te + k_aluno)
             foto[s] = {}
             for q in questoes_da_sessao[s]:
                 topico = topico_de[q]
                 n, a = obs_n[q], obs_a[q]
                 prior = PRIOR_ERRO.get(rotulo[q], 0.5)
-                d_q = ((n - a) + K_PERGUNTA * prior) / (n + K_PERGUNTA)
+                d_q = ((n - a) + k_pergunta * prior) / (n + k_pergunta)
                 pa, pt = prof[(aluno, topico)] if topico else (0, 0)
-                taxa = (pa + K_ALUNO * g) / (pt + K_ALUNO)
+                taxa = (pa + k_aluno * g) / (pt + k_aluno)
                 d_ef = min(1, max(0, d_q + PESO_TOPICO * (g - taxa)))
                 feats = [
                     logit(1 - d_q), logit(g), logit(taxa) - logit(g),
