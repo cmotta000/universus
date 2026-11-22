@@ -2,29 +2,70 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 
+const CHAVE_RETORNO = "universus_retorno_login";
+
+function obterDestinoSeguro(destino) {
+  if (
+    typeof destino === "string" &&
+    destino.startsWith("/dashboard/") &&
+    !destino.startsWith("//")
+  ) {
+    return destino;
+  }
+
+  return "/dashboard";
+}
+
 function AuthCallback() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    let ativo = true;
+
     async function finalizarLogin() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      try {
+        const {
+          data: { session },
+          error,
+        } = await supabase.auth.getSession();
 
-      if (!session) {
-        navigate("/");
-        return;
+        if (error) throw error;
+
+        if (!session) {
+          sessionStorage.removeItem(CHAVE_RETORNO);
+
+          if (ativo) {
+            navigate("/", { replace: true });
+          }
+
+          return;
+        }
+
+        const destino = obterDestinoSeguro(
+          sessionStorage.getItem(CHAVE_RETORNO)
+        );
+
+        sessionStorage.removeItem(CHAVE_RETORNO);
+
+        if (ativo) {
+          navigate(destino, { replace: true });
+        }
+      } catch (err) {
+        console.error("Erro ao finalizar autenticação:", err);
+
+        sessionStorage.removeItem(CHAVE_RETORNO);
+
+        if (ativo) {
+          navigate("/", { replace: true });
+        }
       }
-
-      const user = session.user;
-
-      // Aqui futuramente você poderá criar o perfil do usuário
-      // caso ainda não exista.
-
-      navigate("/dashboard");
     }
 
     finalizarLogin();
+
+    return () => {
+      ativo = false;
+    };
   }, [navigate]);
 
   return (
