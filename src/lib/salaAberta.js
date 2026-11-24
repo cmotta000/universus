@@ -39,7 +39,9 @@ function comoErro(nome, error) {
   return new Error(ERRO_GENERICO);
 }
 
-async function chamar(nome, parametros) {
+// Exportado para as outras libs de RPC (compartilhamento.js) usarem o
+// mesmo tratamento de erro.
+export async function chamar(nome, parametros) {
   const { data, error } = await supabase.rpc(nome, parametros);
 
   if (error) throw comoErro(nome, error);
