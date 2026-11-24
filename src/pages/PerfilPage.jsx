@@ -1,6 +1,6 @@
 // src/pages/PerfilPage.jsx
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
 import Avatar from "../components/Avatar";
@@ -9,14 +9,19 @@ import MeusTopicos from "../components/perfil/MeusTopicos";
 function PerfilPage() {
   const { perfil, carregando, setPerfil } = usePerfil();
 
-  const [nome, setNome] = useState("");
+  const [nome, setNome] = useState(perfil?.name ?? "");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
 
-  useEffect(() => {
+  // Quando o perfil muda (carregou ou foi salvo), o campo volta ao nome
+  // dele. Ajuste durante o render, sem efeito:
+  // https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
+  const [perfilDoCampo, setPerfilDoCampo] = useState(perfil);
+  if (perfil !== perfilDoCampo) {
+    setPerfilDoCampo(perfil);
     if (perfil) setNome(perfil.name ?? "");
-  }, [perfil]);
+  }
 
   async function salvar(e) {
     e.preventDefault();
