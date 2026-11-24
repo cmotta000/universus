@@ -124,6 +124,9 @@ export function PerfilProvider({ children }) {
   );
 }
 
+// Provider e hook juntos e o padrao de context do React. A regra so avisa
+// que o fast refresh recarrega o arquivo inteiro ao editar o hook.
+// eslint-disable-next-line react-refresh/only-export-components
 export function usePerfil() {
   const contexto = useContext(PerfilContext);
 

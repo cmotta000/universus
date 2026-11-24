@@ -19,107 +19,106 @@ function ConfiguracoesPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
-  useEffect(() => {
-    carregarDados();
-  }, []);
-
   // =========================================================
   // CARREGAR DADOS DO USUÁRIO
   // =========================================================
 
-  async function carregarDados() {
-    setLoading(true);
-    setMessage("");
+  useEffect(() => {
+    // So roda na montagem: loading ja comeca true e message vazia, entao
+    // nenhum estado e alterado antes do primeiro await.
+    async function carregarDados() {
+      try {
+        // Verifica usuário logado
+        const {
+          data: { user },
+          error: userError,
+        } = await supabase.auth.getUser();
 
-    try {
-      // Verifica usuário logado
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
+        if (userError) {
+          throw userError;
+        }
 
-      if (userError) {
-        throw userError;
-      }
+        if (!user) {
+          setMessage("Nenhum usuário está logado.");
+          setLoading(false);
+          return;
+        }
 
-      if (!user) {
-        setMessage("Nenhum usuário está logado.");
-        setLoading(false);
-        return;
-      }
+        // =====================================================
+        // BUSCAR PERFIL
+        // =====================================================
 
-      // =====================================================
-      // BUSCAR PERFIL
-      // =====================================================
+        const { data: profileData, error: profileError } = await supabase
+          .from("profiles")
+          .select("name, email, role, xp, nivel")
+          .eq("id", user.id)
+          .maybeSingle();
 
-      const { data: profileData, error: profileError } = await supabase
-        .from("profiles")
-        .select("name, email, role, xp, nivel")
-        .eq("id", user.id)
-        .maybeSingle();
+        if (profileError) {
+          console.error("Erro ao carregar perfil:", profileError);
+        }
 
-      if (profileError) {
-        console.error("Erro ao carregar perfil:", profileError);
-      }
-
-      setPerfil({
-        name: profileData?.name || "Usuário",
-        email: profileData?.email || user.email || "Não informado",
-        role: profileData?.role || "Não informado",
-        xp: profileData?.xp ?? 0,
-        nivel: profileData?.nivel ?? 1,
-      });
-
-      // =====================================================
-      // BUSCAR CONFIGURAÇÕES
-      // =====================================================
-
-      const { data: settingsData, error: settingsError } = await supabase
-        .from("user_settings")
-        .select(
-          `
-          sound_enabled,
-          animations_enabled,
-          confirm_exit,
-          theme,
-          notifications_enabled,
-          public_profile,
-          public_ranking
-          `
-        )
-        .eq("user_id", user.id)
-        .maybeSingle();
-
-      if (settingsError) {
-        console.error(
-          "Erro ao carregar configurações:",
-          settingsError
-        );
-      }
-
-      // Se já existir configuração salva, usa os valores do banco
-      if (settingsData) {
-        setConfig({
-          sound_enabled: settingsData.sound_enabled,
-          animations_enabled: settingsData.animations_enabled,
-          confirm_exit: settingsData.confirm_exit,
-          theme: settingsData.theme,
-          notifications_enabled:
-            settingsData.notifications_enabled,
-          public_profile: settingsData.public_profile,
-          public_ranking: settingsData.public_ranking,
+        setPerfil({
+          name: profileData?.name || "Usuário",
+          email: profileData?.email || user.email || "Não informado",
+          role: profileData?.role || "Não informado",
+          xp: profileData?.xp ?? 0,
+          nivel: profileData?.nivel ?? 1,
         });
-      }
-    } catch (error) {
-      console.error("Erro ao carregar dados:", error);
 
-      setMessage(
-        "Não foi possível carregar os dados da sua conta."
-      );
-    } finally {
-      setLoading(false);
+        // =====================================================
+        // BUSCAR CONFIGURAÇÕES
+        // =====================================================
+
+        const { data: settingsData, error: settingsError } = await supabase
+          .from("user_settings")
+          .select(
+            `
+            sound_enabled,
+            animations_enabled,
+            confirm_exit,
+            theme,
+            notifications_enabled,
+            public_profile,
+            public_ranking
+            `
+          )
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+        if (settingsError) {
+          console.error(
+            "Erro ao carregar configurações:",
+            settingsError
+          );
+        }
+
+        // Se já existir configuração salva, usa os valores do banco
+        if (settingsData) {
+          setConfig({
+            sound_enabled: settingsData.sound_enabled,
+            animations_enabled: settingsData.animations_enabled,
+            confirm_exit: settingsData.confirm_exit,
+            theme: settingsData.theme,
+            notifications_enabled:
+              settingsData.notifications_enabled,
+            public_profile: settingsData.public_profile,
+            public_ranking: settingsData.public_ranking,
+          });
+        }
+      } catch (error) {
+        console.error("Erro ao carregar dados:", error);
+
+        setMessage(
+          "Não foi possível carregar os dados da sua conta."
+        );
+      } finally {
+        setLoading(false);
+      }
     }
-  }
+
+    carregarDados();
+  }, []);
 
   // =========================================================
   // ALTERAR CONFIGURAÇÃO
