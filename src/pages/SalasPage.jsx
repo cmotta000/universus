@@ -4,6 +4,7 @@
 // tempo, o banco devolve um código de 6 caracteres e cada aluno joga
 // quando quiser, no próprio ritmo, até o prazo acabar.
 
+import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
@@ -34,26 +35,22 @@ import "../styles/quizAberto.css";
 function SalasPage() {
   const { perfil } = usePerfil();
 
+  const [qrVisivel, setQrVisivel] = useState(null);
   const [quizzes, setQuizzes] = useState([]);
   const [abertos, setAbertos] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
 
-  // A secao de quizzes publicados tem erro proprio: se a listagem dela
-  // falhar, a lista de quizzes do professor continua utilizavel. E
-  // carrega no proprio ritmo (minhas_salas_abertas so sai depois do
-  // resto), entao tambem precisa do proprio "carregando" — senao o painel
-  // afirma "nenhum quiz aberto" enquanto a lista ainda esta a caminho.
+  // A secao de quizzes publicados tem erro proprio.
   const [erroAbertos, setErroAbertos] = useState("");
   const [carregandoAbertos, setCarregandoAbertos] = useState(true);
 
-  // Turma em que a proxima sala vai nascer. "" = nenhuma escolhida.
-  // Criar e renomear turma e na tela de Turmas: aqui so se escolhe.
+  // Turma em que a proxima sala vai nascer.
   const [turmas, setTurmas] = useState([]);
   const [turma, setTurma] = useState("");
 
-  const [formQuiz, setFormQuiz] = useState(null); // quiz sendo publicado
-  const [formSala, setFormSala] = useState(null); // sala com o prazo em edicao
+  const [formQuiz, setFormQuiz] = useState(null);
+  const [formSala, setFormSala] = useState(null);
   const [encerrando, setEncerrando] = useState(null);
   const [publicado, setPublicado] = useState(null);
   const [copiado, setCopiado] = useState("");
@@ -85,8 +82,6 @@ function SalasPage() {
     } catch (err) {
       if (ativoRef.current) setErroAbertos(err.message);
     } finally {
-      // So desliga: as recargas depois de publicar/encerrar nao devem
-      // piscar "Carregando" por cima da lista que ja esta na tela.
       if (ativoRef.current) setCarregandoAbertos(false);
     }
   }, []);
@@ -136,9 +131,7 @@ function SalasPage() {
     };
   }, [perfilId, carregarAbertos]);
 
-  // As turmas do professor. Falha aqui nao derruba a tela: sem a lista o
-  // professor perde o seletor e nao consegue publicar, mas a listagem do
-  // que ja esta no ar continua de pe.
+  // Carrega as turmas do professor.
   useEffect(() => {
     if (!perfilId) return undefined;
 
@@ -157,23 +150,28 @@ function SalasPage() {
     };
   }, [perfilId]);
 
-  // As duas rejeicoes sobem para o FormularioJanela de proposito: quem
-  // submeteu esta olhando para o formulario, e o topo da pagina fica
-  // fora da tela ("Esse quiz ainda nao tem perguntas." aparecia onde
-  // ninguem estava olhando).
+  // Publica o quiz.
   async function publicar(quiz, janela) {
     setErro("");
 
-    const sala = await criarSalaAberta(quiz.id, { ...janela, turmaId: turma });
+    const sala = await criarSalaAberta(quiz.id, {
+      ...janela,
+      turmaId: turma,
+    });
 
     if (!ativoRef.current) return;
 
-    setPublicado({ codigo: sala.codigo, titulo: quiz.title });
+    setPublicado({
+      codigo: sala.codigo,
+      titulo: quiz.title,
+    });
+
     setFormQuiz(null);
 
     await carregarAbertos();
   }
 
+  // Atualiza o prazo de uma sala.
   async function salvarJanela(sala, janela) {
     setErroAbertos("");
 
@@ -186,6 +184,7 @@ function SalasPage() {
     await carregarAbertos();
   }
 
+  // Encerra uma sala.
   async function encerrar(sala) {
     const confirmado = window.confirm(
       `Encerrar agora "${sala.quiz_titulo}"? Quem ainda estava jogando é finalizado com o que já respondeu.`
@@ -207,6 +206,7 @@ function SalasPage() {
     }
   }
 
+  // Copia código ou link.
   async function copiar(texto, chave) {
     try {
       await navigator.clipboard.writeText(texto);
@@ -216,23 +216,27 @@ function SalasPage() {
       setCopiado(chave);
 
       clearTimeout(timerCopia.current);
+
       timerCopia.current = setTimeout(() => {
         if (ativoRef.current) setCopiado("");
       }, 2500);
     } catch {
-      // Navegador sem permissao de area de transferencia: o codigo esta
-      // na tela, o professor copia na mao.
-      if (ativoRef.current) setErro("Não foi possível copiar. Copie o código na mão.");
+      if (ativoRef.current) {
+        setErro("Não foi possível copiar. Copie o código na mão.");
+      }
     }
   }
 
+  // Link utilizado tanto para copiar quanto para gerar o QR Code.
   const linkDoCodigo = (codigo) =>
     `${window.location.origin}/dashboard/entrar-sala?codigo=${codigo}`;
 
   return (
     <div className="container-fluid aberto-secao">
       <div className="mb-4">
-        <h1 className="display-6 fw-bold text-white mb-1">Salas 🎮</h1>
+        <h1 className="display-6 fw-bold text-white mb-1">
+          Salas 🎮
+        </h1>
 
         <p className="text-light mb-0">
           Publique um quiz para uma turma e defina o prazo. Cada aluno joga
@@ -242,7 +246,7 @@ function SalasPage() {
 
       {erro && <div className="alert alert-danger">{erro}</div>}
 
-      {/* Código recém-publicado, para projetar ou mandar no grupo da turma */}
+      {/* Código e QR Code do quiz recém-publicado */}
       {publicado && (
         <div className="partida-painel-forte p-4 mb-4">
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -251,7 +255,9 @@ function SalasPage() {
                 Quiz aberto publicado: <strong>{publicado.titulo}</strong>
               </p>
 
-              <span className="aberto-codigo">{publicado.codigo}</span>
+              <span className="aberto-codigo">
+                {publicado.codigo}
+              </span>
             </div>
 
             <div className="d-flex flex-wrap gap-2">
@@ -266,7 +272,9 @@ function SalasPage() {
               <button
                 type="button"
                 className="btn btn-sm btn-outline-light"
-                onClick={() => copiar(linkDoCodigo(publicado.codigo), "link")}
+                onClick={() =>
+                  copiar(linkDoCodigo(publicado.codigo), "link")
+                }
               >
                 {copiado === "link" ? "Copiado!" : "Copiar link"}
               </button>
@@ -282,7 +290,30 @@ function SalasPage() {
             </div>
           </div>
 
-          <p className="aberto-link mb-0 mt-2">{linkDoCodigo(publicado.codigo)}</p>
+          {/* QR Code do quiz recém-publicado */}
+          <div
+            className="mt-3 p-3 text-center"
+            style={{
+              background: "#fff",
+              borderRadius: "12px",
+              width: "fit-content",
+            }}
+          >
+            <QRCodeSVG
+              value={linkDoCodigo(publicado.codigo)}
+              size={180}
+              level="H"
+              includeMargin
+            />
+
+            <p className="text-dark small fw-bold mb-0 mt-2">
+              Escaneie para entrar no quiz
+            </p>
+          </div>
+
+          <p className="aberto-link mb-0 mt-2">
+            {linkDoCodigo(publicado.codigo)}
+          </p>
         </div>
       )}
 
@@ -294,10 +325,16 @@ function SalasPage() {
           Publicados para os alunos jogarem no próprio ritmo até o prazo acabar.
         </p>
 
-        {erroAbertos && <div className="alert alert-warning">{erroAbertos}</div>}
+        {erroAbertos && (
+          <div className="alert alert-warning">
+            {erroAbertos}
+          </div>
+        )}
 
         {carregandoAbertos ? (
-          <p className="text-light mb-0">Carregando seus quizzes abertos...</p>
+          <p className="text-light mb-0">
+            Carregando seus quizzes abertos...
+          </p>
         ) : abertos.length === 0 ? (
           <p className="text-light mb-0">
             Nenhum quiz publicado ainda. Publique um abaixo e mande o código
@@ -313,10 +350,15 @@ function SalasPage() {
                 <div
                   key={sala.sala_id}
                   className="p-3"
-                  style={{ background: "rgba(255,255,255,.04)", borderRadius: "14px" }}
+                  style={{
+                    background: "rgba(255,255,255,.04)",
+                    borderRadius: "14px",
+                  }}
                 >
                   <div className="d-flex flex-wrap align-items-center gap-3">
-                    <span className="aberto-codigo">{sala.codigo}</span>
+                    <span className="aberto-codigo">
+                      {sala.codigo}
+                    </span>
 
                     <div className="flex-grow-1">
                       <p className="text-white mb-0 fw-semibold">
@@ -347,13 +389,15 @@ function SalasPage() {
                       🏁 {sala.finalizados ?? 0} terminaram
                     </span>
 
-                    {/* Sala recem-publicada nao tem aproveitamento ruim:
-                        tem aproveitamento nenhum. Pintar 0% de vermelho
-                        acusaria a turma de algo que ela nao fez ainda. */}
+                    {/* Aproveitamento médio */}
                     {sala.participantes > 0 ? (
                       <span
                         className="fw-bold"
-                        style={{ color: corAproveitamento(sala.media_aproveitamento) }}
+                        style={{
+                          color: corAproveitamento(
+                            sala.media_aproveitamento
+                          ),
+                        }}
                       >
                         {sala.media_aproveitamento ?? 0}% de aproveitamento médio
                       </span>
@@ -364,6 +408,24 @@ function SalasPage() {
                     )}
 
                     <div className="d-flex flex-wrap gap-2 ms-auto">
+
+                      {/* Mostrar ou ocultar QR Code */}
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-light"
+                        onClick={() =>
+                          setQrVisivel(
+                            qrVisivel === sala.sala_id
+                              ? null
+                              : sala.sala_id
+                          )
+                        }
+                      >
+                        {qrVisivel === sala.sala_id
+                          ? "Ocultar QR Code"
+                          : "Mostrar QR Code"}
+                      </button>
+
                       <Link
                         to={`/dashboard/resultados/turma/${sala.sala_id}`}
                         className="btn btn-sm btn-outline-light"
@@ -378,11 +440,15 @@ function SalasPage() {
                             className="btn btn-sm btn-outline-light"
                             onClick={() =>
                               setFormSala(
-                                formSala === sala.sala_id ? null : sala.sala_id
+                                formSala === sala.sala_id
+                                  ? null
+                                  : sala.sala_id
                               )
                             }
                           >
-                            {formSala === sala.sala_id ? "Cancelar" : "Editar prazo"}
+                            {formSala === sala.sala_id
+                              ? "Cancelar"
+                              : "Editar prazo"}
                           </button>
 
                           <button
@@ -400,6 +466,33 @@ function SalasPage() {
                     </div>
                   </div>
 
+                  {/* QR Code das salas existentes */}
+                  {qrVisivel === sala.sala_id && (
+                    <div
+                      className="mt-3 p-3 text-center"
+                      style={{
+                        background: "#fff",
+                        borderRadius: "12px",
+                        width: "fit-content",
+                      }}
+                    >
+                      <QRCodeSVG
+                        value={linkDoCodigo(sala.codigo)}
+                        size={180}
+                        level="H"
+                        includeMargin
+                      />
+
+                      <p className="text-dark small fw-bold mb-0 mt-2">
+                        Escaneie para entrar no quiz
+                      </p>
+
+                      <p className="text-dark small mb-0">
+                        Código: {sala.codigo}
+                      </p>
+                    </div>
+                  )}
+
                   {formSala === sala.sala_id && (
                     <FormularioJanela
                       idPrefixo={`janela-${sala.sala_id}`}
@@ -407,7 +500,9 @@ function SalasPage() {
                       fechaEm={sala.fecha_em}
                       textoAcao="Salvar prazo"
                       aoCancelar={() => setFormSala(null)}
-                      aoConfirmar={(janela) => salvarJanela(sala, janela)}
+                      aoConfirmar={(janela) =>
+                        salvarJanela(sala, janela)
+                      }
                     />
                   )}
                 </div>
@@ -478,9 +573,6 @@ function SalasPage() {
             disabled={turmas.length === 0}
             onChange={(evento) => setTurma(evento.target.value)}
           >
-            {/* Placeholder, não opção válida: sem turma não há sala, e
-                deixar "Sem turma" selecionável só levaria ao erro que o
-                banco devolve. */}
             <option value="">
               {turmas.length === 0
                 ? "Você ainda não tem turmas"
@@ -494,8 +586,13 @@ function SalasPage() {
             ))}
           </select>
 
-          <Link to="/dashboard/turmas" className="btn btn-sm btn-outline-light">
-            {turmas.length === 0 ? "+ Criar uma turma" : "Gerenciar turmas"}
+          <Link
+            to="/dashboard/turmas"
+            className="btn btn-sm btn-outline-light"
+          >
+            {turmas.length === 0
+              ? "+ Criar uma turma"
+              : "Gerenciar turmas"}
           </Link>
         </div>
 
@@ -512,7 +609,10 @@ function SalasPage() {
         <p className="text-light">Carregando...</p>
       ) : quizzes.length === 0 ? (
         <div className="partida-painel p-5 text-center">
-          <i className="fas fa-ghost fa-3x mb-3" style={{ color: "#7C3AED" }}></i>
+          <i
+            className="fas fa-ghost fa-3x mb-3"
+            style={{ color: "#7C3AED" }}
+          ></i>
 
           <h3 className="h4">Você ainda não criou nenhum quiz</h3>
 
@@ -520,7 +620,10 @@ function SalasPage() {
             Crie um quiz primeiro e depois volte aqui para publicá-lo.
           </p>
 
-          <Link to="/dashboard/criar-quiz" className="partida-botao">
+          <Link
+            to="/dashboard/criar-quiz"
+            className="partida-botao"
+          >
             Criar Quiz
           </Link>
         </div>
@@ -529,7 +632,9 @@ function SalasPage() {
           {quizzes.map((quiz) => (
             <div key={quiz.id} className="col-lg-4 col-md-6">
               <div className="partida-painel h-100 p-4 d-flex flex-column">
-                <h3 className="h5 text-white mb-2">{quiz.title}</h3>
+                <h3 className="h5 text-white mb-2">
+                  {quiz.title}
+                </h3>
 
                 {quiz.dono_nome && (
                   <p className="small mb-2" style={{ color: "#A78BFA" }}>
@@ -551,33 +656,37 @@ function SalasPage() {
                 </p>
 
                 <div className="mt-auto d-flex flex-column gap-2">
-                  {/* Sem turma escolhida o caminho está fechado: o banco
-                      recusaria de qualquer jeito, e um botão que só serve
-                      para produzir erro é pior do que um botão desligado
-                      com o motivo escrito acima. */}
                   <button
                     type="button"
                     className="partida-botao"
                     disabled={!turma}
-                    title={!turma ? "Escolha uma turma primeiro" : undefined}
+                    title={
+                      !turma
+                        ? "Escolha uma turma primeiro"
+                        : undefined
+                    }
                     onClick={() =>
-                      setFormQuiz(formQuiz === quiz.id ? null : quiz.id)
+                      setFormQuiz(
+                        formQuiz === quiz.id ? null : quiz.id
+                      )
                     }
                   >
-                    {formQuiz === quiz.id ? "Cancelar" : "🚪 Publicar quiz"}
+                    {formQuiz === quiz.id
+                      ? "Cancelar"
+                      : "🚪 Publicar quiz"}
                   </button>
                 </div>
 
                 {formQuiz === quiz.id && (
                   <FormularioJanela
                     idPrefixo={`publicar-${quiz.id}`}
-                    /* Publicar agora e o caso comum: a abertura ja vem
-                       preenchida e o professor so mexe para agendar. */
                     abreEm={new Date()}
                     fechaEm={null}
                     textoAcao="Publicar"
                     aoCancelar={() => setFormQuiz(null)}
-                    aoConfirmar={(janela) => publicar(quiz, janela)}
+                    aoConfirmar={(janela) =>
+                      publicar(quiz, janela)
+                    }
                   />
                 )}
               </div>
@@ -589,8 +698,7 @@ function SalasPage() {
   );
 }
 
-// Formulario da janela do quiz aberto, usado tanto para publicar quanto
-// para editar o prazo de uma sala que ja esta no ar.
+// Formulario da janela do quiz aberto.
 function FormularioJanela({
   idPrefixo,
   abreEm = null,
@@ -602,13 +710,8 @@ function FormularioJanela({
   const [inicio, setInicio] = useState(() => paraInputLocal(abreEm));
   const [fim, setFim] = useState(() => paraInputLocal(fechaEm));
   const [aviso, setAviso] = useState("");
-
-  // "Salvando" e de cada formulario, nao da pagina: com dois abertos o
-  // estado compartilhado fazia os dois anunciarem que estavam salvando.
   const [salvando, setSalvando] = useState(false);
 
-  // O sucesso desmonta o formulario (fecha o painel), entao o setState do
-  // finally precisa saber se ainda existe alguem para ouvir.
   const montadoRef = useRef(true);
 
   useEffect(() => {
@@ -625,8 +728,6 @@ function FormularioJanela({
     const abertura = doInputParaIso(inicio);
     const fechamento = doInputParaIso(fim);
 
-    // Abertura invalida vira `null`, que no contrato significa "ja esta
-    // aberto" — o oposto exato de agendar. Recusa antes de mandar.
     if (inicio && !abertura) {
       setAviso("Data de abertura inválida.");
       return;
@@ -644,7 +745,9 @@ function FormularioJanela({
       }
 
       if (abertura && new Date(fechamento) <= new Date(abertura)) {
-        setAviso("A data de fechamento precisa ser depois da abertura.");
+        setAviso(
+          "A data de fechamento precisa ser depois da abertura."
+        );
         return;
       }
     }
@@ -653,10 +756,10 @@ function FormularioJanela({
     setSalvando(true);
 
     try {
-      // A recusa do banco ("Esse quiz ainda nao tem perguntas.") vale o
-      // mesmo que a validacao local e aparece no mesmo lugar: aqui,
-      // junto do botao que o professor acabou de apertar.
-      await aoConfirmar({ abreEm: abertura, fechaEm: fechamento });
+      await aoConfirmar({
+        abreEm: abertura,
+        fechaEm: fechamento,
+      });
     } catch (err) {
       if (montadoRef.current) setAviso(err.message);
     } finally {
@@ -665,7 +768,13 @@ function FormularioJanela({
   }
 
   return (
-    <form className="mt-3 pt-3" style={{ borderTop: "1px solid rgba(255,255,255,.1)" }} onSubmit={enviar}>
+    <form
+      className="mt-3 pt-3"
+      style={{
+        borderTop: "1px solid rgba(255,255,255,.1)",
+      }}
+      onSubmit={enviar}
+    >
       {aviso && (
         <div className="alert alert-danger py-2" role="alert">
           {aviso}
@@ -674,7 +783,10 @@ function FormularioJanela({
 
       <div className="row g-2">
         <div className="col-sm-6">
-          <label className="form-label text-light small mb-1" htmlFor={`${idPrefixo}-abre`}>
+          <label
+            className="form-label text-light small mb-1"
+            htmlFor={`${idPrefixo}-abre`}
+          >
             Abre em
           </label>
 
@@ -688,7 +800,10 @@ function FormularioJanela({
         </div>
 
         <div className="col-sm-6">
-          <label className="form-label text-light small mb-1" htmlFor={`${idPrefixo}-fecha`}>
+          <label
+            className="form-label text-light small mb-1"
+            htmlFor={`${idPrefixo}-fecha`}
+          >
             Fecha em
           </label>
 
@@ -729,7 +844,11 @@ function FormularioJanela({
       </div>
 
       <div className="d-flex gap-2 mt-3">
-        <button type="submit" className="partida-botao flex-grow-1" disabled={salvando}>
+        <button
+          type="submit"
+          className="partida-botao flex-grow-1"
+          disabled={salvando}
+        >
           {salvando ? "Salvando..." : textoAcao}
         </button>
 
