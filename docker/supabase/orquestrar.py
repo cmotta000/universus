@@ -204,10 +204,41 @@ def subir(env: dict) -> None:
     liberar_portas()
     # --resolve-image never: usa as imagens LOCAIS. Assim o que acabou de
     # ser construido e testado antes de ir para o Hub.
+    # Isso nao basta: com a tag ja publicada no Hub, o Swarm faz `pull` ao
+    # iniciar cada task referenciada por TAG e sobrescreve o build local com
+    # a imagem antiga. Referenciada por DIGEST que ja existe localmente, ele
+    # nao puxa - por isso as customizadas vao fixadas no digest local.
     rodar("docker", "stack", "deploy", "-c", "stack.yml", "--prune",
-          "--resolve-image", "never", "--detach=true", STACK, env=env)
+          "--resolve-image", "never", "--detach=true", STACK,
+          env={**env, **digests_locais()})
     print("  deploy enviado")
     sincronizar_imagens()
+
+
+CUSTOMIZADAS = {"IMG_DB": "universus-supabase-db",
+                "IMG_EDGE": "universus-supabase-edge-runtime",
+                "IMG_WEB": "universus-web"}
+
+
+def digests_locais() -> dict:
+    """IMG_* do stack.yml apontando para repo@digest da imagem local."""
+    env = {}
+    for var, nome in CUSTOMIZADAS.items():
+        repo = f"{USUARIO_HUB}/{nome}"
+        r = rodar("docker", "image", "inspect", f"{repo}:{TAG}", "--format", "{{.Id}}",
+                  checar=False, capturar=True)
+        if r.returncode == 0 and r.stdout.strip().startswith("sha256:"):
+            env[var] = f"{repo}@{r.stdout.strip()}"
+            print(f"  {nome}: fixada em {r.stdout.strip()[:19]}")
+    return env
+
+
+def ref_local(spec: str) -> str:
+    """Tag local equivalente a imagem da spec (que pode vir como repo@digest)."""
+    ref = spec.split("@")[0]
+    if ":" not in ref.rsplit("/", 1)[-1]:
+        ref += f":{TAG}"
+    return ref
 
 
 def sincronizar_imagens() -> None:
@@ -220,7 +251,11 @@ def sincronizar_imagens() -> None:
     """
     for servico in imagens_desatualizadas():
         print(f"  {servico}: imagem nova, recriando o container")
-        rodar("docker", "service", "update", "--force", "--detach=true", servico, capturar=True)
+        # --no-resolve-image: sem isso o `service update` consulta o Hub,
+        # puxa a :v1supa publicada (antiga) e sobrescreve a tag local recem
+        # construida - os testes rodariam contra a imagem velha.
+        rodar("docker", "service", "update", "--force", "--no-resolve-image",
+              "--detach=true", servico, capturar=True)
 
 
 def imagens_desatualizadas() -> list[str]:
@@ -230,8 +265,8 @@ def imagens_desatualizadas() -> list[str]:
                      f"label=com.docker.stack.namespace={STACK}",
                      "--format", "{{.Name}}").splitlines()
     for servico in servicos:
-        ref = saida("docker", "service", "inspect", servico, "--format",
-                    "{{.Spec.TaskTemplate.ContainerSpec.Image}}").split("@")[0]
+        ref = ref_local(saida("docker", "service", "inspect", servico, "--format",
+                              "{{.Spec.TaskTemplate.ContainerSpec.Image}}"))
         local = saida("docker", "image", "inspect", ref, "--format", "{{.Id}}")
         cids = saida("docker", "ps", "-q", "--filter",
                      f"label=com.docker.swarm.service.name={servico}").splitlines()

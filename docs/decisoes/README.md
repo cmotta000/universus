@@ -11,3 +11,4 @@ Crie um novo ADR sempre que uma decisão alterar escopo, processo, arquitetura, 
 | [0003](0003-turma-como-container.md) | Turma como o lugar onde o aluno entra | Aprovado |
 | [0004](0004-remover-modo-ao-vivo.md) | Remover o modo ao vivo: um modo de jogo só | Aprovado |
 | [0005](0005-embaralhamento-dificuldade-questoes.md) | Ordem adaptativa das perguntas por dificuldade (por aluno); v2 com ML em sombra | Aprovado (v1); v2 em sombra. Substitui parcialmente o 0001 |
+| [0006](0006-compartilhamento-quiz-professores.md) | Compartilhamento de quiz (usar/duplicar) e de sala (leitura) entre professores | Aprovado |

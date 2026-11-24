@@ -2,6 +2,37 @@
 
 Registre aqui as mudanças relevantes por sprint ou marco avaliativo.
 
+## Compartilhamento entre professores (ADR 0006, issue #51)
+
+O dono compartilha um **quiz** com outro professor pelo e-mail. O colega abre salas com
+o quiz nas turmas dele e pode duplicá-lo para editar, mas não altera nem exclui o
+original. Quem abriu uma **sala** pode dar acesso de leitura aos resultados a outro
+professor.
+
+**Banco** (`20261115222721_compartilhar_quiz_e_sala.sql`)
+
+- Tabelas `quiz_compartilhamentos` e `sala_compartilhamentos`, sem policy de escrita
+  (só por RPC).
+- RPCs: `compartilhar_quiz`, `revogar_compartilhamento_quiz`,
+  `compartilhamentos_do_quiz`, `quizzes_compartilhados_comigo`, `duplicar_quiz`,
+  `compartilhar_sala`, `revogar_compartilhamento_sala`, `compartilhamentos_da_sala` e
+  `salas_compartilhadas_comigo`.
+- `alternativas_select`: o professor que recebeu o quiz vê o gabarito. Aluno não muda.
+- `criar_sala_aberta` aceita quiz compartilhado.
+- `detalhe_sala_professor` e `tentativas_da_sala` respondem para quem recebeu a sala e
+  devolvem `sala.eh_dono`.
+- `excluir_quiz` recusa a exclusão se outro professor já abriu sala com o quiz.
+- Teste: `supabase/tests/compartilhamento_teste.sql`.
+
+**Front-end**
+
+- Meus Jogos: "🤝 Compartilhar" e a seção "Compartilhados comigo" (Publicar, Duplicar
+  para mim, Sair).
+- Salas: quizzes compartilhados na lista de publicação e a seção "Salas compartilhadas
+  comigo".
+- Detalhe da sala: "Compartilhar sala com professor" para o dono e modo somente leitura
+  para quem recebeu.
+
 ## Visibilidade aluno x professor
 
 Professor **não joga quiz de outro professor** — só o que ele mesmo publicou, como

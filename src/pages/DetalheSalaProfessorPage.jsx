@@ -17,6 +17,7 @@ import CartaoKpi from "../components/ui/CartaoKpi";
 import BarraAproveitamento from "../components/ui/BarraAproveitamento";
 import AvatarInicial from "../components/ui/AvatarInicial";
 import CartaoPergunta from "../components/resultados/CartaoPergunta";
+import { CompartilharSala } from "../components/compartilhamento/CompartilharQuiz";
 import {
   PAINEL,
   CORES,
@@ -62,6 +63,7 @@ function DetalheSalaProfessorPage() {
   // Troca de criterio recalcula a nota no banco; a versao sobe para
   // recarregar placar e tentativas com os numeros novos.
   const [versao, setVersao] = useState(0);
+  const [compartilhando, setCompartilhando] = useState(false);
 
   useEffect(() => {
     let ativo = true;
@@ -179,6 +181,9 @@ function DetalheSalaProfessorPage() {
       : null;
 
   const encerrada = sala.estado === "encerrada";
+  // ADR 0006: quem recebeu a sala so le. `eh_dono` ausente (banco antigo)
+  // vale como dono, que era o unico que chegava aqui.
+  const ehDono = sala.eh_dono !== false;
 
   const tentativasPorAluno = new Map(
     (tentativas?.alunos ?? []).map((aluno) => [aluno.player_id, aluno])
@@ -222,6 +227,27 @@ function DetalheSalaProfessorPage() {
         </p>
       </div>
 
+      {!ehDono && (
+        <div className="alert alert-info">
+          🤝 Sala compartilhada com você: dá para acompanhar os resultados, mas
+          prazo e configuração ficam com quem abriu.
+        </div>
+      )}
+
+      {ehDono && (
+        <div className="mb-4">
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-light"
+            onClick={() => setCompartilhando((atual) => !atual)}
+          >
+            {compartilhando ? "Fechar" : "🤝 Compartilhar sala com professor"}
+          </button>
+
+          {compartilhando && <CompartilharSala salaId={sala.id} />}
+        </div>
+      )}
+
       {!encerrada && (
         <div
           className="alert"
@@ -233,7 +259,7 @@ function DetalheSalaProfessorPage() {
           }}
         >
           Esse quiz ainda está aberto — os números mudam até o prazo acabar
-          ou você encerrar.
+          ou {ehDono ? "você encerrar" : "quem abriu encerrar"}.
         </div>
       )}
 
@@ -296,7 +322,7 @@ function DetalheSalaProfessorPage() {
                 type="checkbox"
                 className="form-check-input mt-0"
                 checked={Boolean(tentativas.ordem_adaptativa)}
-                disabled={salvandoConfig}
+                disabled={salvandoConfig || !ehDono}
                 onChange={(evento) => trocarOrdemAdaptativa(evento.target.checked)}
               />
               Ordem adaptativa
@@ -308,7 +334,7 @@ function DetalheSalaProfessorPage() {
               <select
                 className="form-select form-select-sm w-auto"
                 value={tentativas.criterio_nota}
-                disabled={salvandoConfig}
+                disabled={salvandoConfig || !ehDono}
                 onChange={(evento) => trocarCriterio(evento.target.value)}
               >
                 {Object.entries(CRITERIOS_NOTA).map(([valor, rotulo]) => (
