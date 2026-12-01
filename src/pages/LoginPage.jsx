@@ -1,7 +1,10 @@
+// src/pages/LoginPage.jsx
 
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import LogoUniversus from "../components/LogoUniversus";
+import "../styles/auth.css";
 
 const CHAVE_RETORNO = "universus_retorno_login";
 
@@ -92,40 +95,38 @@ function LoginPage() {
   }
 
   return (
-    <div className="container vh-100 d-flex justify-content-center align-items-center">
-      <div
-        className="card shadow-lg p-4"
-        style={{
-          width: "430px",
-          borderRadius: "20px",
-          zIndex: 10,
-          position: "relative",
-        }}
-      >
-        <h2 className="text-center mb-2">Universus</h2>
+    <div className="auth-page">
+      <div className="auth-glow auth-glow-purple" />
+      <div className="auth-glow auth-glow-gold" />
 
-        <p className="text-center text-secondary mb-4">
-          Faça login para continuar
-        </p>
+      <div className="auth-box">
+        {/* Logo oficial */}
+        <LogoUniversus variante="hero" />
+
+        <h2 className="auth-title">Bem-vindo de volta!</h2>
+        <p className="auth-subtitle">Entre na sua conta para continuar</p>
 
         {erro && (
-          <div className="alert alert-danger">
+          <div className="auth-error">
+            <i className="fas fa-exclamation-circle" />
             {erro}
           </div>
         )}
 
-        <form onSubmit={handleLogin}>
-          <div className="mb-3">
-            <label className="form-label">E-mail</label>
-
-            <input
-              type="email"
-              className="form-control"
-              placeholder="Digite seu e-mail"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
+        <form onSubmit={handleLogin} className="auth-form">
+          <div className="auth-field">
+            <label className="auth-label">E-mail</label>
+            <div className="auth-input-wrapper">
+              <i className="fas fa-envelope auth-input-icon" />
+              <input
+                type="email"
+                className="auth-input"
+                placeholder="seu@email.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </div>
           </div>
 
           <div className="mb-2">
@@ -139,6 +140,19 @@ function LoginPage() {
               onChange={(e) => setSenha(e.target.value)}
               required
             />
+          <div className="auth-field">
+            <label className="auth-label">Senha</label>
+            <div className="auth-input-wrapper">
+              <i className="fas fa-lock auth-input-icon" />
+              <input
+                type="password"
+                className="auth-input"
+                placeholder="••••••••"
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+                required
+              />
+            </div>
           </div>
 
           <div className="text-end mb-3">
@@ -151,48 +165,50 @@ function LoginPage() {
           </div>
 
           <button
-            className="btn btn-primary w-100"
+            className="auth-btn-primary"
             type="submit"
             disabled={loading}
           >
-            {loading ? "Entrando..." : "Entrar"}
+            {loading ? (
+              <>
+                <span className="auth-btn-spinner" />
+                Entrando...
+              </>
+            ) : (
+              <>
+                <i className="fas fa-sign-in-alt" />
+                Entrar
+              </>
+            )}
           </button>
         </form>
 
-        <div className="text-center my-4">
-          <span className="text-secondary">ou</span>
+        <div className="auth-divider">
+          <span>ou</span>
         </div>
 
         <button
           type="button"
-          className="btn btn-outline-dark w-100"
+          className="auth-btn-google"
           onClick={handleGoogleLogin}
         >
-          <i className="fab fa-google me-2"></i>
-          Entrar com Google
+          <i className="fab fa-google" />
+          Continuar com Google
         </button>
 
-        <hr />
+        <div className="auth-separator" />
 
-        <p className="text-center mb-3">
-          Ainda não possui uma conta?
-        </p>
+        <p className="auth-footer-text">Ainda não tem conta?</p>
 
-        <div className="d-grid gap-2">
-          <Link
-            to="/criar-conta?tipo=aluno"
-            className="btn btn-outline-primary"
-          >
-            <i className="fas fa-user-graduate me-2"></i>
-            Criar conta como Aluno
+        <div className="auth-links">
+          <Link to="/criar-conta?tipo=aluno" className="auth-link auth-link-purple">
+            <i className="fas fa-user-graduate" />
+            Sou Aluno
           </Link>
 
-          <Link
-            to="/criar-conta?tipo=professor"
-            className="btn btn-outline-success"
-          >
-            <i className="fas fa-chalkboard-teacher me-2"></i>
-            Criar conta como Professor
+          <Link to="/criar-conta?tipo=professor" className="auth-link auth-link-gold">
+            <i className="fas fa-chalkboard-teacher" />
+            Sou Professor
           </Link>
         </div>
       </div>

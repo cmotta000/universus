@@ -188,14 +188,13 @@ function UploadPdf({
 
   return (
     <div
-      className="card border-0 mb-5"
+      className="u-panel p-4 mb-5"
       style={{
-        background: "rgba(124,58,237,.10)",
-        border: "1px solid rgba(255,255,255,.08)",
-        borderRadius: "16px",
+        background: "rgba(124, 58, 237, 0.12)",
+        border: "1px solid rgba(167, 139, 250, 0.25)",
       }}
     >
-      <div className="card-body">
+      <div>
         <h4 className="mb-1 text-white">📄 Perguntas a partir de um PDF</h4>
 
         <p className="text-light mb-3">

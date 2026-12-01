@@ -1,218 +1,315 @@
-/* ===========================
-   TOPBAR
-=========================== */
+/* ============================================================
+   UNIVERSUS — TOPBAR
+   ============================================================ */
 
 .topbar {
-    position: relative;
+  position: relative;
 
-    width: 100%;
-    height: 72px;
+  width: 100%;
+  height: 70px;
 
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 
-    flex-shrink: 0;
+  flex-shrink: 0;
 
-    padding: 0 30px;
+  padding: 0 28px;
 
-    background: rgba(15, 18, 45, 0.55);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+  background: rgba(10, 11, 30, 0.78);
+  backdrop-filter: var(--blur-md);
+  -webkit-backdrop-filter: var(--blur-md);
 
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--border-subtle);
 
-    z-index: 90;
+  z-index: 90;
 }
 
-/* ===========================
-   SEARCH
-=========================== */
+/* ---- Left side (hamburger + search) ----------------------- */
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+}
 
+.topbar-menu-btn {
+  display: none;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--bg-glass);
+  border: 1px solid var(--border-normal);
+  color: var(--text-primary);
+  font-size: 1rem;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.topbar-menu-btn:hover {
+  background: var(--bg-glass-hover);
+  border-color: var(--border-primary);
+}
+
+/* ---- Search ---------------------------------------------- */
 .topbar-search {
-    width: 420px;
-    max-width: 100%;
+  position: relative;
+  flex: 1;
+  max-width: 380px;
+}
+
+.topbar-search-icon {
+  position: absolute;
+  left: 15px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .topbar-search input {
-    width: 100%;
+  width: 100%;
 
-    padding: 12px 18px;
+  padding: 10px 18px 10px 42px;
 
-    border: 1px solid rgba(255,255,255,.08);
-    border-radius: 12px;
+  border: 1px solid var(--border-normal);
+  border-radius: var(--radius-pill);
 
-    background: rgba(255,255,255,.08);
+  background: var(--bg-glass);
 
-    color: #fff;
-    outline: none;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  outline: none;
 
-    transition: .25s;
+  transition: border-color var(--transition-base),
+              background var(--transition-base),
+              box-shadow var(--transition-base);
 }
 
 .topbar-search input::placeholder {
-    color: rgba(255,255,255,.55);
+  color: var(--text-muted);
 }
 
 .topbar-search input:focus {
-    border-color: rgba(246,194,62,.6);
-    background: rgba(255,255,255,.12);
+  border-color: var(--border-primary);
+  background: var(--bg-glass-hover);
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.15);
 }
 
-/* ===========================
-   RIGHT
-=========================== */
-
+/* ---- Right side ------------------------------------------ */
 .topbar-right {
-    display: flex;
-    align-items: center;
-    gap: 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
 }
 
-/* ===========================
-   BOTÃO
-=========================== */
-
+/* ---- CTA Button ------------------------------------------ */
 .enter-room-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 
-    padding: 12px 20px;
+  padding: 10px 20px;
 
-    border-radius: 12px;
+  border-radius: var(--radius-pill);
 
-    background: #f6c23e;
+  background: linear-gradient(135deg, var(--color-gold), var(--color-gold-dark));
+  box-shadow: 0 4px 15px var(--color-gold-glow);
 
-    color: #222;
-    text-decoration: none;
-    font-weight: 600;
+  color: #1a1000;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: 0.01em;
 
-    transition: .2s;
+  transition: transform var(--transition-fast),
+              box-shadow var(--transition-fast),
+              filter var(--transition-fast);
 }
 
 .enter-room-btn:hover {
-    transform: translateY(-2px);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px var(--color-gold-glow);
+  filter: brightness(1.05);
+  color: #1a1000;
 }
 
-/* ===========================
-   PROFILE
-=========================== */
+.enter-room-btn:active {
+  transform: translateY(0);
+}
 
+/* ---- Perfil ---------------------------------------------- */
 .profile {
-    position: relative;
+  position: relative;
 }
 
 .profile-button {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
 
-    background: transparent;
-    border: none;
+  padding: 5px 12px 5px 6px;
 
-    color: #fff;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-normal);
+  border-radius: var(--radius-pill);
 
-    cursor: pointer;
+  color: var(--text-primary);
+  font-weight: 500;
+  font-size: 0.9rem;
+
+  cursor: pointer;
+
+  transition: background var(--transition-fast),
+              border-color var(--transition-fast);
 }
 
-css
-/* ===========================
-   AVATAR DO PERFIL
-=========================== */
+.profile-button:hover {
+  background: var(--bg-glass-hover);
+  border-color: var(--border-primary);
+}
 
 .profile-button img {
-    width: 40px;
-    height: 40px;
-
-    flex-shrink: 0;
-
-    border-radius: 50%;
-    object-fit: cover;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--border-primary);
 }
-
-/* Avatar personalizado do aluno */
 
 .profile-button .avatar-personagem {
-    width: 40px;
-    height: 40px;
-
-    flex-shrink: 0;
-    display: inline-flex;
-
-    border-radius: 50%;
-    overflow: hidden;
-
-    vertical-align: middle;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: inline-flex;
+  vertical-align: middle;
 }
 
+.profile-button .avatar-personagem:not(.avatar-personagem-camadas) {
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--border-primary);
+}
 
-/* ===========================
-   MENU
-=========================== */
+.profile-button i.fa-chevron-down {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
 
+/* ---- Profile Menu ---------------------------------------- */
 .profile-menu {
-    position: absolute;
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
 
-    top: calc(100% + 12px);
-    right: 0;
+  width: 220px;
 
-    width: 220px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 
-    display: flex;
-    flex-direction: column;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-normal);
 
-    overflow: hidden;
+  background: rgba(12, 14, 36, 0.98);
+  backdrop-filter: var(--blur-lg);
+  -webkit-backdrop-filter: var(--blur-lg);
 
-    border-radius: 14px;
-    border: 1px solid rgba(255,255,255,.08);
+  box-shadow: var(--shadow-lg), 0 0 0 1px var(--border-primary);
 
-    background: rgba(20,20,40,.95);
+  z-index: 999;
 
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+  animation: menu-appear 0.15s ease;
+}
 
-    z-index: 999;
+@keyframes menu-appear {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .profile-menu a,
 .profile-menu button {
-    padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 
-    background: transparent;
-    border: none;
+  padding: 13px 18px;
 
-    color: #fff;
-    text-decoration: none;
-    text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
 
-    cursor: pointer;
+  color: var(--text-secondary);
+  text-decoration: none;
+  text-align: left;
+  font-size: 0.9rem;
+  font-weight: 500;
 
-    transition: .2s;
+  cursor: pointer;
+
+  transition: background var(--transition-fast),
+              color var(--transition-fast);
+}
+
+.profile-menu a:last-child,
+.profile-menu button:last-child {
+  border-bottom: none;
 }
 
 .profile-menu a:hover,
 .profile-menu button:hover {
-    background: rgba(255,255,255,.08);
+  background: var(--bg-glass-hover);
+  color: var(--text-primary);
 }
 
 .profile-menu hr {
-    border: none;
-    border-top: 1px solid rgba(255,255,255,.08);
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  margin: 0;
 }
 
-/* ===========================
-   RESPONSIVO
-=========================== */
+/* ---- Responsivo ------------------------------------------ */
+@media (max-width: 992px) {
+  .topbar-menu-btn {
+    display: inline-flex;
+  }
+}
 
 @media (max-width: 768px) {
+  .topbar {
+    padding: 0 16px;
+    height: 62px;
+  }
 
-    .topbar {
-        padding: 0 20px;
-    }
+  .topbar-search {
+    display: none;
+  }
 
-    .topbar-search {
-        display: none;
-    }
+  .enter-room-btn {
+    padding: 10px 14px;
+  }
 
+  .enter-room-btn span {
+    display: none;
+  }
+
+  .profile-name {
+    display: none;
+  }
 }

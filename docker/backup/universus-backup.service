@@ -1,0 +1,16 @@
+# Instale em /etc/systemd/system/ e ajuste WorkingDirectory/User.
+# Veja docs/DOCKER.md, seção "Backup agendado".
+[Unit]
+Description=Backup da stack Docker do Universus
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=universus
+WorkingDirectory=/opt/universus
+Environment=BACKUP_CONFIG=/etc/universus/backup.env
+ExecStart=/opt/universus/docker/scripts/backup.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=2h

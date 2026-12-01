@@ -1,7 +1,7 @@
 /* src/styles/quizAberto.css
-   So o que partida.css nao cobre: a vitrine de quizzes abertos, os selos
-   de prazo/status e a barra de progresso individual do aluno. O resto
-   (painel de vidro, botao, numerao, barra de XP) vem de partida.css. */
+   Vitrine de quizzes abertos, selos de prazo/status e barra de progresso.
+   Visual refinado: Glassmorphism + cores espaciais e do Show do Milhão.
+*/
 
 /* ---------- Cartao da vitrine ---------- */
 
@@ -9,27 +9,34 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    transition: transform .15s ease, box-shadow .15s ease;
+    background: var(--bg-surface, rgba(15, 18, 45, 0.82));
+    border: 1px solid var(--border-normal, rgba(255, 255, 255, 0.1));
+    border-radius: var(--radius-xl, 20px);
+    backdrop-filter: var(--blur-md, blur(18px));
+    -webkit-backdrop-filter: var(--blur-md, blur(18px));
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    overflow: hidden;
 }
 
 .aberto-cartao:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 16px 34px rgba(0, 0, 0, .4);
+    transform: translateY(-5px);
+    border-color: var(--border-primary, rgba(124, 58, 237, 0.45));
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5), 0 0 25px rgba(124, 58, 237, 0.15);
 }
 
-/* Agendado ainda nao da para jogar: fica presente, mas em segundo plano. */
 .aberto-cartao-agendado {
-    opacity: .72;
+    opacity: 0.72;
 }
 
 .aberto-cartao-urgente {
-    border-color: rgba(239, 68, 68, .45);
-    box-shadow: 0 0 0 1px rgba(239, 68, 68, .18);
+    border-color: rgba(239, 68, 68, 0.55);
+    box-shadow: 0 0 25px rgba(239, 68, 68, 0.22);
 }
 
 .aberto-meta {
-    color: rgba(255, 255, 255, .72);
-    font-size: .9rem;
+    color: var(--text-secondary, rgba(255, 255, 255, 0.72));
+    font-size: 0.9rem;
 }
 
 /* ---------- Selos (prazo e status) ---------- */
@@ -38,112 +45,114 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 5px 12px;
-    border-radius: 999px;
-    font-size: .8rem;
+    padding: 6px 14px;
+    border-radius: var(--radius-pill, 999px);
+    font-size: 0.8rem;
     font-weight: 700;
     border: 1px solid transparent;
     white-space: nowrap;
+    letter-spacing: 0.02em;
 }
 
 .aberto-selo-urgente {
-    background: rgba(239, 68, 68, .18);
-    border-color: rgba(239, 68, 68, .45);
+    background: rgba(239, 68, 68, 0.2);
+    border-color: rgba(239, 68, 68, 0.5);
     color: #FCA5A5;
+    box-shadow: 0 0 12px rgba(239, 68, 68, 0.25);
 }
 
 .aberto-selo-proximo {
-    background: rgba(245, 158, 11, .18);
-    border-color: rgba(245, 158, 11, .45);
+    background: rgba(245, 158, 11, 0.2);
+    border-color: rgba(245, 158, 11, 0.5);
     color: #FCD34D;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.25);
 }
 
 .aberto-selo-tranquilo {
-    background: rgba(16, 185, 129, .16);
-    border-color: rgba(16, 185, 129, .4);
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.45);
     color: #6EE7B7;
 }
 
 .aberto-selo-neutro {
-    background: rgba(255, 255, 255, .08);
-    border-color: rgba(255, 255, 255, .16);
-    color: rgba(255, 255, 255, .78);
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: rgba(255, 255, 255, 0.85);
 }
 
 .aberto-selo-info {
-    background: rgba(37, 99, 235, .2);
-    border-color: rgba(96, 165, 250, .45);
+    background: rgba(37, 99, 235, 0.22);
+    border-color: rgba(96, 165, 250, 0.5);
     color: #93C5FD;
 }
 
 .aberto-selo-lilas {
-    background: rgba(124, 58, 237, .22);
-    border-color: rgba(167, 139, 250, .45);
+    background: rgba(124, 58, 237, 0.24);
+    border-color: rgba(167, 139, 250, 0.5);
     color: #C4B5FD;
 }
 
-/* Ocupa o lugar do botao no rodape do cartao quando o que existe ali e
-   estado, nao acao ("abre sexta as 08:00"). */
+/* Aviso no rodapé do cartão quando não é ação */
 .aberto-aviso {
     display: block;
     padding: 12px 18px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill, 999px);
     text-align: center;
     font-weight: 700;
-    font-size: .95rem;
-    background: rgba(255, 255, 255, .06);
-    border: 1px solid rgba(255, 255, 255, .16);
-    color: rgba(255, 255, 255, .82);
+    font-size: 0.92rem;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: rgba(255, 255, 255, 0.85);
 }
 
 /* ---------- Progresso individual ---------- */
 
 .aberto-progresso {
-    height: 10px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, .08);
+    height: 12px;
+    border-radius: var(--radius-pill, 999px);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     overflow: hidden;
 }
 
 .aberto-progresso-preenchimento {
     height: 100%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, #7C3AED, #A78BFA);
-    transition: width .4s ease;
+    border-radius: var(--radius-pill, 999px);
+    background: linear-gradient(90deg, #7C3AED, #A78BFA, #EC4899);
+    box-shadow: 0 0 10px rgba(124, 58, 237, 0.5);
+    transition: width 0.4s ease;
 }
 
-/* ---------- Codigo publicado ---------- */
+/* ---------- Código publicado ---------- */
 
 .aberto-codigo {
-    font-size: 1.5rem;
+    font-size: 1.6rem;
     font-weight: 900;
-    letter-spacing: .18em;
-    color: #A78BFA;
+    letter-spacing: 0.2em;
+    color: var(--color-gold, #F6C23E);
+    text-shadow: 0 0 12px rgba(246, 194, 62, 0.4);
 }
 
 .aberto-link {
     word-break: break-all;
-    color: rgba(255, 255, 255, .7);
-    font-size: .82rem;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 0.85rem;
 }
 
-/* ---------- Formularios de janela ---------- */
+/* ---------- Formulários de janela ---------- */
 
-/* O seletor nativo de data desenha o icone escuro sobre fundo escuro
-   sem esta dica de tema. */
 .aberto-secao input[type="datetime-local"] {
     color-scheme: dark;
 }
 
-/* Foco sempre visivel: a vitrine e a partida assincrona sao navegaveis
-   inteiras pelo teclado. */
+/* Foco acessível */
 .aberto-secao a:focus-visible,
 .aberto-secao button:focus-visible,
 .aberto-secao input:focus-visible,
 .aberto-secao select:focus-visible,
 .aberto-cartao a:focus-visible,
 .aberto-cartao button:focus-visible {
-    outline: 2px solid #A78BFA;
+    outline: 2px solid var(--color-primary-light, #A78BFA);
     outline-offset: 3px;
 }
 

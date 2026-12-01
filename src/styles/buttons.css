@@ -1,0 +1,112 @@
+/* ============================================================
+   UNIVERSUS — BUTTONS
+   ============================================================ */
+
+/* ---- Botão base ----------------------------------------- */
+.btn-universus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border-radius: var(--radius-md);
+  font-weight: 700;
+  font-size: 0.925rem;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  transition: transform var(--transition-fast),
+              box-shadow var(--transition-fast),
+              background var(--transition-fast),
+              border-color var(--transition-fast),
+              filter var(--transition-fast);
+}
+
+.btn-universus:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-universus-primary {
+  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
+  color: #fff;
+  border-color: rgba(167, 139, 250, 0.35);
+  box-shadow: var(--shadow-primary);
+}
+
+.btn-universus-primary:hover:not(:disabled) {
+  color: #fff;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 30px rgba(124, 58, 237, 0.5);
+  filter: brightness(1.08);
+}
+
+.btn-universus-gold {
+  background: linear-gradient(135deg, var(--color-gold) 0%, var(--color-gold-dark) 100%);
+  color: #1a1000;
+  font-weight: 800;
+  border-color: rgba(246, 194, 62, 0.4);
+  box-shadow: var(--shadow-gold);
+}
+
+.btn-universus-gold:hover:not(:disabled) {
+  color: #1a1000;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(246, 194, 62, 0.45);
+  filter: brightness(1.05);
+}
+
+.btn-universus-glass {
+  background: var(--bg-glass);
+  color: var(--text-secondary);
+  border-color: var(--border-normal);
+  box-shadow: none;
+}
+
+.btn-universus-glass:hover:not(:disabled) {
+  background: var(--bg-glass-hover);
+  color: var(--text-primary);
+  border-color: var(--border-primary);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+.btn-universus-glass.is-active {
+  background: rgba(124, 58, 237, 0.22);
+  color: var(--color-primary-light);
+  border-color: var(--border-primary);
+}
+
+.btn-universus-danger {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-danger-light);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.btn-universus-danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.55);
+  transform: translateY(-1px);
+}
+
+/* ---- Tamanhos ------------------------------------------- */
+.btn-universus-sm {
+  padding: 8px 14px;
+  font-size: 0.84rem;
+  border-radius: var(--radius-sm);
+}
+
+.btn-universus-lg {
+  padding: 14px 28px;
+  font-size: 1rem;
+  border-radius: var(--radius-pill);
+}
+
+/* ---- Full width ----------------------------------------- */
+.btn-universus-full {
+  width: 100%;
+}

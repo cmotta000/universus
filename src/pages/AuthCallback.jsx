@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import LogoUniversus from "../components/LogoUniversus";
+import "../styles/auth.css";
 
 const CHAVE_RETORNO = "universus_retorno_login";
 
@@ -69,8 +71,19 @@ function AuthCallback() {
   }, [navigate]);
 
   return (
-    <div className="vh-100 d-flex justify-content-center align-items-center">
-      <h3>Entrando...</h3>
+    <div className="auth-page">
+      <div className="auth-glow auth-glow-purple" />
+      <div className="auth-glow auth-glow-gold" />
+
+      <div className="auth-box text-center">
+        <LogoUniversus variante="hero" />
+        <div className="d-flex flex-column align-items-center gap-3 mt-3">
+          <div className="spinner" />
+          <p className="mb-0" style={{ color: "var(--text-secondary)" }}>
+            Entrando na sua conta...
+          </p>
+        </div>
+      </div>
     </div>
   );
 }
