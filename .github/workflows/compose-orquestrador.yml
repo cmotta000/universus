@@ -4,9 +4,12 @@ name: Compose do orquestrador
 # dirigido pelo orquestrar.py (build de db/edge/web + 11 containers + 16 testes).
 # O docker.yml continua testando o compose.yaml da raiz.
 #
-# Publicar no Docker Hub e SEMPRE manual: Actions > "Compose do orquestrador" >
-# Run workflow > marque "publicar". Exige os secrets DOCKERHUB_USERNAME e
-# DOCKERHUB_TOKEN (token com permissao de escrita em luismotta19/*).
+# CD no Docker Hub: todo push no main que passar em lint, build e nos testes
+# do stack publica as 11 imagens em luismotta19/* com a tag :v1supa (a que o
+# docker-compose.yml usa) e tambem com :sha-<commit> (imutavel, para rollback).
+# PRs nunca publicam. Para republicar manualmente: Actions > "Compose do
+# orquestrador" > Run workflow > marque "publicar".
+# Exige os secrets DOCKERHUB_USERNAME e DOCKERHUB_TOKEN (escrita em luismotta19/*).
 
 on:
   pull_request:
@@ -41,7 +44,7 @@ on:
   workflow_dispatch:
     inputs:
       publicar:
-        description: 'Depois dos testes verdes, fazer push das 11 imagens :v1supa no Docker Hub'
+        description: 'Depois dos testes verdes, fazer push das 11 imagens (:v1supa e :sha-<commit>) no Docker Hub'
         type: boolean
         default: false
 
@@ -50,7 +53,9 @@ permissions:
 
 concurrency:
   group: compose-orquestrador-${{ github.ref }}
-  cancel-in-progress: true
+  # Em PR cancela a execucao antiga; no main deixa terminar para nao cortar
+  # um push de imagens no meio.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   front:
@@ -74,8 +79,12 @@ jobs:
 
   stack:
     name: Stack Supabase + web (compose)
+    # O front precisa estar verde antes de publicar qualquer imagem.
+    needs: front
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      PUBLICAR: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publicar) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -114,14 +123,23 @@ jobs:
           done
 
       - name: Login no Docker Hub
-        if: github.event_name == 'workflow_dispatch' && inputs.publicar
+        if: env.PUBLICAR == 'true'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Publica as imagens testadas
-        if: github.event_name == 'workflow_dispatch' && inputs.publicar
+        if: env.PUBLICAR == 'true'
+        env:
+          TAGS_EXTRAS: sha-${{ github.sha }}
         run: python3 docker/supabase/orquestrar.py publicar
+      - name: Resumo da publicacao
+        if: env.PUBLICAR == 'true'
+        run: |
+          {
+            echo "### Imagens publicadas no Docker Hub"
+            echo "Tags: \`v1supa\` e \`sha-${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove o stack descartavel
         if: always()
