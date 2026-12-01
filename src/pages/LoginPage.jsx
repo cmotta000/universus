@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
@@ -127,7 +128,7 @@ function LoginPage() {
             />
           </div>
 
-          <div className="mb-4">
+          <div className="mb-2">
             <label className="form-label">Senha</label>
 
             <input
@@ -138,6 +139,15 @@ function LoginPage() {
               onChange={(e) => setSenha(e.target.value)}
               required
             />
+          </div>
+
+          <div className="text-end mb-3">
+            <Link
+              to="/recuperar-senha"
+              className="text-decoration-none"
+            >
+              Esqueceu sua senha?
+            </Link>
           </div>
 
           <button
