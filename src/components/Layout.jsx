@@ -26,9 +26,12 @@ function Layout() {
   }, [carregando, usuario, navigate]);
 
   // Fecha o menu lateral em telas menores ao trocar de página.
-  useEffect(() => {
+  // Ajusta o estado durante o render (sem efeito) quando a rota muda.
+  const [rotaAnterior, setRotaAnterior] = useState(location.pathname);
+  if (rotaAnterior !== location.pathname) {
+    setRotaAnterior(location.pathname);
     setSidebarAberta(false);
-  }, [location.pathname]);
+  }
 
   async function handleLogout() {
     try {
