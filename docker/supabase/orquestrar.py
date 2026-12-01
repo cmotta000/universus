@@ -465,16 +465,27 @@ def testar() -> bool:
 
 # ---------------------------------------------------------- 6. publicar
 
+def _push(ref: str) -> None:
+    print(f"  push {ref}", flush=True)
+    r = rodar("docker", "push", ref, checar=False, capturar=True)
+    if r.returncode != 0:
+        # Rede instavel derrubou um push no teste manual: tenta de novo uma vez.
+        print("    falhou, tentando de novo")
+        rodar("docker", "push", ref, capturar=True)
+
+
 def publicar() -> None:
     titulo("[6] publicar no Docker Hub")
+    # TAGS_EXTRAS (ex.: "sha-abc123,2026-12-01") publica as mesmas imagens com
+    # tags adicionais; o CD usa para ter uma tag imutavel por commit.
+    extras = [t.strip() for t in os.environ.get("TAGS_EXTRAS", "").split(",") if t.strip()]
     for nome in IMAGENS:
         ref = f"{USUARIO_HUB}/{nome}:{TAG}"
-        print(f"  push {ref}", flush=True)
-        r = rodar("docker", "push", ref, checar=False, capturar=True)
-        if r.returncode != 0:
-            # Rede instavel derrubou um push no teste manual: tenta de novo uma vez.
-            print("    falhou, tentando de novo")
-            rodar("docker", "push", ref, capturar=True)
+        _push(ref)
+        for extra in extras:
+            ref_extra = f"{USUARIO_HUB}/{nome}:{extra}"
+            rodar("docker", "tag", ref, ref_extra)
+            _push(ref_extra)
 
 
 # ------------------------------------------------------------ comandos
