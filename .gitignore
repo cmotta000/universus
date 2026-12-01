@@ -74,3 +74,6 @@ docker/supabase/config/
 
 # Bundle da CLI copiado por gerar-config.py (regenerável)
 docker/supabase/edge/main/
+
+# Backups gerados por docker/scripts/backup.sh (contêm segredos)
+/backups/
