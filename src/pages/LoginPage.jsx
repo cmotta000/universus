@@ -1,4 +1,3 @@
-// src/pages/LoginPage.jsx
 
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -100,11 +99,12 @@ function LoginPage() {
       <div className="auth-glow auth-glow-gold" />
 
       <div className="auth-box">
-        {/* Logo oficial */}
         <LogoUniversus variante="hero" />
 
         <h2 className="auth-title">Bem-vindo de volta!</h2>
-        <p className="auth-subtitle">Entre na sua conta para continuar</p>
+        <p className="auth-subtitle">
+          Entre na sua conta para continuar
+        </p>
 
         {erro && (
           <div className="auth-error">
@@ -116,6 +116,7 @@ function LoginPage() {
         <form onSubmit={handleLogin} className="auth-form">
           <div className="auth-field">
             <label className="auth-label">E-mail</label>
+
             <div className="auth-input-wrapper">
               <i className="fas fa-envelope auth-input-icon" />
               <input
@@ -131,12 +132,13 @@ function LoginPage() {
 
           <div className="auth-field">
             <label className="auth-label">Senha</label>
+
             <div className="auth-input-wrapper">
               <i className="fas fa-lock auth-input-icon" />
               <input
                 type="password"
                 className="auth-input"
-                placeholder="••••••••"
+                placeholder="Digite sua senha"
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 required
@@ -187,15 +189,23 @@ function LoginPage() {
 
         <div className="auth-separator" />
 
-        <p className="auth-footer-text">Ainda não tem conta?</p>
+        <p className="auth-footer-text">
+          Ainda não tem conta?
+        </p>
 
         <div className="auth-links">
-          <Link to="/criar-conta?tipo=aluno" className="auth-link auth-link-purple">
+          <Link
+            to="/criar-conta?tipo=aluno"
+            className="auth-link auth-link-purple"
+          >
             <i className="fas fa-user-graduate" />
             Sou Aluno
           </Link>
 
-          <Link to="/criar-conta?tipo=professor" className="auth-link auth-link-gold">
+          <Link
+            to="/criar-conta?tipo=professor"
+            className="auth-link auth-link-gold"
+          >
             <i className="fas fa-chalkboard-teacher" />
             Sou Professor
           </Link>
