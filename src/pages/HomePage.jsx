@@ -1,7 +1,10 @@
+// src/pages/HomePage.jsx
+
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
+import "../styles/home.css";
 
 function HomePage() {
   const { perfil } = usePerfil();
@@ -42,8 +45,6 @@ function HomePage() {
 
       const historico = tentativas.data ?? [];
 
-      // Aproveitamento geral: acertos sobre perguntas respondidas em todas
-      // as partidas. Sem partida nenhuma fica null, para a tela mostrar "-".
       const acertos = historico.reduce(
         (total, item) => total + (item.correct_answers ?? 0),
         0
@@ -72,197 +73,171 @@ function HomePage() {
     };
   }, [perfil]);
 
+  const acoesRapidas = ehProfessor
+    ? [
+        {
+          to: "/dashboard/criar-quiz",
+          icon: "fa-plus-circle",
+          label: "Criar Quiz",
+          desc: "Crie um novo jogo para sua turma",
+          gradient: "linear-gradient(135deg, #7C3AED, #5B21B6)",
+          glow: "rgba(124, 58, 237, 0.4)",
+          emoji: "🚀",
+        },
+        {
+          to: "/dashboard/salas",
+          icon: "fa-users",
+          label: "Publicar & Acompanhar",
+          desc: "Abra um quiz para a turma",
+          gradient: "linear-gradient(135deg, #2563EB, #1D4ED8)",
+          glow: "rgba(37, 99, 235, 0.4)",
+          emoji: "📡",
+        },
+        {
+          to: "/dashboard/resultados",
+          icon: "fa-chart-line",
+          label: "Resultados da Turma",
+          desc: "Veja notas e quem precisa de ajuda",
+          gradient: "linear-gradient(135deg, #EC4899, #BE185D)",
+          glow: "rgba(236, 72, 153, 0.4)",
+          emoji: "📊",
+        },
+      ]
+    : [
+        {
+          to: "/dashboard/resultados",
+          icon: "fa-chart-line",
+          label: "Meus Resultados",
+          desc: "Partidas, acertos e evolução",
+          gradient: "linear-gradient(135deg, #7C3AED, #5B21B6)",
+          glow: "rgba(124, 58, 237, 0.4)",
+          emoji: "📈",
+        },
+        {
+          to: "/dashboard/entrar-sala",
+          icon: "fa-gamepad",
+          label: "Entrar com Código",
+          desc: "Digite o código e jogue agora",
+          gradient: "linear-gradient(135deg, #2563EB, #1D4ED8)",
+          glow: "rgba(37, 99, 235, 0.4)",
+          emoji: "🎮",
+        },
+        {
+          to: "/dashboard/personagem",
+          icon: "fa-user-astronaut",
+          label: "Meu Personagem",
+          desc: "Personalize seu avatar espacial",
+          gradient: "linear-gradient(135deg, #EC4899, #BE185D)",
+          glow: "rgba(236, 72, 153, 0.4)",
+          emoji: "🧑‍🚀",
+        },
+      ];
+
+  const stats = [
+    {
+      valor: ehProfessor
+        ? estatisticas.quizzes
+        : estatisticas.aproveitamento === null
+        ? "–"
+        : `${estatisticas.aproveitamento}%`,
+      label: ehProfessor ? "Quizzes Criados" : "Aproveitamento",
+      icon: ehProfessor ? "fa-gamepad" : "fa-bullseye",
+      color: "var(--color-primary-light)",
+    },
+    {
+      valor: estatisticas.partidas,
+      label: "Partidas Jogadas",
+      icon: "fa-play-circle",
+      color: "var(--color-info)",
+    },
+    {
+      valor: estatisticas.pontos.toLocaleString("pt-BR"),
+      label: "Pontos Totais",
+      icon: "fa-star",
+      color: "var(--color-gold)",
+    },
+    {
+      valor: `Lv. ${perfil?.nivel ?? 1}`,
+      label: "Nível",
+      icon: "fa-trophy",
+      color: "var(--color-success-light)",
+    },
+  ];
+
   return (
-    <div className="container-fluid">
-
+    <div className="home-page">
       {/* Cabeçalho */}
-      <div className="mb-5">
-        <h1 className="display-5 fw-bold text-white">
-          Bem-vindo ao Universus, {perfil?.name ?? "explorador"} 🚀
-        </h1>
+      <div className="home-header">
+        <div>
+          <h1 className="home-title">
+            Bem-vindo, {perfil?.name ?? "Explorador"} 🚀
+          </h1>
+          <p className="home-subtitle">
+            {ehProfessor
+              ? "Crie quizzes, publique para suas turmas e acompanhe a evolução delas."
+              : "Aprenda, desafie seus amigos e evolua seu personagem."}
+          </p>
+        </div>
 
-        <p className="text-light fs-5">
-          {ehProfessor
-            ? "Crie quizzes, publique para as suas turmas e acompanhe a evolução delas."
-            : "Aprenda, desafie seus amigos e evolua seu personagem."}
-        </p>
+        {ehProfessor && (
+          <Link to="/dashboard/criar-quiz" className="home-cta-btn">
+            <i className="fas fa-plus" />
+            Novo Quiz
+          </Link>
+        )}
       </div>
 
       {/* Ações rápidas */}
-      <div className="row g-4">
-
-        <div className="col-lg-4 col-md-6">
+      <div className="home-actions-grid">
+        {acoesRapidas.map((acao) => (
           <Link
-            to={ehProfessor ? "/dashboard/criar-quiz" : "/dashboard/resultados"}
-            className="text-decoration-none"
+            key={acao.to}
+            to={acao.to}
+            className="home-action-card"
+            style={{
+              "--card-gradient": acao.gradient,
+              "--card-glow": acao.glow,
+            }}
           >
-            <div
-              className="card border-0 shadow-lg h-100"
-              style={{
-                background: "#7C3AED",
-                color: "#fff",
-                borderRadius: "20px",
-              }}
-            >
-              <div className="card-body text-center py-5">
-                <i
-                  className={`fas ${
-                    ehProfessor ? "fa-plus-circle" : "fa-chart-line"
-                  } fa-4x mb-4`}
-                ></i>
-
-                <h3>{ehProfessor ? "Criar Quiz" : "Meus Resultados"}</h3>
-
-                <p>
-                  {ehProfessor
-                    ? "Crie um novo jogo para sua turma."
-                    : "Veja suas partidas, acertos e evolução."}
-                </p>
+            <div className="home-action-bg" style={{ background: acao.gradient }} />
+            <div className="home-action-top">
+              <div className="home-action-icon-box">
+                <i className={`fas ${acao.icon}`} />
               </div>
+              <span className="home-action-emoji" aria-hidden="true">{acao.emoji}</span>
+            </div>
+            <h3 className="home-action-label">{acao.label}</h3>
+            <p className="home-action-desc">{acao.desc}</p>
+            <div className="home-action-arrow">
+              <i className="fas fa-arrow-right" />
             </div>
           </Link>
-        </div>
-
-        <div className="col-lg-4 col-md-6">
-          <Link
-            to={ehProfessor ? "/dashboard/salas" : "/dashboard/entrar-sala"}
-            className="text-decoration-none"
-          >
-            <div
-              className="card border-0 shadow-lg h-100"
-              style={{
-                background: "#2563EB",
-                color: "#fff",
-                borderRadius: "20px",
-              }}
-            >
-              <div className="card-body text-center py-5">
-                <i
-                  className={`fas ${ehProfessor ? "fa-users" : "fa-gamepad"} fa-4x mb-4`}
-                ></i>
-
-                <h3>{ehProfessor ? "Publicar e Acompanhar" : "Entrar com Código"}</h3>
-
-                <p>
-                  {ehProfessor
-                    ? "Abra um quiz para a turma e acompanhe quem já jogou."
-                    : "Digite o código do professor e jogue quando quiser."}
-                </p>
-              </div>
-            </div>
-          </Link>
-        </div>
-
-        <div className="col-lg-4 col-md-6">
-          <Link
-            to={ehProfessor ? "/dashboard/resultados" : "/dashboard/personagem"}
-            className="text-decoration-none"
-          >
-            <div
-              className="card border-0 shadow-lg h-100"
-              style={{
-                background: "#EC4899",
-                color: "#fff",
-                borderRadius: "20px",
-              }}
-            >
-              <div className="card-body text-center py-5">
-                <i
-                  className={`fas ${
-                    ehProfessor ? "fa-chart-line" : "fa-user-astronaut"
-                  } fa-4x mb-4`}
-                ></i>
-
-                <h3>{ehProfessor ? "Resultados da Turma" : "Meu Personagem"}</h3>
-
-                <p>
-                  {ehProfessor
-                    ? "Veja notas, acertos por tema e quem precisa de ajuda."
-                    : "Personalize seu avatar espacial."}
-                </p>
-              </div>
-            </div>
-          </Link>
-        </div>
-
+        ))}
       </div>
 
       {/* Estatísticas */}
-
-      <div className="row mt-5 g-4">
-
-        <div className="col-md-3">
-
-          <div className="card bg-dark text-white border-0 shadow-lg">
-
-            <div className="card-body text-center">
-
-              <h2>
-                {ehProfessor
-                  ? estatisticas.quizzes
-                  : estatisticas.aproveitamento === null
-                  ? "–"
-                  : `${estatisticas.aproveitamento}%`}
-              </h2>
-
-              <p>{ehProfessor ? "Quizzes Criados" : "Aproveitamento"}</p>
-
+      <div className="home-stats-section">
+        <h2 className="home-section-title">
+          <i className="fas fa-chart-bar" />
+          Suas Estatísticas
+        </h2>
+        <div className="home-stats-grid">
+          {stats.map((stat, i) => (
+            <div key={i} className="home-stat-card">
+              <div
+                className="home-stat-icon"
+                style={{ color: stat.color, background: `${stat.color}18` }}
+              >
+                <i className={`fas ${stat.icon}`} />
+              </div>
+              <div className="home-stat-valor" style={{ color: stat.color }}>
+                {stat.valor}
+              </div>
+              <div className="home-stat-label">{stat.label}</div>
             </div>
-
-          </div>
-
+          ))}
         </div>
-
-        <div className="col-md-3">
-
-          <div className="card bg-dark text-white border-0 shadow-lg">
-
-            <div className="card-body text-center">
-
-              <h2>{estatisticas.partidas}</h2>
-
-              <p>Partidas Jogadas</p>
-
-            </div>
-
-          </div>
-
-        </div>
-
-        <div className="col-md-3">
-
-          <div className="card bg-dark text-white border-0 shadow-lg">
-
-            <div className="card-body text-center">
-
-              <h2>{estatisticas.pontos}</h2>
-
-              <p>Pontos</p>
-
-            </div>
-
-          </div>
-
-        </div>
-
-        <div className="col-md-3">
-
-          <div className="card bg-dark text-white border-0 shadow-lg">
-
-            <div className="card-body text-center">
-
-              <h2>Lv. {perfil?.nivel ?? 1}</h2>
-
-              <p>Nível</p>
-
-            </div>
-
-          </div>
-
-        </div>
-
       </div>
-
     </div>
   );
 }

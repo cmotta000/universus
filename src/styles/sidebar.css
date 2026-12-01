@@ -1,73 +1,206 @@
-/* Sidebar.css */
+/* ============================================================
+   UNIVERSUS — SIDEBAR
+   ============================================================ */
 
 .sidebar {
-    position: fixed;
-    top: 0;
-    left: 0;
+  position: fixed;
+  top: 0;
+  left: 0;
 
-    width: 260px;
-    height: 100vh;
+  width: 260px;
+  height: 100vh;
 
-    display: flex;
-    flex-direction: column;
+  display: flex;
+  flex-direction: column;
 
-    background: rgba(15, 18, 45, 0.55);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+  background: rgba(10, 11, 30, 0.92);
+  backdrop-filter: var(--blur-md);
+  -webkit-backdrop-filter: var(--blur-md);
 
-    border-right: 1px solid rgba(255,255,255,.08);
+  border-right: 1px solid var(--border-subtle);
 
-    z-index: 100;
+  z-index: 120;
+  overflow: hidden;
+}
+
+/* Linha decorativa no topo da sidebar */
+.sidebar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--color-primary), var(--color-gold), var(--color-primary));
+  background-size: 200% 100%;
+  animation: sidebar-shimmer 4s linear infinite;
+}
+
+@keyframes sidebar-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* ---- Brand ------------------------------------------------ */
+.sidebar-brand-row {
+  height: 70px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  position: relative;
 }
 
 .sidebar-brand {
-    height: 72px;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-
-    color: #fff;
-    text-decoration: none;
-    font-size: 1.4rem;
-    font-weight: 700;
-
-    border-bottom: 1px solid rgba(255,255,255,.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+  text-decoration: none;
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: -0.5px;
 }
 
+.universus-logo-compacto {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sidebar-brand-text {
+  background: linear-gradient(135deg, #fff 15%, var(--color-primary-light) 70%, var(--color-gold) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.sidebar-close-btn {
+  display: none;
+  position: absolute;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: var(--bg-glass);
+  border: 1px solid var(--border-normal);
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
+.sidebar-close-btn:hover {
+  background: var(--bg-glass-hover);
+  color: var(--text-primary);
+}
+
+/* ---- Menu ------------------------------------------------- */
 .sidebar-menu {
-    display: flex;
-    flex-direction: column;
-    padding: 20px 12px;
-    gap: 8px;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px;
+  gap: 4px;
+  flex: 1;
+  overflow-y: auto;
 }
 
+/* ---- Links ------------------------------------------------ */
 .sidebar-link {
-    display: flex;
-    align-items: center;
-    gap: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 
-    padding: 14px 18px;
+  padding: 11px 16px;
 
-    color: #fff;
-    text-decoration: none;
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 0.925rem;
+  font-weight: 500;
 
-    border-radius: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
 
-    transition: .25s;
-}
+  transition: background var(--transition-fast),
+              color var(--transition-fast),
+              border-color var(--transition-fast),
+              transform var(--transition-fast);
 
-.sidebar-link:hover {
-    background: rgba(255,255,255,.08);
-}
-
-.sidebar-link.active {
-    background: rgba(123,47,247,.35);
-    border: 1px solid rgba(123,47,247,.7);
+  position: relative;
+  overflow: hidden;
 }
 
 .sidebar-link i {
-    width: 20px;
-    text-align: center;
+  width: 20px;
+  text-align: center;
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+
+.sidebar-link:hover {
+  background: var(--bg-glass-hover);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+.sidebar-link.active {
+  background: rgba(124, 58, 237, 0.20);
+  border-color: rgba(124, 58, 237, 0.50);
+  color: var(--color-primary-light);
+  font-weight: 600;
+  box-shadow: inset 0 0 20px rgba(124, 58, 237, 0.08);
+}
+
+.sidebar-link.active i {
+  color: var(--color-primary-light);
+}
+
+/* Indicador lateral para link ativo */
+.sidebar-link.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 60%;
+  background: var(--color-primary-light);
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+}
+
+/* ---- Backdrop mobile -------------------------------------- */
+.sidebar-backdrop {
+  display: none;
+}
+
+/* ---- Mobile overlay --------------------------------------- */
+@media (max-width: 992px) {
+  .sidebar {
+    transform: translateX(-100%);
+    transition: transform var(--transition-base);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+  }
+
+  .sidebar-brand-row {
+    justify-content: flex-start;
+  }
+
+  .sidebar-close-btn {
+    display: inline-flex;
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(3, 4, 14, 0.65);
+    backdrop-filter: blur(4px);
+    z-index: 110;
+  }
 }

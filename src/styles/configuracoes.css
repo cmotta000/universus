@@ -4,9 +4,8 @@
 
 .configuracoes-page {
   width: 100%;
-  min-height: 100vh;
-  padding: 40px 48px 60px;
-  color: #ffffff;
+  padding: 0 0 40px;
+  color: var(--text-primary);
 }
 
 .configuracoes-container {
@@ -46,17 +45,16 @@
   margin-bottom: 24px;
   padding: 28px;
 
-  background: rgba(12, 15, 35, 0.82);
+  background: var(--bg-surface);
 
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
 
-  box-shadow:
-    0 12px 35px rgba(0, 0, 0, 0.28),
+  box-shadow: var(--shadow-md),
     inset 0 1px 0 rgba(255, 255, 255, 0.03);
 
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: var(--blur-md);
+  -webkit-backdrop-filter: var(--blur-md);
 }
 
 .config-card-header {
@@ -265,12 +263,12 @@
 }
 
 .config-switch input:checked + .config-slider {
-  background: rgba(116, 91, 255, 0.75);
+  background: var(--color-primary);
 
-  border-color: rgba(145, 125, 255, 0.8);
+  border-color: var(--border-primary);
 
   box-shadow:
-    0 0 12px rgba(116, 91, 255, 0.25);
+    0 0 14px var(--color-primary-glow);
 }
 
 .config-switch input:checked + .config-slider::before {
@@ -384,33 +382,32 @@
   justify-content: center;
 
   width: 100%;
-  min-height: 56px;
+  min-height: 54px;
 
-  padding: 16px 28px;
+  padding: 15px 28px;
 
   color: #ffffff;
 
   background: linear-gradient(
     135deg,
-    #7257ff 0%,
-    #5540d8 100%
+    var(--color-primary) 0%,
+    var(--color-primary-dark) 100%
   );
 
-  border: 1px solid rgba(160, 145, 255, 0.35);
-  border-radius: 12px;
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  border-radius: var(--radius-md);
 
   font-size: 16px;
   font-weight: 750;
 
   cursor: pointer;
 
-  box-shadow:
-    0 8px 22px rgba(72, 53, 190, 0.25);
+  box-shadow: var(--shadow-primary);
 
   transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease,
-    filter 0.2s ease;
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    filter var(--transition-fast);
 }
 
 .config-save-button:hover:not(:disabled) {
@@ -418,8 +415,7 @@
 
   filter: brightness(1.08);
 
-  box-shadow:
-    0 12px 28px rgba(72, 53, 190, 0.35);
+  box-shadow: 0 12px 28px var(--color-primary-glow);
 }
 
 .config-save-button:active:not(:disabled) {
@@ -563,9 +559,9 @@
   width: 42px;
   height: 42px;
 
-  border: 4px solid rgba(255, 255, 255, 0.1);
+  border: 4px solid var(--border-subtle);
 
-  border-top-color: #7257ff;
+  border-top-color: var(--color-primary);
 
   border-radius: 50%;
 
@@ -584,7 +580,7 @@
 
 @media (max-width: 900px) {
   .configuracoes-page {
-    padding: 32px 28px 50px;
+    padding: 0 0 32px;
   }
 
   .configuracoes-container {
@@ -594,7 +590,7 @@
 
 @media (max-width: 650px) {
   .configuracoes-page {
-    padding: 24px 16px 40px;
+    padding: 0 0 28px;
   }
 
   .configuracoes-header h1 {
@@ -645,7 +641,7 @@
 
 @media (max-width: 430px) {
   .configuracoes-page {
-    padding: 20px 12px 35px;
+    padding: 0 0 24px;
   }
 
   .config-card {
