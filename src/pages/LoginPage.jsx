@@ -129,17 +129,6 @@ function LoginPage() {
             </div>
           </div>
 
-          <div className="mb-2">
-            <label className="form-label">Senha</label>
-
-            <input
-              type="password"
-              className="form-control"
-              placeholder="Digite sua senha"
-              value={senha}
-              onChange={(e) => setSenha(e.target.value)}
-              required
-            />
           <div className="auth-field">
             <label className="auth-label">Senha</label>
             <div className="auth-input-wrapper">
@@ -155,10 +144,10 @@ function LoginPage() {
             </div>
           </div>
 
-          <div className="text-end mb-3">
+          <div className="auth-forgot-wrap">
             <Link
               to="/recuperar-senha"
-              className="text-decoration-none"
+              className="auth-forgot-link"
             >
               Esqueceu sua senha?
             </Link>

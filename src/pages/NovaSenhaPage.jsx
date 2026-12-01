@@ -1,11 +1,10 @@
-
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import LogoUniversus from "../components/LogoUniversus";
+import "../styles/auth.css";
 
 function NovaSenhaPage() {
-  const navigate = useNavigate();
-
   const [senha, setSenha] = useState("");
   const [confirmarSenha, setConfirmarSenha] = useState("");
   const [erro, setErro] = useState("");
@@ -92,44 +91,46 @@ function NovaSenhaPage() {
   }
 
   return (
-    <div className="container vh-100 d-flex justify-content-center align-items-center">
-      <div
-        className="card shadow-lg p-4"
-        style={{
-          width: "430px",
-          borderRadius: "20px",
-          zIndex: 10,
-          position: "relative",
-        }}
-      >
-        <h2 className="text-center mb-2">Nova senha</h2>
+    <div className="auth-page">
+      <div className="auth-glow auth-glow-purple" />
+      <div className="auth-glow auth-glow-gold" />
 
-        <p className="text-center text-secondary mb-4">
+      <div className="auth-box">
+        <LogoUniversus variante="hero" />
+
+        <h2 className="auth-title">Nova senha</h2>
+        <p className="auth-subtitle">
           Cadastre uma nova senha para sua conta do Universus.
         </p>
 
         {verificando && (
-          <div className="alert alert-info text-center">
-            Verificando link de recuperação...
+          <div className="auth-alert auth-alert-info">
+            <span className="auth-btn-spinner" />
+            <span>Verificando link de recuperação...</span>
           </div>
         )}
 
         {erro && (
-          <div className="alert alert-danger">
+          <div className="auth-error">
+            <i className="fas fa-exclamation-circle" />
             {erro}
           </div>
         )}
 
         {concluido && (
           <>
-            <div className="alert alert-success">
-              Sua senha foi alterada com sucesso!
-              <br />
-              <br />
-              Agora você pode entrar no Universus utilizando sua nova senha.
+            <div className="auth-alert auth-alert-success">
+              <i className="fas fa-check-circle mt-1" />
+              <div>
+                Sua senha foi alterada com sucesso!
+                <br />
+                <br />
+                Agora você pode entrar no Universus utilizando sua nova senha.
+              </div>
             </div>
 
-            <Link to="/" className="btn btn-primary w-100">
+            <Link to="/" className="auth-btn-primary">
+              <i className="fas fa-sign-in-alt" />
               Voltar para o login
             </Link>
           </>
@@ -137,70 +138,82 @@ function NovaSenhaPage() {
 
         {!verificando && !concluido && !sessaoValida && (
           <>
-            <div className="alert alert-warning">
-              Este link de recuperação é inválido ou expirou.
-              Solicite um novo link para continuar.
+            <div className="auth-alert auth-alert-warning">
+              <i className="fas fa-exclamation-triangle mt-1" />
+              <div>
+                Este link de recuperação é inválido ou expirou.
+                Solicite um novo link para continuar.
+              </div>
             </div>
 
-            <Link
-              to="/recuperar-senha"
-              className="btn btn-primary w-100"
-            >
+            <Link to="/recuperar-senha" className="auth-btn-primary">
+              <i className="fas fa-envelope" />
               Solicitar novo link
             </Link>
           </>
         )}
 
         {!verificando && !concluido && sessaoValida && (
-          <form onSubmit={handleAlterarSenha}>
-            <div className="mb-3">
-              <label className="form-label">Nova senha</label>
-
-              <input
-                type="password"
-                className="form-control"
-                placeholder="Digite sua nova senha"
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-                minLength={6}
-                required
-              />
-
-              <small className="text-secondary">
+          <form onSubmit={handleAlterarSenha} className="auth-form">
+            <div className="auth-field">
+              <label className="auth-label">Nova senha</label>
+              <div className="auth-input-wrapper">
+                <i className="fas fa-lock auth-input-icon" />
+                <input
+                  type="password"
+                  className="auth-input"
+                  placeholder="Digite sua nova senha"
+                  value={senha}
+                  onChange={(e) => setSenha(e.target.value)}
+                  minLength={6}
+                  required
+                />
+              </div>
+              <span className="auth-helper">
                 A senha deve ter pelo menos 6 caracteres.
-              </small>
+              </span>
             </div>
 
-            <div className="mb-4">
-              <label className="form-label">
-                Confirmar nova senha
-              </label>
-
-              <input
-                type="password"
-                className="form-control"
-                placeholder="Digite novamente sua senha"
-                value={confirmarSenha}
-                onChange={(e) => setConfirmarSenha(e.target.value)}
-                minLength={6}
-                required
-              />
+            <div className="auth-field">
+              <label className="auth-label">Confirmar nova senha</label>
+              <div className="auth-input-wrapper">
+                <i className="fas fa-lock auth-input-icon" />
+                <input
+                  type="password"
+                  className="auth-input"
+                  placeholder="Digite novamente sua senha"
+                  value={confirmarSenha}
+                  onChange={(e) => setConfirmarSenha(e.target.value)}
+                  minLength={6}
+                  required
+                />
+              </div>
             </div>
 
             <button
               type="submit"
-              className="btn btn-primary w-100"
+              className="auth-btn-primary"
               disabled={loading}
             >
-              {loading ? "Salvando..." : "Alterar senha"}
+              {loading ? (
+                <>
+                  <span className="auth-btn-spinner" />
+                  Salvando...
+                </>
+              ) : (
+                <>
+                  <i className="fas fa-check" />
+                  Alterar senha
+                </>
+              )}
             </button>
           </form>
         )}
 
         {!concluido && (
-          <div className="text-center mt-4">
-            <Link to="/" className="text-decoration-none">
-              <i className="fas fa-arrow-left me-2"></i>
+          <div className="auth-back-wrap">
+            <Link to="/" className="auth-back-link">
+              <i className="fas fa-arrow-left" />
               Voltar para o login
             </Link>
           </div>

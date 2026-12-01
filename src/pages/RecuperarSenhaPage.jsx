@@ -1,7 +1,8 @@
-
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import LogoUniversus from "../components/LogoUniversus";
+import "../styles/auth.css";
 
 function RecuperarSenhaPage() {
   const [email, setEmail] = useState("");
@@ -43,59 +44,71 @@ function RecuperarSenhaPage() {
   }
 
   return (
-    <div className="container vh-100 d-flex justify-content-center align-items-center">
-      <div
-        className="card shadow-lg p-4"
-        style={{
-          width: "430px",
-          borderRadius: "20px",
-          zIndex: 10,
-          position: "relative",
-        }}
-      >
-        <h2 className="text-center mb-2">Recuperar senha</h2>
+    <div className="auth-page">
+      <div className="auth-glow auth-glow-purple" />
+      <div className="auth-glow auth-glow-gold" />
 
-        <p className="text-center text-secondary mb-4">
+      <div className="auth-box">
+        <LogoUniversus variante="hero" />
+
+        <h2 className="auth-title">Recuperar senha</h2>
+        <p className="auth-subtitle">
           Informe seu e-mail para receber as instruções de recuperação.
         </p>
 
         {erro && (
-          <div className="alert alert-danger">
+          <div className="auth-error">
+            <i className="fas fa-exclamation-circle" />
             {erro}
           </div>
         )}
 
         {sucesso && (
-          <div className="alert alert-success">
-            Se o e-mail estiver cadastrado, você receberá uma mensagem
-            com as instruções para redefinir sua senha.
-            <br />
-            <br />
-            Verifique também a caixa de spam.
+          <div className="auth-alert auth-alert-success">
+            <i className="fas fa-check-circle mt-1" />
+            <div>
+              Se o e-mail estiver cadastrado, você receberá uma mensagem
+              com as instruções para redefinir sua senha.
+              <br />
+              <br />
+              Verifique também a caixa de spam.
+            </div>
           </div>
         )}
 
         {!sucesso && (
-          <form onSubmit={handleRecuperarSenha}>
-            <div className="mb-4">
-              <label className="form-label">E-mail</label>
-
-              <input
-                type="email"
-                className="form-control"
-                placeholder="Digite seu e-mail cadastrado"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
+          <form onSubmit={handleRecuperarSenha} className="auth-form">
+            <div className="auth-field">
+              <label className="auth-label">E-mail</label>
+              <div className="auth-input-wrapper">
+                <i className="fas fa-envelope auth-input-icon" />
+                <input
+                  type="email"
+                  className="auth-input"
+                  placeholder="Digite seu e-mail cadastrado"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
             </div>
 
             <button
               type="submit"
-              className="btn btn-primary w-100"
+              className="auth-btn-primary"
               disabled={loading}
             >
-              {loading ? "Enviando..." : "Enviar link de recuperação"}
+              {loading ? (
+                <>
+                  <span className="auth-btn-spinner" />
+                  Enviando...
+                </>
+              ) : (
+                <>
+                  <i className="fas fa-paper-plane" />
+                  Enviar link de recuperação
+                </>
+              )}
             </button>
           </form>
         )}
@@ -103,19 +116,20 @@ function RecuperarSenhaPage() {
         {sucesso && (
           <button
             type="button"
-            className="btn btn-primary w-100"
+            className="auth-btn-primary"
             onClick={() => {
               setSucesso(false);
               setEmail("");
             }}
           >
+            <i className="fas fa-redo" />
             Enviar para outro e-mail
           </button>
         )}
 
-        <div className="text-center mt-4">
-          <Link to="/" className="text-decoration-none">
-            <i className="fas fa-arrow-left me-2"></i>
+        <div className="auth-back-wrap">
+          <Link to="/" className="auth-back-link">
+            <i className="fas fa-arrow-left" />
             Voltar para o login
           </Link>
         </div>

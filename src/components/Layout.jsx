@@ -16,7 +16,9 @@ function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { usuario, perfil, carregando, setPerfil } = usePerfil();
-  const [sidebarAberta, setSidebarAberta] = useState(false);
+  // Guarda a rota em que o menu mobile foi aberto: ao trocar de rota, fecha automaticamente sem setState em useEffect.
+  const [rotaMenu, setRotaMenu] = useState(null);
+  const sidebarAberta = rotaMenu === location.pathname;
 
   // Sem sessão não existe dado nenhum para mostrar: volta para o login.
   useEffect(() => {
@@ -24,11 +26,6 @@ function Layout() {
       navigate("/", { replace: true });
     }
   }, [carregando, usuario, navigate]);
-
-  // Fecha o menu lateral em telas menores ao trocar de página.
-  useEffect(() => {
-    setSidebarAberta(false);
-  }, [location.pathname]);
 
   async function handleLogout() {
     try {
@@ -45,12 +42,12 @@ function Layout() {
   return (
     <>
       <div id="wrapper">
-        <Sidebar aberta={sidebarAberta} aoFechar={() => setSidebarAberta(false)} />
+        <Sidebar aberta={sidebarAberta} aoFechar={() => setRotaMenu(null)} />
 
         {sidebarAberta && (
           <div
             className="sidebar-backdrop"
-            onClick={() => setSidebarAberta(false)}
+            onClick={() => setRotaMenu(null)}
             aria-hidden="true"
           />
         )}
@@ -59,7 +56,11 @@ function Layout() {
           <Topbar
             onLogout={handleLogout}
             perfil={perfil}
-            onToggleSidebar={() => setSidebarAberta((atual) => !atual)}
+            onToggleSidebar={() =>
+              setRotaMenu((atual) =>
+                atual === location.pathname ? null : location.pathname
+              )
+            }
           />
 
           <main className="page-content" id="content">
