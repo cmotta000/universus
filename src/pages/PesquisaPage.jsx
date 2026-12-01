@@ -43,7 +43,7 @@ function PesquisaPage() {
         let consulta = supabase
           .from("quizzes")
           .select(
-            "id, title, description, category, subcategoria, difficulty, qtd_perguntas, access_code, profiles(name)"
+            "id, title, description, category, subcategoria, difficulty, qtd_perguntas, access_code, profiles!quizzes_creator_id_fkey(name)"
           )
           .eq("visibilidade", "publico")
           .order("created_at", { ascending: false })
