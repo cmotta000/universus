@@ -1,0 +1,3 @@
+# Alternativa ao systemd timer: backup diário às 03:30 (horário do servidor).
+# Instale com: crontab -e  (usuário com acesso ao docker)
+30 3 * * * BACKUP_CONFIG=/etc/universus/backup.env /opt/universus/docker/scripts/backup.sh >> /var/log/universus-backup.log 2>&1
