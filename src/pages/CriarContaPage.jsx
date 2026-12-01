@@ -7,6 +7,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import { mensagemErroAuth } from "../lib/errosAuth";
 import LogoUniversus from "../components/LogoUniversus";
 import "../styles/auth.css";
 
@@ -62,14 +63,13 @@ function CriarContaPage() {
       if (error) throw error;
 
       if (!data.session) {
-        alert("Conta criada! Verifique seu e-mail para confirmar a conta.");
-        navigate("/");
+        navigate("/verifique-email", { state: { email, enviado: true } });
         return;
       }
 
       navigate("/dashboard");
     } catch (err) {
-      setErro(err.message);
+      setErro(mensagemErroAuth(err, "Não foi possível criar a conta."));
     } finally {
       setLoading(false);
     }
@@ -92,7 +92,7 @@ function CriarContaPage() {
 
       if (error) throw error;
     } catch (err) {
-      setErro(err.message);
+      setErro(mensagemErroAuth(err, "Não foi possível entrar com o Google."));
     }
   }
 

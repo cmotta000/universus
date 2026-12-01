@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import { ehEmailNaoConfirmado, mensagemErroAuth } from "../lib/errosAuth";
 import LogoUniversus from "../components/LogoUniversus";
 import "../styles/auth.css";
 
@@ -32,12 +33,14 @@ function LoginPage() {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState("");
+  const [naoConfirmado, setNaoConfirmado] = useState(false);
   const [loading, setLoading] = useState(false);
 
   async function handleLogin(e) {
     e.preventDefault();
 
     setErro("");
+    setNaoConfirmado(false);
 
     if (!email || !senha) {
       setErro("Preencha e-mail e senha.");
@@ -56,18 +59,8 @@ function LoginPage() {
 
       navigate(destino, { replace: true });
     } catch (err) {
-      switch (err.message) {
-        case "Invalid login credentials":
-          setErro("E-mail ou senha inválidos.");
-          break;
-
-        case "Email not confirmed":
-          setErro("Confirme seu e-mail antes de fazer login.");
-          break;
-
-        default:
-          setErro(err.message);
-      }
+      setNaoConfirmado(ehEmailNaoConfirmado(err));
+      setErro(mensagemErroAuth(err, "Não foi possível entrar."));
     } finally {
       setLoading(false);
     }
@@ -89,7 +82,7 @@ function LoginPage() {
       if (error) throw error;
     } catch (err) {
       sessionStorage.removeItem(CHAVE_RETORNO);
-      setErro(err.message);
+      setErro(mensagemErroAuth(err, "Não foi possível entrar com o Google."));
     }
   }
 
@@ -110,6 +103,22 @@ function LoginPage() {
           <div className="auth-error">
             <i className="fas fa-exclamation-circle" />
             {erro}
+          </div>
+        )}
+
+        {naoConfirmado && (
+          <div className="auth-alert auth-alert-info">
+            <i className="fas fa-envelope mt-1" />
+            <div>
+              Não recebeu o e-mail?{" "}
+              <Link
+                to="/verifique-email"
+                state={{ email }}
+                className="auth-link auth-link-purple"
+              >
+                Reenviar confirmação ou digitar o código
+              </Link>
+            </div>
           </div>
         )}
 

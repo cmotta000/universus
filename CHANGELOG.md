@@ -2,6 +2,18 @@
 
 Registre aqui as mudanças relevantes por sprint ou marco avaliativo.
 
+## E-mails do Auth em PT-BR e confirmação por clique
+
+- Templates em `supabase/templates/` (confirmação, recuperação, troca de e-mail,
+  convite, link de acesso, reautenticação) com a identidade do Universus, ligados no
+  `supabase/config.toml` e no `compose.yaml` (servidos pelo Kong na porta interna 8088).
+- Links com `token_hash` para a nova página `/auth/confirmar`, que só usa o token no
+  clique: resiste a antivírus que abrem o link e funciona em outro aparelho.
+- Nova página `/verifique-email`: código de 6 dígitos e reenvio com contagem regressiva.
+  Substitui o `alert()` após o cadastro; o login com e-mail não confirmado leva até ela.
+- `src/lib/errosAuth.js`: mensagens de erro do Auth em português nas telas de login,
+  cadastro, recuperação e nova senha; links expirados mostram o motivo no callback.
+
 ## Backup agendado com retenção (issue #104, PBI #89)
 
 - `docker/scripts/backup.sh`: `pg_dump -Fc`, tar da config do banco e do Storage,

@@ -10,6 +10,8 @@ import CriarContaPage from "./pages/CriarContaPage";
 import RecuperarSenhaPage from "./pages/RecuperarSenhaPage";
 import NovaSenhaPage from "./pages/NovaSenhaPage";
 import AuthCallback from "./pages/AuthCallback";
+import ConfirmarEmailPage from "./pages/ConfirmarEmailPage";
+import VerifiqueEmailPage from "./pages/VerifiqueEmailPage";
 
 // Dashboard
 import HomePage from "./pages/HomePage";
@@ -54,6 +56,16 @@ export const router = createBrowserRouter([
   path: "/nova-senha",
   element: <NovaSenhaPage />,
 },
+
+  // Links dos e-mails do Auth (supabase/templates)
+  {
+    path: "/auth/confirmar",
+    element: <ConfirmarEmailPage />,
+  },
+  {
+    path: "/verifique-email",
+    element: <VerifiqueEmailPage />,
+  },
 
   // Callback do Google OAuth
   {

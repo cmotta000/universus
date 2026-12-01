@@ -1,6 +1,7 @@
-import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import { erroAuthDaUrl, mensagemErroAuth } from "../lib/errosAuth";
 import LogoUniversus from "../components/LogoUniversus";
 import "../styles/auth.css";
 
@@ -20,8 +21,16 @@ function obterDestinoSeguro(destino) {
 
 function AuthCallback() {
   const navigate = useNavigate();
+  // Link expirado/já usado ou login cancelado: o Auth devolve o erro na URL.
+  // Lido no primeiro render, antes de o supabase-js limpar o hash.
+  const [erroUrl] = useState(() => erroAuthDaUrl());
 
   useEffect(() => {
+    if (erroUrl) {
+      sessionStorage.removeItem(CHAVE_RETORNO);
+      return undefined;
+    }
+
     let ativo = true;
 
     async function finalizarLogin() {
@@ -68,7 +77,38 @@ function AuthCallback() {
     return () => {
       ativo = false;
     };
-  }, [navigate]);
+  }, [navigate, erroUrl]);
+
+  if (erroUrl) {
+    return (
+      <div className="auth-page">
+        <div className="auth-glow auth-glow-purple" />
+        <div className="auth-glow auth-glow-gold" />
+
+        <div className="auth-box">
+          <LogoUniversus variante="hero" />
+          <h2 className="auth-title">Não foi possível entrar</h2>
+
+          <div className="auth-error">
+            <i className="fas fa-exclamation-circle" />
+            {mensagemErroAuth(erroUrl, "O link não é mais válido.")}
+          </div>
+
+          <Link to="/verifique-email" className="auth-btn-primary">
+            <i className="fas fa-paper-plane" />
+            Reenviar e-mail de confirmação
+          </Link>
+
+          <div className="auth-back-wrap">
+            <Link to="/" className="auth-back-link">
+              <i className="fas fa-arrow-left" />
+              Voltar para o login
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="auth-page">

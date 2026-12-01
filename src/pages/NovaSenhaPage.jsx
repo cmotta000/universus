@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import { erroAuthDaUrl, mensagemErroAuth } from "../lib/errosAuth";
 import LogoUniversus from "../components/LogoUniversus";
 import "../styles/auth.css";
 
 function NovaSenhaPage() {
+  const location = useLocation();
+  const convite = location.state?.origem === "invite";
+  // Links antigos (template padrão) devolvem o erro na URL.
+  const [erroLink] = useState(() => erroAuthDaUrl());
   const [senha, setSenha] = useState("");
   const [confirmarSenha, setConfirmarSenha] = useState("");
   const [erro, setErro] = useState("");
@@ -83,7 +88,7 @@ function NovaSenhaPage() {
       setSessaoValida(false);
     } catch (err) {
       setErro(
-        err.message || "Não foi possível atualizar sua senha."
+        mensagemErroAuth(err, "Não foi possível atualizar sua senha.")
       );
     } finally {
       setLoading(false);
@@ -98,9 +103,11 @@ function NovaSenhaPage() {
       <div className="auth-box">
         <LogoUniversus variante="hero" />
 
-        <h2 className="auth-title">Nova senha</h2>
+        <h2 className="auth-title">{convite ? "Crie sua senha" : "Nova senha"}</h2>
         <p className="auth-subtitle">
-          Cadastre uma nova senha para sua conta do Universus.
+          {convite
+            ? "Escolha a senha que você vai usar para entrar no Universus."
+            : "Cadastre uma nova senha para sua conta do Universus."}
         </p>
 
         {verificando && (
@@ -141,8 +148,9 @@ function NovaSenhaPage() {
             <div className="auth-alert auth-alert-warning">
               <i className="fas fa-exclamation-triangle mt-1" />
               <div>
-                Este link de recuperação é inválido ou expirou.
-                Solicite um novo link para continuar.
+                {erroLink
+                  ? mensagemErroAuth(erroLink)
+                  : "Este link de recuperação é inválido ou expirou. Solicite um novo link para continuar."}
               </div>
             </div>
 

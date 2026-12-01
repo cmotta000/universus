@@ -75,6 +75,19 @@ services:
       GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
       GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
       GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
+      # Templates PT-BR de supabase/templates, servidos pelo Kong só na rede interna.
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://kong:8088/email/confirmation.html
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirme seu e-mail no Universus
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://kong:8088/email/recovery.html
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: Redefinir sua senha do Universus
+      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://kong:8088/email/magic_link.html
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: Seu link de acesso ao Universus
+      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: http://kong:8088/email/email_change.html
+      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: Confirme a troca de e-mail no Universus
+      GOTRUE_MAILER_TEMPLATES_INVITE: http://kong:8088/email/invite.html
+      GOTRUE_MAILER_SUBJECTS_INVITE: Você foi convidado para o Universus
+      GOTRUE_MAILER_TEMPLATES_REAUTHENTICATION: http://kong:8088/email/reauthentication.html
+      GOTRUE_MAILER_SUBJECTS_REAUTHENTICATION: Seu código de confirmação do Universus
     healthcheck:
       test: [CMD, wget, --quiet, --spider, http://127.0.0.1:9999/health]
       interval: 5s
@@ -216,11 +229,14 @@ services:
       KONG_NGINX_PROXY_PROXY_BUFFER_SIZE: 160k
       KONG_NGINX_PROXY_PROXY_BUFFERS: 64 160k
       KONG_NGINX_HTTP_CLIENT_MAX_BODY_SIZE: 20m
+      KONG_NGINX_HTTP_INCLUDE: /config/email-templates.conf
       ANON_KEY: ${ANON_KEY:?Required}
       SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY:?Required}
     entrypoint: [/bin/sh, /config/kong-entrypoint.sh]
     volumes:
       - ./docker/kong.yml:/config/kong.yml:ro,z
+      - ./docker/kong-email-templates.conf:/config/email-templates.conf:ro,z
+      - ./supabase/templates:/email-templates:ro,z
       - ./docker/kong-entrypoint.sh:/config/kong-entrypoint.sh:ro,z
     healthcheck:
       test: [CMD, kong, health]

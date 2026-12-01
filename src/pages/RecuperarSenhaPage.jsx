@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import { mensagemErroAuth } from "../lib/errosAuth";
 import LogoUniversus from "../components/LogoUniversus";
 import "../styles/auth.css";
 
@@ -36,7 +37,7 @@ function RecuperarSenhaPage() {
       setSucesso(true);
     } catch (err) {
       setErro(
-        err.message || "Não foi possível enviar o e-mail de recuperação."
+        mensagemErroAuth(err, "Não foi possível enviar o e-mail de recuperação.")
       );
     } finally {
       setLoading(false);

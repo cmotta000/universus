@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Seu link de acesso</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f2fb;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f1d3a;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Use este link para entrar no Universus.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f2fb;padding:32px 12px;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e4def7;">
+<tr><td style="background:#0a0b20;padding:24px 32px;text-align:center;">
+<span style="font-size:22px;font-weight:800;letter-spacing:3px;color:#f6c23e;">UNIVERSUS</span>
+</td></tr>
+<tr><td style="padding:32px 32px 8px 32px;font-size:15px;line-height:1.6;">
+<p style="margin:0 0 16px 0;font-weight:700;">{{ if .Data.nome }}Olá, {{ .Data.nome }}!{{ else }}Olá!{{ end }}</p>
+<p style="margin:0 0 8px 0;">Use o botão abaixo para entrar no Universus.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0;"><tr><td style="border-radius:10px;background:#7c3aed;">
+<a href="{{ .SiteURL }}/auth/confirmar?token_hash={{ .TokenHash }}&amp;type=email" style="display:inline-block;padding:14px 28px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">Entrar no Universus</a>
+</td></tr></table>
+<p style="margin:0 0 16px 0;font-size:13px;color:#77738f;">Se o botão não funcionar, copie e cole este endereço no navegador:<br>
+<a href="{{ .SiteURL }}/auth/confirmar?token_hash={{ .TokenHash }}&amp;type=email" style="color:#7c3aed;word-break:break-all;">{{ .SiteURL }}/auth/confirmar?token_hash={{ .TokenHash }}&amp;type=email</a></p>
+<p style="margin:0 0 8px 0;">Ou digite este código:</p>
+<p style="margin:0 0 20px 0;font-size:28px;font-weight:800;letter-spacing:6px;color:#0a0b20;">{{ .Token }}</p>
+</td></tr>
+<tr><td style="padding:16px 32px 28px 32px;font-size:12px;line-height:1.5;color:#77738f;border-top:1px solid #eeeaf8;">
+Você recebeu esta mensagem porque este endereço foi usado no Universus.
+Se não foi você, ignore o e-mail: nada muda na sua conta.
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

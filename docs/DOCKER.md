@@ -85,6 +85,26 @@ Mailpit. Para gerar e classificar questões, acrescente sua
 docker compose --env-file .env.docker up -d --force-recreate functions
 ```
 
+### E-mails do Auth
+
+Os e-mails de confirmação, recuperação de senha, troca de e-mail, convite,
+link de acesso e reautenticação usam os templates em PT-BR de
+`supabase/templates/`. O Kong os serve na porta interna `8088` (não
+publicada; `docker/kong-email-templates.conf`) e o GoTrue os busca por
+`GOTRUE_MAILER_TEMPLATES_*`; os assuntos ficam em `GOTRUE_MAILER_SUBJECTS_*`.
+Os mesmos arquivos valem para `npm run db:start` e, no Supabase Cloud, são
+enviados com `supabase config push` (seções `[auth.email.template.*]` do
+`supabase/config.toml`).
+
+Os links apontam para `SITE_URL/auth/confirmar?token_hash=...&type=...`.
+A página só chama `verifyOtp` quando a pessoa clica no botão, de modo que
+antivírus e filtros que abrem o link antes não gastam o token, e funciona
+em qualquer navegador ou aparelho. O e-mail de confirmação também traz o
+código de 6 dígitos, aceito em `/verifique-email`. Ao editar um template,
+mantenha `{{ .SiteURL }}`, `{{ .TokenHash }}` e o `type` do link. Para ver
+os e-mails localmente, use `ENABLE_EMAIL_AUTOCONFIRM=false`, recrie `auth`
+e abra o Mailpit.
+
 Sem a chave, as duas Edge Functions respondem com erro de configuração e
 as demais funcionalidades continuam disponíveis. O runtime exige JWT nas
 duas funções; `OPTIONS` atende o preflight CORS.
