@@ -1,15 +1,16 @@
 // src/components/Topbar.jsx
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Avatar from "./Avatar";
 import "../styles/topbar.css";
 
-function Topbar({ onLogout, perfil }) {
+function Topbar({ onLogout, perfil, onToggleSidebar }) {
   const navigate = useNavigate();
 
   const [open, setOpen] = useState(false);
   const [busca, setBusca] = useState("");
+  const profileRef = useRef(null);
 
   const nome = perfil?.name ?? "Jogador";
   const ehProfessor = perfil?.role === "professor";
@@ -26,6 +27,19 @@ function Topbar({ onLogout, perfil }) {
     boca: 1,
   };
 
+  useEffect(() => {
+    if (!open) return undefined;
+
+    function aoClicarFora(evento) {
+      if (profileRef.current && !profileRef.current.contains(evento.target)) {
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", aoClicarFora);
+    return () => document.removeEventListener("mousedown", aoClicarFora);
+  }, [open]);
+
   function pesquisar(e) {
     e.preventDefault();
 
@@ -34,42 +48,57 @@ function Topbar({ onLogout, perfil }) {
 
   return (
     <header className="topbar">
-      <form className="topbar-search" onSubmit={pesquisar}>
-        <input
-          type="text"
-          placeholder="Pesquisar quizzes..."
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-        />
-      </form>
+      <div className="topbar-left">
+        <button
+          type="button"
+          className="topbar-menu-btn"
+          onClick={onToggleSidebar}
+          aria-label="Abrir menu de navegação"
+        >
+          <i className="fas fa-bars" />
+        </button>
+
+        <form className="topbar-search" onSubmit={pesquisar}>
+          <i className="fas fa-search topbar-search-icon" aria-hidden="true" />
+          <input
+            type="text"
+            placeholder="Pesquisar quizzes..."
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </form>
+      </div>
 
       <div className="topbar-right">
         {ehProfessor ? (
-          <Link to="/dashboard/criar-quiz" className="enter-room-btn">
-            ➕ Criar Quiz
+          <Link to="/dashboard/criar-quiz" className="enter-room-btn" title="Criar Quiz">
+            <i className="fas fa-plus" />
+            <span>Criar Quiz</span>
           </Link>
         ) : (
-          <Link to="/dashboard/entrar-sala" className="enter-room-btn">
-            🎮 Entrar em Sala
+          <Link to="/dashboard/entrar-sala" className="enter-room-btn" title="Entrar em Sala">
+            <i className="fas fa-gamepad" />
+            <span>Entrar em Sala</span>
           </Link>
         )}
 
-        <div className="profile">
+        <div className="profile" ref={profileRef}>
           <button
             type="button"
             className="profile-button"
             onClick={() => setOpen((atual) => !atual)}
+            aria-expanded={open}
           >
             {ehProfessor ? (
               <img src={avatar} alt="Avatar do professor" />
             ) : (
               <Avatar
                 configuracao={configuracaoAvatar}
-                tamanho={40}
+                tamanho={36}
               />
             )}
 
-            <span>{nome}</span>
+            <span className="profile-name">{nome}</span>
 
             <i className="fas fa-chevron-down"></i>
           </button>

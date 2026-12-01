@@ -2,6 +2,17 @@
 
 Registre aqui as mudanças relevantes por sprint ou marco avaliativo.
 
+## Backup agendado com retenção (issue #104, PBI #89)
+
+- `docker/scripts/backup.sh`: `pg_dump -Fc`, tar da config do banco e do Storage,
+  `.env` privado e config do repositório em `backups/universus-<data UTC>/`, com
+  `SHA256SUMS`, validação do dump, `flock` e retenção local (`BACKUP_RETENTION_DAYS`,
+  `BACKUP_KEEP_MIN`).
+- Cópia fora da VPS por `rclone` (com retenção remota) ou `rsync`.
+- Agendamento diário: `docker/backup/universus-backup.{service,timer}` e
+  `crontab.example`; configuração em `docker/backup/backup.env.example`.
+- `docs/DOCKER.md`: seção "Backup agendado". `backups/` no `.gitignore`.
+
 ## Compartilhamento entre professores (ADR 0006, issue #51)
 
 O dono compartilha um **quiz** com outro professor pelo e-mail. O colega abre salas com
