@@ -7,6 +7,8 @@ import RotaProtegida from "./components/RotaProtegida";
 // Autenticação
 import LoginPage from "./pages/LoginPage";
 import CriarContaPage from "./pages/CriarContaPage";
+import RecuperarSenhaPage from "./pages/RecuperarSenhaPage";
+import NovaSenhaPage from "./pages/NovaSenhaPage";
 import AuthCallback from "./pages/AuthCallback";
 
 // Dashboard
@@ -43,6 +45,15 @@ export const router = createBrowserRouter([
     path: "/criar-conta",
     element: <CriarContaPage />,
   },
+
+  {
+  path: "/recuperar-senha",
+  element: <RecuperarSenhaPage />,
+},
+{
+  path: "/nova-senha",
+  element: <NovaSenhaPage />,
+},
 
   // Callback do Google OAuth
   {
