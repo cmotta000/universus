@@ -317,14 +317,12 @@ function CriarQuizPage() {
       <div className="row justify-content-center">
         <div className="col-12 col-xl-10">
           <div
-            className="card border-0"
+            className="u-panel p-4 p-md-5"
             style={{
-              background: "rgba(255,255,255,0.02)",
-              border: "1px solid rgba(255,255,255,.08)",
               overflow: "visible",
             }}
           >
-            <div className="card-body p-5">
+            <div>
               <h2 className="fw-bold mb-1 text-white">
                 🚀 Criar Quiz
               </h2>
@@ -548,15 +546,13 @@ function CriarQuizPage() {
                 {perguntas.map((item, indice) => (
                   <div
                     key={indice}
-                    className="card border-0 mb-4"
+                    className="u-panel mb-4 p-4"
                     style={{
-                      background: "rgba(255,255,255,.03)",
-                      border:
-                        "1px solid rgba(255,255,255,.08)",
-                      borderRadius: "16px",
+                      background: "rgba(255, 255, 255, 0.03)",
+                      border: "1px solid rgba(255, 255, 255, 0.12)",
                     }}
                   >
-                    <div className="card-body">
+                    <div>
                       <div className="d-flex justify-content-between align-items-center mb-3">
                         <h4 className="mb-0 text-white">
                           Pergunta {indice + 1}
@@ -730,15 +726,10 @@ function CriarQuizPage() {
                 <div className="text-end">
                   <button
                     type="submit"
-                    className="btn btn-lg"
-                    style={{
-                      background: "#7C3AED",
-                      color: "#fff",
-                      border: "none",
-                    }}
+                    className="btn-universus btn-universus-primary btn-universus-lg"
                     disabled={salvando}
                   >
-                    {salvando ? "Salvando..." : "Salvar Quiz"}
+                    {salvando ? "Salvando..." : "🚀 Salvar Quiz"}
                   </button>
                 </div>
               </form>

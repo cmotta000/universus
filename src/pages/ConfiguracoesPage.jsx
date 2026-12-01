@@ -250,7 +250,7 @@ function ConfiguracoesPage() {
   // =========================================================
 
   return (
-    <main className="configuracoes-page">
+    <div className="configuracoes-page">
       <div className="configuracoes-container">
 
         {/* ===================================================
@@ -708,7 +708,7 @@ function ConfiguracoesPage() {
         </section>
 
       </div>
-    </main>
+    </div>
   );
 }
 

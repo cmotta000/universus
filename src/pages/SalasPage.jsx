@@ -567,7 +567,7 @@ function SalasPage() {
 
           <select
             id="turma-nova-sala"
-            className="form-select form-select-sm bg-dark text-white border-secondary"
+            className="form-select form-select-sm"
             style={{ maxWidth: "240px" }}
             value={turma}
             disabled={turmas.length === 0}

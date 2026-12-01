@@ -7,6 +7,8 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import LogoUniversus from "../components/LogoUniversus";
+import "../styles/auth.css";
 
 
 function CriarContaPage() {
@@ -23,159 +25,158 @@ function CriarContaPage() {
   const [loading, setLoading] = useState(false);
 
   async function handleCadastro(e) {
-  e.preventDefault();
+    e.preventDefault();
 
-  setErro("");
+    setErro("");
 
-  if (!nome || !email || !senha || !confirmarSenha) {
-    setErro("Preencha todos os campos.");
-    return;
-  }
-
-  if (senha !== confirmarSenha) {
-    setErro("As senhas não coincidem.");
-    return;
-  }
-
-  if (senha.length < 6) {
-    setErro("A senha deve possuir pelo menos 6 caracteres.");
-    return;
-  }
-
-  try {
-    setLoading(true);
-
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password: senha,
-      options: {
-        data: {
-          nome,
-          tipo,
-        },
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
-
-    if (error) throw error;
-
-    if (!data.session) {
-      alert("Conta criada! Verifique seu e-mail para confirmar a conta.");
-      navigate("/");
+    if (!nome || !email || !senha || !confirmarSenha) {
+      setErro("Preencha todos os campos.");
       return;
     }
 
-    navigate("/dashboard");
-  } catch (err) {
-    setErro(err.message);
-  } finally {
-    setLoading(false);
+    if (senha !== confirmarSenha) {
+      setErro("As senhas não coincidem.");
+      return;
+    }
+
+    if (senha.length < 6) {
+      setErro("A senha deve possuir pelo menos 6 caracteres.");
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password: senha,
+        options: {
+          data: {
+            nome,
+            tipo,
+          },
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+
+      if (error) throw error;
+
+      if (!data.session) {
+        alert("Conta criada! Verifique seu e-mail para confirmar a conta.");
+        navigate("/");
+        return;
+      }
+
+      navigate("/dashboard");
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setLoading(false);
+    }
   }
-}
 
   async function handleGoogleLogin() {
-  try {
-    setErro("");
+    try {
+      setErro("");
 
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-        queryParams: {
-          access_type: "offline",
-          prompt: "consent",
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+          queryParams: {
+            access_type: "offline",
+            prompt: "consent",
+          },
         },
-      },
-    });
+      });
 
-    if (error) throw error;
-  } catch (err) {
-    setErro(err.message);
+      if (error) throw error;
+    } catch (err) {
+      setErro(err.message);
+    }
   }
-}
+
+  const ehProfessor = tipo === "professor";
 
   return (
-    <>
-      <div className="container-fluid vh-100 d-flex justify-content-center align-items-center">
-        <div
-          className="card shadow-lg p-4"
-          style={{
-            width: "430px",
-            borderRadius: "20px",
-            backdropFilter: "blur(10px)",
-            zIndex: 10,
-            position: "relative",
-          }}
-        >
-          <h2 className="text-center mb-2">
-            {tipo === "professor"
-              ? "Cadastro de Professor"
-              : "Cadastro de Aluno"}
-          </h2>
+    <div className="auth-page">
+      <div className="auth-glow auth-glow-purple" />
+      <div className="auth-glow auth-glow-gold" />
 
-          <p className="text-center text-secondary mb-4">
-            Crie sua conta no Universus
-          </p>
+      <div className="auth-box">
+        {/* Badge de tipo */}
+        <div className={`auth-tipo-badge ${ehProfessor ? "auth-tipo-gold" : "auth-tipo-purple"}`}>
+          <i className={`fas ${ehProfessor ? "fa-chalkboard-teacher" : "fa-user-graduate"}`} />
+          {ehProfessor ? "Professor" : "Aluno"}
+        </div>
 
-          {erro && (
-            <div className="alert alert-danger">
-              {erro}
-            </div>
-          )}
+        {/* Logo oficial */}
+        <LogoUniversus variante="hero" />
 
-          <form onSubmit={handleCadastro}>
-            <div className="mb-3">
-              <label className="form-label">
-                Nome
-              </label>
+        <h2 className="auth-title">
+          {ehProfessor ? "Cadastro de Professor" : "Cadastro de Aluno"}
+        </h2>
+        <p className="auth-subtitle">Crie sua conta e comece a jornada</p>
 
+        {erro && (
+          <div className="auth-error">
+            <i className="fas fa-exclamation-circle" />
+            {erro}
+          </div>
+        )}
+
+        <form onSubmit={handleCadastro} className="auth-form">
+          <div className="auth-field">
+            <label className="auth-label">Nome</label>
+            <div className="auth-input-wrapper">
+              <i className="fas fa-user auth-input-icon" />
               <input
-                className="form-control"
+                className="auth-input"
                 type="text"
-                placeholder="Digite seu nome"
+                placeholder="Seu nome completo"
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
                 required
               />
             </div>
+          </div>
 
-            <div className="mb-3">
-              <label className="form-label">
-                E-mail
-              </label>
-
+          <div className="auth-field">
+            <label className="auth-label">E-mail</label>
+            <div className="auth-input-wrapper">
+              <i className="fas fa-envelope auth-input-icon" />
               <input
-                className="form-control"
+                className="auth-input"
                 type="email"
-                placeholder="Digite seu e-mail"
+                placeholder="seu@email.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
             </div>
+          </div>
 
-            <div className="mb-3">
-              <label className="form-label">
-                Senha
-              </label>
-
+          <div className="auth-field">
+            <label className="auth-label">Senha</label>
+            <div className="auth-input-wrapper">
+              <i className="fas fa-lock auth-input-icon" />
               <input
-                className="form-control"
+                className="auth-input"
                 type="password"
-                placeholder="Digite sua senha"
+                placeholder="Mínimo 6 caracteres"
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 required
               />
             </div>
+          </div>
 
-            <div className="mb-4">
-              <label className="form-label">
-                Confirmar senha
-              </label>
-
+          <div className="auth-field">
+            <label className="auth-label">Confirmar senha</label>
+            <div className="auth-input-wrapper">
+              <i className="fas fa-lock auth-input-icon" />
               <input
-                className="form-control"
+                className="auth-input"
                 type="password"
                 placeholder="Repita sua senha"
                 value={confirmarSenha}
@@ -183,51 +184,50 @@ function CriarContaPage() {
                 required
               />
             </div>
-
-            <button
-              className="btn btn-primary w-100"
-              type="submit"
-              disabled={loading}
-            >
-              {loading
-                ? "Criando conta..."
-                : `Criar conta como ${
-                    tipo === "professor"
-                      ? "Professor"
-                      : "Aluno"
-                  }`}
-            </button>
-          </form>
-
-          <div className="text-center my-4">
-            <span className="text-secondary">
-              ou
-            </span>
           </div>
 
           <button
-            className="btn btn-outline-dark w-100"
-            onClick={handleGoogleLogin}
+            className={`auth-btn-primary ${ehProfessor ? "auth-btn-gold" : ""}`}
+            type="submit"
+            disabled={loading}
           >
-            <i className="fab fa-google me-2"></i>
-            Continuar com Google
+            {loading ? (
+              <>
+                <span className="auth-btn-spinner" />
+                Criando conta...
+              </>
+            ) : (
+              <>
+                <i className="fas fa-rocket" />
+                Criar conta como {ehProfessor ? "Professor" : "Aluno"}
+              </>
+            )}
           </button>
+        </form>
 
-          <hr />
-
-          <p className="text-center mb-0">
-            Já possui uma conta?
-          </p>
-
-          <Link
-            to="/"
-            className="btn btn-outline-primary w-100 mt-3"
-          >
-            Entrar
-          </Link>
+        <div className="auth-divider">
+          <span>ou</span>
         </div>
+
+        <button
+          type="button"
+          className="auth-btn-google"
+          onClick={handleGoogleLogin}
+        >
+          <i className="fab fa-google" />
+          Continuar com Google
+        </button>
+
+        <div className="auth-separator" />
+
+        <p className="auth-footer-text">Já possui uma conta?</p>
+
+        <Link to="/" className="auth-link auth-link-purple" style={{ justifyContent: "center" }}>
+          <i className="fas fa-sign-in-alt" />
+          Fazer login
+        </Link>
       </div>
-    </>
+    </div>
   );
 }
 

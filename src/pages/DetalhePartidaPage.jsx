@@ -11,12 +11,7 @@ import {
   formatarTempo,
   meuDetalhePartida,
 } from "../lib/relatorios";
-
-const PAINEL = {
-  background: "rgba(255,255,255,.03)",
-  border: "1px solid rgba(255,255,255,.08)",
-  borderRadius: "20px",
-};
+import { PAINEL } from "../components/ui/formato";
 
 function DetalhePartidaPage() {
   const { salaId } = useParams();
