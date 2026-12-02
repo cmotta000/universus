@@ -9,7 +9,9 @@ name: Compose do orquestrador
 # docker-compose.yml usa) e tambem com :sha-<commit> (imutavel, para rollback).
 # PRs nunca publicam. Para republicar manualmente: Actions > "Compose do
 # orquestrador" > Run workflow > marque "publicar".
-# Exige os secrets DOCKERHUB_USERNAME e DOCKERHUB_TOKEN (escrita em luismotta19/*).
+# Exige os secrets DOCKERHUB_USERNAME e DOCKERHUB_TOKEN. O token precisa ser
+# um PAT com escopo "Read & Write" (read-only da "insufficient scopes" no push);
+# o passo "Confere permissao de push" valida isso antes do build.
 
 on:
   pull_request:
@@ -87,6 +89,16 @@ jobs:
       PUBLICAR: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publicar) }}
     steps:
       - uses: actions/checkout@v4
+
+      # Falha em segundos se o token nao puder fazer push (ex.: PAT read-only),
+      # em vez de descobrir so no fim, depois de ~40 min de build e testes.
+      - name: Confere permissao de push no Docker Hub
+        if: env.PUBLICAR == 'true'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: python3 docker/supabase/orquestrar.py checar-hub
+
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
