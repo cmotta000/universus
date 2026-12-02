@@ -90,8 +90,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Falha em segundos se o token nao puder fazer push (ex.: PAT read-only),
-      # em vez de descobrir so no fim, depois de ~40 min de build e testes.
+      # Login e checagem logo no inicio: falha em segundos se usuario/token
+      # estiverem errados ou o PAT for read-only, em vez de descobrir so no
+      # fim, depois de ~40 min de build e testes. O login oficial vem primeiro
+      # para separar "credencial invalida" de "credencial sem escrita".
+      - name: Login no Docker Hub
+        if: env.PUBLICAR == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Confere permissao de push no Docker Hub
         if: env.PUBLICAR == 'true'
         env:
@@ -134,12 +142,6 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Login no Docker Hub
-        if: env.PUBLICAR == 'true'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Publica as imagens testadas
         if: env.PUBLICAR == 'true'
         env:

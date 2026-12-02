@@ -494,6 +494,21 @@ def _push(ref: str) -> None:
     rodar("docker", "push", ref, capturar=True)
 
 
+def _dicas_credencial(usuario: str, token: str) -> str:
+    """Pistas sobre os secrets sem revelar o valor (o GitHub mascara os dois)."""
+    dicas = [f"usuario: {len(usuario)} caracteres, igual a '{USUARIO_HUB}'? "
+             f"{usuario == USUARIO_HUB}"]
+    if "@" in usuario:
+        dicas.append("DOCKERHUB_USERNAME parece um e-mail: use o Docker ID")
+    if usuario != usuario.lower():
+        dicas.append("DOCKERHUB_USERNAME tem maiusculas: o Docker ID e minusculo")
+    dicas.append(f"token: {len(token)} caracteres, comeca com 'dckr_pat_'? "
+                 f"{token.startswith('dckr_pat_')}")
+    if any(ch.isspace() or ch in "\"'" for ch in token):
+        dicas.append("DOCKERHUB_TOKEN tem espaco, quebra de linha ou aspas no meio")
+    return "  " + "\n  ".join(dicas)
+
+
 def checar_hub() -> None:
     """Pede ao auth.docker.io um token de push e confere se 'push' foi concedido.
 
@@ -516,10 +531,12 @@ def checar_hub() -> None:
             with urllib.request.urlopen(req, timeout=20) as resp:
                 jwt = json.load(resp)["token"]
         except urllib.error.HTTPError as e:
-            if e.code == 401:
-                raise Falha("DOCKERHUB_USERNAME/DOCKERHUB_TOKEN recusados pelo Docker Hub "
-                            "(usuario errado ou token revogado).") from None
-            raise Falha(f"auth.docker.io respondeu HTTP {e.code} para {repo}") from None
+            corpo = e.read().decode("utf-8", "replace").replace(token, "***")[:300]
+            # Dicas sobre o valor cru do secret (antes do strip), para achar
+            # espaco ou quebra de linha colados junto.
+            raise Falha(f"auth.docker.io respondeu HTTP {e.code} para {repo}: {corpo}\n"
+                        + _dicas_credencial(os.environ["DOCKERHUB_USERNAME"],
+                                            os.environ["DOCKERHUB_TOKEN"])) from None
         carga = jwt.split(".")[1]
         carga += "=" * (-len(carga) % 4)
         acessos = json.loads(base64.urlsafe_b64decode(carga)).get("access", [])
