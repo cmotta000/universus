@@ -532,6 +532,10 @@ def checar_hub() -> None:
                 jwt = json.load(resp)["token"]
         except urllib.error.HTTPError as e:
             corpo = e.read().decode("utf-8", "replace").replace(token, "***")[:300]
+            # O Docker Hub responde 401 tambem para PAT valido sem escrita.
+            if "insufficient scopes" in corpo:
+                raise Falha(f"sem 'push' em {repo}: {corpo}\n  "
+                            + MSG_TOKEN_SEM_ESCRITA.format(usuario=USUARIO_HUB)) from None
             # Dicas sobre o valor cru do secret (antes do strip), para achar
             # espaco ou quebra de linha colados junto.
             raise Falha(f"auth.docker.io respondeu HTTP {e.code} para {repo}: {corpo}\n"
