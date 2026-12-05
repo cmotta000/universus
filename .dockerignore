@@ -27,3 +27,16 @@ entregas
 sprints
 backups
 __pycache__
+
+# ML: so treina, nunca entra em imagem. ml/dados/publico (ASSISTments)
+# tem termos que proibem redistribuir; as imagens do Docker Hub sao
+# publicas.
+ml
+
+# Config local do stack (docker/supabase): chaves de desenvolvimento e
+# o secret OAuth do Google. .env em subpasta nao casa com `.env` acima.
+docker/supabase/config
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
