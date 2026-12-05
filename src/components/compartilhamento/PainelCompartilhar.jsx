@@ -117,10 +117,10 @@ function PainelCompartilhar({ descricao, listar, compartilhar, revogar }) {
 
         <button
           type="submit"
-          className="btn btn-sm text-nowrap"
-          style={{ background: "#7C3AED", color: "#fff", border: "none" }}
+          className="btn-universus btn-universus-primary btn-universus-sm text-nowrap"
           disabled={enviando || !email.trim()}
         >
+          <i className="fas fa-paper-plane" />
           {enviando ? "..." : "Compartilhar"}
         </button>
       </form>
@@ -150,7 +150,8 @@ function PainelCompartilhar({ descricao, listar, compartilhar, revogar }) {
 
               <button
                 type="button"
-                className="btn btn-sm btn-outline-danger py-0"
+                className="btn-universus btn-universus-danger btn-universus-sm"
+                style={{ padding: "4px 10px", fontSize: "0.78rem" }}
                 disabled={removendo === item.professor_id}
                 onClick={() => remover(item)}
               >

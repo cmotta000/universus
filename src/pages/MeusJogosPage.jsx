@@ -11,12 +11,6 @@ import {
   revogarCompartilhamentoQuiz,
 } from "../lib/compartilhamento";
 
-const CARTAO = {
-  background: "rgba(255,255,255,.03)",
-  border: "1px solid rgba(255,255,255,.08)",
-  borderRadius: "20px",
-};
-
 async function buscarMeusJogos(perfilId) {
   const { data, error } = await supabase
     .from("quizzes")
@@ -163,7 +157,7 @@ function MeusJogosPage() {
 
   return (
     <div className="container-fluid">
-      <div className="d-flex justify-content-between align-items-center mb-5">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-5">
         <div>
           <h1 className="display-6 fw-bold text-white mb-1">
             Meus Jogos 🎯
@@ -176,10 +170,10 @@ function MeusJogosPage() {
 
         <Link
           to="/dashboard/criar-quiz"
-          className="btn btn-lg"
-          style={{ background: "#7C3AED", color: "#fff", border: "none" }}
+          className="btn-universus btn-universus-primary btn-universus-lg"
         >
-          ➕ Criar Quiz
+          <i className="fas fa-plus" />
+          Criar Quiz
         </Link>
       </div>
 
@@ -187,116 +181,123 @@ function MeusJogosPage() {
       {aviso && <div className="alert alert-success">{aviso}</div>}
 
       {carregando ? (
-        <p className="text-light">Carregando seus quizzes...</p>
+        <div className="loading-screen">
+          <div className="spinner" />
+          <p>Carregando seus quizzes...</p>
+        </div>
       ) : quizzes.length === 0 ? (
-        <div
-          className="card border-0 text-center"
-          style={CARTAO}
-        >
-          <div className="card-body py-5">
-            <h4 className="text-white">Nenhum quiz criado ainda</h4>
-
-            <p className="text-light mb-0">
-              Crie seu primeiro quiz e ele aparecerá aqui.
-            </p>
-          </div>
+        <div className="u-panel u-empty-state">
+          <div className="u-empty-state-icon">🎯</div>
+          <h4>Nenhum quiz criado ainda</h4>
+          <p>Crie seu primeiro quiz e ele aparecerá aqui.</p>
+          <Link
+            to="/dashboard/criar-quiz"
+            className="btn-universus btn-universus-primary mt-2"
+          >
+            <i className="fas fa-plus" />
+            Criar meu primeiro quiz
+          </Link>
         </div>
       ) : (
         <div className="row g-4">
-          {quizzes.map((quiz) => (
-            <div key={quiz.id} className="col-lg-4 col-md-6">
-              <div
-                className="card border-0 h-100"
-                style={CARTAO}
-              >
-                <div className="card-body d-flex flex-column">
-                  <div className="d-flex justify-content-between align-items-start mb-2">
-                    <h4 className="text-white mb-0">{quiz.title}</h4>
+          {quizzes.map((quiz) => {
+            const ehPublico = quiz.visibilidade === "publico";
+            const painelAberto = compartilhando === quiz.id;
+
+            return (
+              <div key={quiz.id} className="col-lg-4 col-md-6">
+                <article className="u-quiz-card">
+                  <div className="u-quiz-card-header">
+                    <h4 className="u-quiz-card-title">{quiz.title}</h4>
 
                     <span
-                      className="badge"
-                      style={{
-                        background:
-                          quiz.visibilidade === "publico"
-                            ? "rgba(34,197,94,.25)"
-                            : "rgba(255,255,255,.12)",
-                        color: "#fff",
-                      }}
+                      className={`u-badge ${
+                        ehPublico ? "u-badge-success" : "u-badge-neutral"
+                      }`}
                     >
-                      {quiz.visibilidade === "publico"
-                        ? "Público"
-                        : "Privado"}
+                      <i className={`fas ${ehPublico ? "fa-globe" : "fa-lock"}`} />
+                      {ehPublico ? "Público" : "Privado"}
                     </span>
                   </div>
 
                   {/* A subcategoria e o assunto dentro da materia: aparece
                       como selo para o professor achar o quiz de relance. */}
                   {quiz.subcategoria && (
-                    <span
-                      className="badge mb-2 align-self-start"
-                      style={{
-                        background: "rgba(167,139,250,.22)",
-                        color: "#A78BFA",
-                      }}
-                    >
-                      {quiz.subcategoria}
-                    </span>
+                    <div className="mb-2">
+                      <span className="u-badge u-badge-primary">
+                        {quiz.subcategoria}
+                      </span>
+                    </div>
                   )}
 
                   {quiz.description && (
-                    <p className="text-light small mb-3">
-                      {quiz.description}
-                    </p>
+                    <p className="u-quiz-card-desc">{quiz.description}</p>
                   )}
 
-                  <p className="text-light mb-1">
-                    📚 {quiz.category} · {quiz.difficulty}
-                  </p>
+                  <div className="u-quiz-meta-list">
+                    <div className="u-quiz-meta-item">
+                      <i className="fas fa-book" />
+                      <span>
+                        {quiz.category} · {quiz.difficulty}
+                      </span>
+                    </div>
 
-                  <p className="text-light mb-1">
-                    ❓ {quiz.qtd_perguntas ?? 0} perguntas
-                  </p>
+                    <div className="u-quiz-meta-item">
+                      <i className="fas fa-circle-question" />
+                      <span>{quiz.qtd_perguntas ?? 0} perguntas</span>
+                    </div>
+                  </div>
 
-                  <p className="text-light mb-4">
-                    🔑 Código: <strong>{quiz.access_code}</strong>
-                  </p>
+                  <div className="u-quiz-code-box">
+                    <span className="u-quiz-code-label">
+                      <i className="fas fa-key text-gold" />
+                      Código de acesso
+                    </span>
+                    <strong className="u-quiz-code-value">
+                      {quiz.access_code}
+                    </strong>
+                  </div>
 
-                  <div className="mt-auto d-flex flex-wrap gap-2">
+                  <div className="u-quiz-actions">
                     <button
                       type="button"
-                      className="btn btn-sm btn-outline-light"
+                      className={`btn-universus btn-universus-sm btn-universus-glass ${
+                        painelAberto ? "is-active" : ""
+                      }`}
                       onClick={() =>
-                        setCompartilhando(compartilhando === quiz.id ? null : quiz.id)
+                        setCompartilhando(painelAberto ? null : quiz.id)
                       }
                     >
-                      {compartilhando === quiz.id ? "Fechar" : "🤝 Compartilhar"}
+                      <i className={`fas ${painelAberto ? "fa-times" : "fa-share-nodes"}`} />
+                      {painelAberto ? "Fechar" : "Compartilhar"}
                     </button>
 
                     <button
                       type="button"
-                      className="btn btn-sm btn-outline-light flex-grow-1"
+                      className="btn-universus btn-universus-glass btn-universus-sm flex-grow-1"
                       onClick={() => alternarVisibilidade(quiz)}
                     >
-                      {quiz.visibilidade === "publico"
-                        ? "Tornar privado"
-                        : "Tornar público"}
+                      <i className={`fas ${ehPublico ? "fa-lock" : "fa-globe"}`} />
+                      {ehPublico ? "Tornar privado" : "Tornar público"}
                     </button>
 
                     <button
                       type="button"
-                      className="btn btn-sm btn-outline-danger"
+                      className="btn-universus btn-universus-danger btn-universus-sm"
                       onClick={() => excluir(quiz)}
                       disabled={excluindo === quiz.id}
+                      aria-label={`Excluir quiz ${quiz.title}`}
                     >
+                      <i className="fas fa-trash-alt" />
                       {excluindo === quiz.id ? "..." : "Excluir"}
                     </button>
                   </div>
 
-                  {compartilhando === quiz.id && <CompartilharQuiz quizId={quiz.id} />}
-                </div>
+                  {painelAberto && <CompartilharQuiz quizId={quiz.id} />}
+                </article>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -313,47 +314,58 @@ function MeusJogosPage() {
           <div className="row g-4">
             {recebidos.map((quiz) => (
               <div key={quiz.id} className="col-lg-4 col-md-6">
-                <div className="card border-0 h-100" style={CARTAO}>
-                  <div className="card-body d-flex flex-column">
-                    <h4 className="text-white mb-1">{quiz.title}</h4>
-
-                    <p className="small mb-2" style={{ color: "#A78BFA" }}>
+                <article className="u-quiz-card">
+                  <div className="u-quiz-card-header">
+                    <h4 className="u-quiz-card-title">{quiz.title}</h4>
+                    <span className="u-badge u-badge-primary">
                       de {quiz.dono_nome}
-                    </p>
+                    </span>
+                  </div>
 
-                    <p className="text-light mb-1">
-                      📚 {quiz.category} · {quiz.difficulty}
-                    </p>
+                  <div className="u-quiz-meta-list">
+                    <div className="u-quiz-meta-item">
+                      <i className="fas fa-book" />
+                      <span>
+                        {quiz.category} · {quiz.difficulty}
+                      </span>
+                    </div>
 
-                    <p className="text-light mb-4">
-                      ❓ {quiz.qtd_perguntas ?? 0} perguntas
-                    </p>
-
-                    <div className="mt-auto d-flex flex-wrap gap-2">
-                      <Link to="/dashboard/salas" className="btn btn-sm btn-outline-light">
-                        🚪 Publicar
-                      </Link>
-
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-light flex-grow-1"
-                        disabled={ocupado === quiz.id}
-                        onClick={() => duplicar(quiz)}
-                      >
-                        {ocupado === quiz.id ? "..." : "📄 Duplicar para mim"}
-                      </button>
-
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-danger"
-                        disabled={ocupado === quiz.id}
-                        onClick={() => sair(quiz)}
-                      >
-                        Sair
-                      </button>
+                    <div className="u-quiz-meta-item">
+                      <i className="fas fa-circle-question" />
+                      <span>{quiz.qtd_perguntas ?? 0} perguntas</span>
                     </div>
                   </div>
-                </div>
+
+                  <div className="u-quiz-actions">
+                    <Link
+                      to="/dashboard/salas"
+                      className="btn-universus btn-universus-primary btn-universus-sm"
+                    >
+                      <i className="fas fa-door-open" />
+                      Publicar
+                    </Link>
+
+                    <button
+                      type="button"
+                      className="btn-universus btn-universus-glass btn-universus-sm flex-grow-1"
+                      disabled={ocupado === quiz.id}
+                      onClick={() => duplicar(quiz)}
+                    >
+                      <i className="fas fa-copy" />
+                      {ocupado === quiz.id ? "..." : "Duplicar"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn-universus btn-universus-danger btn-universus-sm"
+                      disabled={ocupado === quiz.id}
+                      onClick={() => sair(quiz)}
+                    >
+                      <i className="fas fa-sign-out-alt" />
+                      Sair
+                    </button>
+                  </div>
+                </article>
               </div>
             ))}
           </div>

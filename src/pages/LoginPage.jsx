@@ -1,14 +1,33 @@
-// src/pages/LoginPage.jsx
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import LogoUniversus from "../components/LogoUniversus";
+import "../styles/auth.css";
 
-// Descomente quando criar o cliente do Supabase
-// import { supabase } from "../services/supabase";
+const CHAVE_RETORNO = "universus_retorno_login";
+
+function obterDestinoSeguro(destino) {
+  if (
+    typeof destino === "string" &&
+    destino.startsWith("/dashboard/") &&
+    !destino.startsWith("//")
+  ) {
+    return destino;
+  }
+
+  return "/dashboard";
+}
 
 function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const destino = obterDestinoSeguro(
+    location.state?.from
+      ? `${location.state.from.pathname}${location.state.from.search ?? ""}${location.state.from.hash ?? ""}`
+      : null
+  );
 
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
@@ -16,159 +35,183 @@ function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   async function handleLogin(e) {
-  e.preventDefault();
+    e.preventDefault();
 
-  setErro("");
-
-  if (!email || !senha) {
-    setErro("Preencha e-mail e senha.");
-    return;
-  }
-
-  try {
-    setLoading(true);
-
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password: senha,
-    });
-
-    if (error) throw error;
-
-    navigate("/dashboard");
-  } catch (err) {
-    switch (err.message) {
-      case "Invalid login credentials":
-        setErro("E-mail ou senha inválidos.");
-        break;
-
-      case "Email not confirmed":
-        setErro("Confirme seu e-mail antes de fazer login.");
-        break;
-
-      default:
-        setErro(err.message);
-    }
-  } finally {
-    setLoading(false);
-  }
-}
-
-  async function handleGoogleLogin() {
-  try {
     setErro("");
 
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
+    if (!email || !senha) {
+      setErro("Preencha e-mail e senha.");
+      return;
+    }
 
-    if (error) throw error;
-  } catch (err) {
-    setErro(err.message);
+    try {
+      setLoading(true);
+
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password: senha,
+      });
+
+      if (error) throw error;
+
+      navigate(destino, { replace: true });
+    } catch (err) {
+      switch (err.message) {
+        case "Invalid login credentials":
+          setErro("E-mail ou senha inválidos.");
+          break;
+
+        case "Email not confirmed":
+          setErro("Confirme seu e-mail antes de fazer login.");
+          break;
+
+        default:
+          setErro(err.message);
+      }
+    } finally {
+      setLoading(false);
+    }
   }
-}
+
+  async function handleGoogleLogin() {
+    try {
+      setErro("");
+
+      sessionStorage.setItem(CHAVE_RETORNO, destino);
+
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+
+      if (error) throw error;
+    } catch (err) {
+      sessionStorage.removeItem(CHAVE_RETORNO);
+      setErro(err.message);
+    }
+  }
 
   return (
-    <>
-      <div className="container vh-100 d-flex justify-content-center align-items-center">
-        <div
-          className="card shadow-lg p-4"
-          style={{
-            width: "430px",
-            borderRadius: "20px",
-            zIndex: 10,
-            position: "relative",
-          }}
-        >
-          <h2 className="text-center mb-2">Universus</h2>
+    <div className="auth-page">
+      <div className="auth-glow auth-glow-purple" />
+      <div className="auth-glow auth-glow-gold" />
 
-          <p className="text-center text-secondary mb-4">
-            Faça login para continuar
-          </p>
+      <div className="auth-box">
+        <LogoUniversus variante="hero" />
 
-          {erro && (
-            <div className="alert alert-danger">
-              {erro}
-            </div>
-          )}
+        <h2 className="auth-title">Bem-vindo de volta!</h2>
+        <p className="auth-subtitle">
+          Entre na sua conta para continuar
+        </p>
 
-          <form onSubmit={handleLogin}>
-            <div className="mb-3">
-              <label className="form-label">E-mail</label>
+        {erro && (
+          <div className="auth-error">
+            <i className="fas fa-exclamation-circle" />
+            {erro}
+          </div>
+        )}
 
+        <form onSubmit={handleLogin} className="auth-form">
+          <div className="auth-field">
+            <label className="auth-label">E-mail</label>
+
+            <div className="auth-input-wrapper">
+              <i className="fas fa-envelope auth-input-icon" />
               <input
                 type="email"
-                className="form-control"
-                placeholder="Digite seu e-mail"
+                className="auth-input"
+                placeholder="seu@email.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
             </div>
+          </div>
 
-            <div className="mb-4">
-              <label className="form-label">Senha</label>
+          <div className="auth-field">
+            <label className="auth-label">Senha</label>
 
+            <div className="auth-input-wrapper">
+              <i className="fas fa-lock auth-input-icon" />
               <input
                 type="password"
-                className="form-control"
+                className="auth-input"
                 placeholder="Digite sua senha"
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 required
               />
             </div>
+          </div>
 
-            <button
-              className="btn btn-primary w-100"
-              type="submit"
-              disabled={loading}
+          <div className="auth-forgot-wrap">
+            <Link
+              to="/recuperar-senha"
+              className="auth-forgot-link"
             >
-              {loading ? "Entrando..." : "Entrar"}
-            </button>
-          </form>
-
-          <div className="text-center my-4">
-            <span className="text-secondary">ou</span>
+              Esqueceu sua senha?
+            </Link>
           </div>
 
           <button
-            className="btn btn-outline-dark w-100"
-            onClick={handleGoogleLogin}
+            className="auth-btn-primary"
+            type="submit"
+            disabled={loading}
           >
-            <i className="fab fa-google me-2"></i>
-            Entrar com Google
+            {loading ? (
+              <>
+                <span className="auth-btn-spinner" />
+                Entrando...
+              </>
+            ) : (
+              <>
+                <i className="fas fa-sign-in-alt" />
+                Entrar
+              </>
+            )}
           </button>
+        </form>
 
-          <hr />
+        <div className="auth-divider">
+          <span>ou</span>
+        </div>
 
-          <p className="text-center mb-3">
-            Ainda não possui uma conta?
-          </p>
+        <button
+          type="button"
+          className="auth-btn-google"
+          onClick={handleGoogleLogin}
+        >
+          <i className="fab fa-google" />
+          Continuar com Google
+        </button>
 
-          <div className="d-grid gap-2">
-            <Link
-              to="/criar-conta?tipo=aluno"
-              className="btn btn-outline-primary"
-            >
-              <i className="fas fa-user-graduate me-2"></i>
-              Criar conta como Aluno
-            </Link>
+        <div className="auth-separator" />
 
-            <Link
-              to="/criar-conta?tipo=professor"
-              className="btn btn-outline-success"
-            >
-              <i className="fas fa-chalkboard-teacher me-2"></i>
-              Criar conta como Professor
-            </Link>
-          </div>
+        <p className="auth-footer-text">
+          Ainda não tem conta?
+        </p>
+
+        <div className="auth-links">
+          <Link
+            to="/criar-conta?tipo=aluno"
+            className="auth-link auth-link-purple"
+          >
+            <i className="fas fa-user-graduate" />
+            Sou Aluno
+          </Link>
+
+          <Link
+            to="/criar-conta?tipo=professor"
+            className="auth-link auth-link-gold"
+          >
+            <i className="fas fa-chalkboard-teacher" />
+            Sou Professor
+          </Link>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 

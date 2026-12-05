@@ -1,19 +1,245 @@
-.form-label{
-    color:#F8FAFC;
-    font-weight:500;
+/* ============================================================
+   UNIVERSUS — FORMS & BOOTSTRAP OVERRIDES
+   ============================================================ */
+
+/* ---- Labels --------------------------------------------- */
+.form-label {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin-bottom: 6px;
 }
 
+/* ---- Inputs e selects ----------------------------------- */
 .form-control,
-.form-select{
-    color:#FFF !important;
-    background:rgba(255,255,255,.08) !important;
-    border:1px solid rgba(255,255,255,.15) !important;
+.form-select {
+  color: var(--text-primary) !important;
+  background-color: var(--bg-glass) !important;
+  border: 1px solid var(--border-normal) !important;
+  border-radius: var(--radius-md) !important;
+  padding: 11px 14px !important;
+  font-size: 0.95rem !important;
+  outline: none !important;
+  color-scheme: dark;
+  transition: border-color var(--transition-base),
+              background-color var(--transition-base),
+              box-shadow var(--transition-base) !important;
 }
 
-.form-control::placeholder{
-    color:rgba(255,255,255,.55);
+/* Mantém a seta branca visível no select do Bootstrap 5.3 */
+.form-select {
+  --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23e2e8f0' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+  padding-right: 2.4rem !important;
 }
 
-h2,h3,h4,h5{
-    color:#FFF;
+.form-select.form-select-sm,
+.form-control.form-control-sm {
+  padding: 7px 12px !important;
+  font-size: 0.85rem !important;
+}
+
+.form-select.form-select-sm {
+  padding-right: 2rem !important;
+}
+
+.form-select option,
+select option {
+  background-color: #0f122d;
+  color: #ffffff;
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--border-primary) !important;
+  background-color: var(--bg-glass-hover) !important;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.18) !important;
+}
+
+.form-control::placeholder {
+  color: var(--text-muted) !important;
+}
+
+.form-control:disabled,
+.form-select:disabled {
+  opacity: 0.5 !important;
+  cursor: not-allowed !important;
+}
+
+/* ---- Textarea ------------------------------------------- */
+textarea.form-control {
+  resize: vertical;
+  min-height: 90px;
+}
+
+/* ---- Input group ---------------------------------------- */
+.input-group-text {
+  background-color: var(--bg-glass) !important;
+  border: 1px solid var(--border-normal) !important;
+  color: var(--text-secondary) !important;
+  font-size: 0.875rem;
+  border-radius: var(--radius-md) 0 0 var(--radius-md) !important;
+  transition: background-color var(--transition-base);
+}
+
+/* ---- Headings ------------------------------------------- */
+h1, h2, h3, h4, h5, h6 {
+  color: var(--text-primary);
+}
+
+/* ---- Texto auxiliar ------------------------------------- */
+.form-text {
+  color: var(--text-muted) !important;
+  font-size: 0.8rem !important;
+}
+
+/* ---- Alertas Bootstrap ---------------------------------- */
+.alert-danger {
+  background: rgba(239, 68, 68, 0.12) !important;
+  border: 1px solid rgba(239, 68, 68, 0.35) !important;
+  color: var(--color-danger-light) !important;
+  border-radius: var(--radius-md) !important;
+}
+
+.alert-success {
+  background: rgba(16, 185, 129, 0.12) !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+  color: var(--color-success-light) !important;
+  border-radius: var(--radius-md) !important;
+}
+
+.alert-warning {
+  background: rgba(245, 158, 11, 0.12) !important;
+  border: 1px solid rgba(245, 158, 11, 0.35) !important;
+  color: #FCD34D !important;
+  border-radius: var(--radius-md) !important;
+}
+
+.alert-info {
+  background: rgba(59, 130, 246, 0.12) !important;
+  border: 1px solid rgba(59, 130, 246, 0.35) !important;
+  color: #93C5FD !important;
+  border-radius: var(--radius-md) !important;
+}
+
+.alert .btn-close {
+  filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+/* ---- Bootstrap botões ----------------------------------- */
+.btn {
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  transition: transform var(--transition-fast),
+              box-shadow var(--transition-fast),
+              filter var(--transition-fast);
+}
+
+.btn:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+.btn:not(:disabled):active {
+  transform: translateY(0);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark)) !important;
+  border: 1px solid rgba(167, 139, 250, 0.3) !important;
+  color: #fff !important;
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35) !important;
+}
+
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 8px 22px rgba(124, 58, 237, 0.5) !important;
+  filter: brightness(1.08) !important;
+}
+
+.btn-outline-primary {
+  border: 1px solid rgba(167, 139, 250, 0.5) !important;
+  color: var(--color-primary-light) !important;
+  background: transparent !important;
+}
+
+.btn-outline-primary:hover:not(:disabled) {
+  background: rgba(124, 58, 237, 0.15) !important;
+  color: var(--color-primary-light) !important;
+}
+
+.btn-outline-light {
+  border: 1px solid var(--border-normal) !important;
+  color: var(--text-secondary) !important;
+  background: transparent !important;
+}
+
+.btn-outline-light:hover:not(:disabled) {
+  background: var(--bg-glass-hover) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-strong) !important;
+}
+
+.btn-outline-danger {
+  border: 1px solid rgba(239, 68, 68, 0.45) !important;
+  color: var(--color-danger-light) !important;
+  background: transparent !important;
+}
+
+.btn-outline-danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.12) !important;
+  color: var(--color-danger-light) !important;
+}
+
+.btn-outline-success {
+  border: 1px solid rgba(16, 185, 129, 0.45) !important;
+  color: var(--color-success-light) !important;
+  background: transparent !important;
+}
+
+.btn-outline-success:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.12) !important;
+  color: var(--color-success-light) !important;
+}
+
+.btn-outline-dark {
+  border: 1px solid var(--border-normal) !important;
+  color: var(--text-secondary) !important;
+  background: transparent !important;
+}
+
+.btn-outline-dark:hover:not(:disabled) {
+  background: var(--bg-glass-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+/* ---- Bootstrap cards (sem !important para respeitar cores inline) ---- */
+.card {
+  --bs-card-bg: rgba(15, 18, 45, 0.78);
+  --bs-card-border-color: var(--border-subtle);
+  --bs-card-color: var(--text-primary);
+  --bs-card-border-radius: var(--radius-xl);
+  background-color: var(--bs-card-bg);
+  border: 1px solid var(--bs-card-border-color);
+  border-radius: var(--bs-card-border-radius);
+  color: var(--bs-card-color);
+}
+
+.card.bg-dark {
+  --bs-card-bg: rgba(15, 18, 45, 0.78);
+  background-color: var(--bs-card-bg) !important;
+  border: 1px solid var(--border-subtle);
+}
+
+/* ---- Badges Bootstrap ----------------------------------- */
+.badge {
+  border-radius: var(--radius-pill);
+  font-weight: 700;
+}
+
+/* ---- Tabelas Bootstrap (usa variáveis para não bloquear .tabela-relatorio) ---- */
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--text-primary);
+  --bs-table-border-color: var(--border-subtle);
+  --bs-table-hover-bg: var(--bg-glass-hover);
+  --bs-table-hover-color: var(--text-primary);
+  color: var(--text-primary);
 }

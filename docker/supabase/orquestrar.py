@@ -18,6 +18,8 @@ Um comando para o ciclo inteiro:
 Subcomandos avulsos:
 
     preparar | build | subir | esperar | migrar | testar | publicar
+    checar-hub              confere se DOCKERHUB_USERNAME/DOCKERHUB_TOKEN
+                            podem fazer push em luismotta19/* (o CD roda antes de tudo)
     status                  containers e health
     logs <servico>          ultimas linhas de log (db, auth, kong, storage...)
     atualizar <servico>     recria um servico sem derrubar o resto
@@ -485,16 +487,82 @@ def testar() -> bool:
 
 # ---------------------------------------------------------- 6. publicar
 
+# Erros de permissao nao melhoram com nova tentativa: falha na hora.
+ERROS_DE_PERMISSAO = ("insufficient scopes", "authentication required",
+                      "requested access to the resource is denied", "unauthorized")
+
+MSG_TOKEN_SEM_ESCRITA = (
+    "o token do Docker Hub nao tem permissao de escrita em {usuario}/*.\n"
+    "  Gere um Personal Access Token com escopo 'Read & Write' em\n"
+    "  https://app.docker.com/settings/personal-access-tokens e atualize o secret\n"
+    "  DOCKERHUB_TOKEN do repositorio (Settings > Secrets and variables > Actions).\n"
+    "  DOCKERHUB_USERNAME precisa ser '{usuario}' (ou um membro com escrita nos repos)."
+)
+
+
+def _push(ref: str) -> None:
+    print(f"  push {ref}", flush=True)
+    r = rodar("docker", "push", ref, checar=False, capturar=True)
+    if r.returncode == 0:
+        return
+    erro = (r.stderr or r.stdout or "").strip()
+    if any(m in erro.lower() for m in ERROS_DE_PERMISSAO):
+        raise Falha(f"push negado: {ref}\n  {erro[-300:]}\n  "
+                    + MSG_TOKEN_SEM_ESCRITA.format(usuario=USUARIO_HUB))
+    # Rede instavel derrubou um push no teste manual: tenta de novo uma vez.
+    print("    falhou, tentando de novo")
+    rodar("docker", "push", ref, capturar=True)
+
+
+def checar_hub() -> None:
+    """Pede ao auth.docker.io um token de push e confere se 'push' foi concedido.
+
+    Roda em segundos, entao o CD descobre um token errado antes dos ~40 min de
+    build e testes. Usa DOCKERHUB_USERNAME e DOCKERHUB_TOKEN do ambiente.
+    """
+    import base64
+    titulo("checar permissao de push no Docker Hub")
+    usuario = os.environ.get("DOCKERHUB_USERNAME", "").strip()
+    token = os.environ.get("DOCKERHUB_TOKEN", "").strip()
+    if not usuario or not token:
+        raise Falha("defina DOCKERHUB_USERNAME e DOCKERHUB_TOKEN (secrets do repositorio).")
+    basic = base64.b64encode(f"{usuario}:{token}".encode()).decode()
+    for nome in IMAGENS:
+        repo = f"{USUARIO_HUB}/{nome}"
+        url = ("https://auth.docker.io/token?service=registry.docker.io"
+               f"&scope=repository:{repo}:pull,push")
+        req = urllib.request.Request(url, headers={"Authorization": f"Basic {basic}"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                jwt = json.load(resp)["token"]
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                raise Falha("DOCKERHUB_USERNAME/DOCKERHUB_TOKEN recusados pelo Docker Hub "
+                            "(usuario errado ou token revogado).") from None
+            raise Falha(f"auth.docker.io respondeu HTTP {e.code} para {repo}") from None
+        carga = jwt.split(".")[1]
+        carga += "=" * (-len(carga) % 4)
+        acessos = json.loads(base64.urlsafe_b64decode(carga)).get("access", [])
+        acoes = {a for item in acessos if item.get("name") == repo
+                 for a in item.get("actions", [])}
+        if "push" not in acoes:
+            raise Falha(f"sem 'push' em {repo} (concedido: {sorted(acoes) or 'nada'}).\n  "
+                        + MSG_TOKEN_SEM_ESCRITA.format(usuario=USUARIO_HUB))
+    print(f"  ok: push liberado nas {len(IMAGENS)} imagens de {USUARIO_HUB}/*")
+
+
 def publicar() -> None:
     titulo("[6] publicar no Docker Hub")
+    # TAGS_EXTRAS (ex.: "sha-abc123,2026-12-01") publica as mesmas imagens com
+    # tags adicionais; o CD usa para ter uma tag imutavel por commit.
+    extras = [t.strip() for t in os.environ.get("TAGS_EXTRAS", "").split(",") if t.strip()]
     for nome in IMAGENS:
         ref = f"{USUARIO_HUB}/{nome}:{TAG}"
-        print(f"  push {ref}", flush=True)
-        r = rodar("docker", "push", ref, checar=False, capturar=True)
-        if r.returncode != 0:
-            # Rede instavel derrubou um push no teste manual: tenta de novo uma vez.
-            print("    falhou, tentando de novo")
-            rodar("docker", "push", ref, capturar=True)
+        _push(ref)
+        for extra in extras:
+            ref_extra = f"{USUARIO_HUB}/{nome}:{extra}"
+            rodar("docker", "tag", ref, ref_extra)
+            _push(ref_extra)
 
 
 # ------------------------------------------------------------ comandos
@@ -576,6 +644,8 @@ def main(argv: list[str]) -> int:
             return 0 if testar() else 1
         elif cmd == "publicar":
             publicar()
+        elif cmd == "checar-hub":
+            checar_hub()
         elif cmd == "status":
             status()
         elif cmd == "logs" and args:

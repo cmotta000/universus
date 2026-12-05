@@ -219,6 +219,58 @@ configuração desta versão do repositório. Antes de
 confiar no backup, teste `pg_restore` e a restauração do Storage em um
 projeto Compose separado, com portas e volumes próprios.
 
+### Backup agendado
+
+`docker/scripts/backup.sh` automatiza os passos acima. Cada execução cria
+`backups/universus-<data UTC>/` com `postgres.dump`, `db-config.tar.gz`,
+`storage.tar.gz`, `env.docker`, `repo-config.tar.gz` (compose, `docker/`,
+migrações e funções desta versão), `MANIFEST` e `SHA256SUMS`. O dump é
+conferido com `pg_restore --list` e os `.tar.gz` com `gzip -t` antes de o
+diretório ser publicado; um backup que falha não deixa diretório parcial.
+
+```bash
+docker/scripts/backup.sh --dry-run   # mostra destino, retenção e remotos
+docker/scripts/backup.sh             # backup com a stack ligada
+```
+
+Configuração (variáveis de ambiente ou arquivo indicado em `BACKUP_CONFIG`;
+modelo em `docker/backup/backup.env.example`):
+
+| Variável | Padrão | Uso |
+| --- | --- | --- |
+| `ENV_FILE` | `.env.docker` | Arquivo de ambiente do Compose |
+| `BACKUP_DIR` | `./backups` | Destino local (ignorado pelo git) |
+| `BACKUP_RETENTION_DAYS` | `7` | Remove backups locais mais antigos |
+| `BACKUP_KEEP_MIN` | `3` | Mantém sempre os N mais recentes |
+| `BACKUP_STOP_WRITERS` | `0` | `1` para os serviços que gravam durante a cópia |
+| `BACKUP_RCLONE_REMOTE` | — | Cópia fora da VPS via `rclone` (S3, B2, Drive…) |
+| `BACKUP_REMOTE_RETENTION_DAYS` | `30` | Retenção no remoto `rclone` |
+| `BACKUP_RSYNC_TARGET` | — | Cópia fora da VPS via `rsync`/SSH |
+
+O `pg_dump` já é um snapshot consistente do banco. Com
+`BACKUP_STOP_WRITERS=0` (padrão) o site continua no ar, mas um upload feito
+durante a cópia pode ficar só no banco ou só no Storage; use `1` quando
+puder aceitar cerca de um minuto de indisponibilidade. Sem destino remoto o
+script avisa que o backup existe só na VPS: configure ao menos um.
+
+Agendamento diário com systemd (recomendado):
+
+```bash
+sudo install -d -m 700 /etc/universus
+sudo install -m 600 docker/backup/backup.env.example /etc/universus/backup.env
+sudo cp docker/backup/universus-backup.{service,timer} /etc/systemd/system/
+# Ajuste User= e WorkingDirectory= no .service para o usuário e o checkout reais.
+sudo systemctl daemon-reload
+sudo systemctl enable --now universus-backup.timer
+sudo systemctl start universus-backup.service   # primeira execução manual
+journalctl -u universus-backup.service -n 50
+```
+
+O timer roda às 03:30 com atraso aleatório de até 15 minutos e
+`Persistent=true` executa o backup perdido se a VPS estava desligada.
+Sem systemd, use `docker/backup/crontab.example`. Um `flock` impede duas
+execuções simultâneas. O usuário do serviço precisa acessar o Docker.
+
 `docker compose down -v` **apaga os volumes**, incluindo banco e arquivos do
 Storage. Use somente para descartar um ambiente e depois de conferir o
 nome do projeto e seus backups.

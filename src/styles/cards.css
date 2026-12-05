@@ -1,0 +1,274 @@
+/* ============================================================
+   UNIVERSUS — CARDS
+   ============================================================ */
+
+/* ---- Card base ------------------------------------------ */
+.u-card {
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  transition: transform var(--transition-base),
+              box-shadow var(--transition-base),
+              background var(--transition-base);
+}
+
+.u-card:hover {
+  background: var(--bg-glass-hover);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+}
+
+/* ---- Card com glow primário ----------------------------- */
+.u-card-primary {
+  border-color: var(--border-primary);
+  box-shadow: 0 0 24px rgba(124, 58, 237, 0.08);
+}
+
+.u-card-primary:hover {
+  box-shadow: 0 8px 32px rgba(124, 58, 237, 0.20);
+}
+
+/* ---- Card com glow ouro --------------------------------- */
+.u-card-gold {
+  border-color: var(--border-gold);
+  box-shadow: 0 0 24px rgba(246, 194, 62, 0.08);
+}
+
+.u-card-gold:hover {
+  box-shadow: 0 8px 32px rgba(246, 194, 62, 0.18);
+}
+
+/* ---- Card de estatística -------------------------------- */
+.u-stat-card {
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  transition: transform var(--transition-base), background var(--transition-base);
+}
+
+.u-stat-card:hover {
+  transform: translateY(-3px);
+  background: var(--bg-glass-hover);
+}
+
+.u-stat-valor {
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.5px;
+  color: var(--text-primary);
+}
+
+.u-stat-label {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* ---- Card de quiz --------------------------------------- */
+.u-quiz-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-surface);
+  backdrop-filter: var(--blur-md);
+  -webkit-backdrop-filter: var(--blur-md);
+  border: 1px solid var(--border-normal);
+  border-radius: var(--radius-xl);
+  padding: 24px;
+  box-shadow: var(--shadow-md);
+  transition: transform var(--transition-base),
+              box-shadow var(--transition-base),
+              border-color var(--transition-base);
+}
+
+.u-quiz-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-lg), 0 0 24px rgba(124, 58, 237, 0.14);
+  border-color: var(--border-primary);
+}
+
+.u-quiz-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.u-quiz-card-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin: 0;
+  line-height: 1.3;
+}
+
+.u-quiz-card-desc {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  margin-bottom: 14px;
+}
+
+.u-quiz-meta-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.u-quiz-meta-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.u-quiz-meta-item i {
+  width: 16px;
+  text-align: center;
+  color: var(--color-primary-light);
+  font-size: 0.85rem;
+}
+
+.u-quiz-code-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+  border-radius: var(--radius-md);
+  background: rgba(246, 194, 62, 0.08);
+  border: 1px solid rgba(246, 194, 62, 0.25);
+}
+
+.u-quiz-code-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.u-quiz-code-value {
+  font-size: 1rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: var(--color-gold);
+}
+
+.u-quiz-actions {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---- Selos / Badges de cartão --------------------------- */
+.u-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.u-badge-primary {
+  background: rgba(124, 58, 237, 0.22);
+  border-color: rgba(167, 139, 250, 0.45);
+  color: var(--color-primary-light);
+}
+
+.u-badge-success {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: var(--color-success-light);
+}
+
+.u-badge-neutral {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--text-secondary);
+}
+
+/* ---- Painel de vidro ------------------------------------ */
+.u-panel {
+  background: rgba(10, 11, 32, 0.80);
+  backdrop-filter: var(--blur-md);
+  -webkit-backdrop-filter: var(--blur-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: 28px;
+}
+
+/* ---- Section header ------------------------------------- */
+.u-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.u-section-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.u-section-title i {
+  color: var(--color-primary-light);
+}
+
+/* ---- Estado vazio --------------------------------------- */
+.u-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 60px 20px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.u-empty-state-icon {
+  font-size: 3rem;
+  opacity: 0.5;
+}
+
+.u-empty-state h4 {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.u-empty-state p {
+  font-size: 0.875rem;
+  margin: 0;
+}

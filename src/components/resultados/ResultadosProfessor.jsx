@@ -185,7 +185,7 @@ function ResultadosProfessor({ turmaFixa = null }) {
 
       <select
         id="filtro-turma"
-        className="form-select form-select-sm bg-dark text-white border-secondary"
+        className="form-select form-select-sm"
         style={{ maxWidth: "260px" }}
         value={turmaEscolhida}
         onChange={(evento) => setTurmaEscolhida(evento.target.value)}
@@ -416,7 +416,7 @@ function ResultadosProfessor({ turmaFixa = null }) {
                           separar as duas em um selo mais um botão em
                           outro canto só faria o professor procurar. */}
                       <select
-                        className="form-select form-select-sm bg-dark text-white border-secondary mt-1"
+                        className="form-select form-select-sm mt-1"
                         style={{ maxWidth: "180px", fontSize: ".75rem" }}
                         value={partida.turma_id ?? ""}
                         disabled={movendo === partida.sala_id}
