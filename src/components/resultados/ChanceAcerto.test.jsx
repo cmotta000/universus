@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { PainelChanceAcerto, SeloOrigem } from "./ChanceAcerto";
-import { previstoVsReal } from "../../lib/chanceAcerto";
+import { juntarChance, perguntasSoNaPrevia, previstoVsReal } from "../../lib/chanceAcerto";
 
 afterEach(cleanup);
 
@@ -108,5 +108,46 @@ describe("visao do aluno", () => {
   it.each(arquivos)("%s nao usa a chance de acerto", (arquivo) => {
     const fonte = readFileSync(arquivo, "utf-8");
     expect(fonte).not.toMatch(/ChanceAcerto|probabilidade_acerto|probabilidadeAcerto|p_acerto/);
+  });
+});
+
+describe("antes e depois (previa + foto)", () => {
+  const foto = linha({ aluno_id: "a1", nome: "Ana", resultado: "acertou" });
+  const previaAna = linha({ aluno_id: "a1", nome: "Ana", p_acerto: 0.5, ja_iniciou: true });
+  const previaBia = linha({ aluno_id: "a2", nome: "Bia", p_acerto: 0.3, faixa: "baixa", ja_iniciou: false });
+
+  it("quem ja comecou fica com a foto; quem nao comecou, com a previa", () => {
+    const juntas = juntarChance([foto], [previaAna, previaBia]);
+
+    expect(juntas).toHaveLength(2);
+    expect(juntas.find((l) => l.nome === "Ana")).toMatchObject({ previa: false, p_acerto: 0.82, resultado: "acertou" });
+    expect(juntas.find((l) => l.nome === "Bia")).toMatchObject({ previa: true, resultado: "nao_iniciou" });
+  });
+
+  it("se uma das consultas falhar, usa a outra; se as duas falharem, null", () => {
+    expect(juntarChance(null, [previaBia])).toHaveLength(1);
+    expect(juntarChance([foto], null)).toHaveLength(1);
+    expect(juntarChance(null, null)).toBeNull();
+  });
+
+  it("painel mostra o selo de previa e 'ainda nao comecou'", () => {
+    render(<PainelChanceAcerto linhas={juntarChance([foto], [previaAna, previaBia])} />);
+
+    expect(screen.getByText("prévia")).toBeTruthy();
+    expect(screen.getByText("ainda não começou")).toBeTruthy();
+    expect(screen.getByText("✅ acertou")).toBeTruthy();
+    expect(screen.getByText(/Antes de começar: prévia/)).toBeTruthy();
+  });
+
+  it("perguntas so da previa saem na ordem do quiz, sem repetir as respondidas", () => {
+    const previas = [
+      { ...previaBia, pergunta_id: "p3", ordem: 2, enunciado: "Terceira" },
+      { ...previaBia, pergunta_id: "p2", ordem: 1, enunciado: "Segunda" },
+      { ...previaAna, pergunta_id: "p2", ordem: 1, enunciado: "Segunda" },
+      { ...previaBia, pergunta_id: "p1", ordem: 0, enunciado: "Primeira" },
+    ];
+
+    expect(perguntasSoNaPrevia(previas, [{ pergunta_id: "p1" }]).map((p) => p.enunciado))
+      .toEqual(["Segunda", "Terceira"]);
   });
 });

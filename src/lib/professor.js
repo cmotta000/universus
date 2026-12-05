@@ -95,6 +95,17 @@ export async function probabilidadeAcertoSala(salaId, perguntaId = null) {
   );
 }
 
+// Previa da chance ANTES de o aluno comecar: calculada agora, para os
+// alunos da turma da sala (e quem ja entrou). Mesmo acesso da anterior.
+export async function probabilidadeAcertoPrevia(salaId, perguntaId = null) {
+  return (
+    (await chamar("probabilidade_acerto_previa", {
+      p_sala_id: salaId,
+      p_pergunta_id: perguntaId,
+    })) ?? []
+  );
+}
+
 // So o dono: "v1" (padrao) ou "v2_experimental". A v2 promovida e
 // configuracao no banco, nao passa por aqui.
 export function definirFonteChance(salaId, fonte) {

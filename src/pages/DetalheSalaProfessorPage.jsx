@@ -8,8 +8,10 @@ import { Link, useParams } from "react-router-dom";
 import {
   definirFonteChance,
   detalheSalaProfessor,
+  probabilidadeAcertoPrevia,
   probabilidadeAcertoSala,
 } from "../lib/professor";
+import { juntarChance, perguntasSoNaPrevia } from "../lib/chanceAcerto";
 import {
   CRITERIOS_NOTA,
   definirCriterioNota,
@@ -74,9 +76,12 @@ function DetalheSalaProfessorPage() {
   // recarregar placar e tentativas com os numeros novos.
   const [versao, setVersao] = useState(0);
   const [compartilhando, setCompartilhando] = useState(false);
-  // ADR 0007: chance de acerto (snapshot). null = falhou; carrega uma vez
-  // ao abrir a sala (e quando a versao sobe), nunca a cada resposta.
+  // ADR 0007: chance de acerto. "Depois" = foto do inicio da tentativa;
+  // "antes" = previa calculada agora para quem ainda nao comecou.
+  // null = falhou; carrega uma vez ao abrir a sala (e quando a versao
+  // sobe), nunca a cada resposta.
   const [chance, setChance] = useState(null);
+  const [previas, setPrevias] = useState(null);
   const [estadoChance, setEstadoChance] = useState("carregando");
 
   useEffect(() => {
@@ -88,18 +93,22 @@ function DetalheSalaProfessorPage() {
 
         // As tentativas sao complemento: se falharem, o placar ainda
         // aparece (so sem a coluna de tentativas).
-        const [dados, porAluno, chances] = await Promise.all([
+        const [dados, porAluno, fotos, previa] = await Promise.all([
           detalheSalaProfessor(salaId),
           tentativasDaSala(salaId).catch(() => null),
           // Complemento tambem: se falhar, so o painel mostra o aviso.
           probabilidadeAcertoSala(salaId).catch(() => null),
+          probabilidadeAcertoPrevia(salaId).catch(() => null),
         ]);
 
         if (!ativo) return;
 
+        const chances = juntarChance(fotos, previa);
+
         setDetalhe(dados);
         setTentativas(porAluno);
         setChance(chances);
+        setPrevias(previa);
         setEstadoChance(chances ? "ok" : "erro");
       } catch (err) {
         if (ativo) setErro(err.message);
@@ -230,6 +239,8 @@ function DetalheSalaProfessorPage() {
     chancePorPergunta.set(linha.pergunta_id, lista);
   }
   const origemChance = chance?.[0]?.origem ?? "v1";
+  // Perguntas que ninguem respondeu ainda: so a previa fala delas.
+  const perguntasSemResposta = perguntasSoNaPrevia(previas, perguntas);
 
   return (
     <div className="container-fluid">
@@ -497,7 +508,7 @@ function DetalheSalaProfessorPage() {
         )}
       </div>
 
-      {perguntas.length === 0 ? (
+      {perguntas.length === 0 && perguntasSemResposta.length === 0 ? (
         <div className="card border-0" style={PAINEL}>
           <div className="card-body text-center py-4">
             <p className="text-light mb-0">
@@ -519,6 +530,21 @@ function DetalheSalaProfessorPage() {
                 linhas={chancePorPergunta.get(pergunta.pergunta_id) ?? []}
               />
             </CartaoPergunta>
+          ))}
+
+          {perguntasSemResposta.map((pergunta) => (
+            <div key={pergunta.pergunta_id} className="card border-0" style={PAINEL}>
+              <div className="card-body">
+                <span className="badge mb-1" style={{ background: "rgba(148,163,184,.25)", color: "#fff" }}>
+                  ainda sem respostas
+                </span>
+                <p className="text-white fw-semibold mb-0">{pergunta.enunciado}</p>
+                <PainelChanceAcerto
+                  estado={estadoChance}
+                  linhas={chancePorPergunta.get(pergunta.pergunta_id) ?? []}
+                />
+              </div>
+            </div>
           ))}
         </div>
       )}
