@@ -57,6 +57,7 @@ function rotuloResultado(resultado) {
     acertou: "✅ acertou",
     errou: "❌ errou",
     pulou: "⏭️ pulou",
+    nao_iniciou: "ainda não começou",
   }[resultado] ?? "aguardando";
 }
 
@@ -77,14 +78,17 @@ export function PainelChanceAcerto({ linhas = [], estado = "ok" }) {
   if (linhas.length === 0) {
     return (
       <p className="small mb-0 mt-3" style={{ color: CORES.apagado }}>
-        Ainda não há estimativa para esta pergunta: ela aparece quando o aluno começa a tentativa.
+        Ainda não há estimativa para esta pergunta: a sala não tem turma nem alunos.
       </p>
     );
   }
 
   const ordenadas = [...linhas].sort((a, b) => Number(a.p_acerto) - Number(b.p_acerto));
   const exibirPercentual = ordenadas.every((l) => l.exibir_percentual);
-  const media = Number(ordenadas[0].media_esperada);
+  // Média de quem está na lista (antes e depois juntos).
+  const media = ordenadas.reduce((t, l) => t + Number(l.p_acerto), 0) / ordenadas.length;
+  const temPrevia = ordenadas.some((l) => l.previa);
+  const temFoto = ordenadas.some((l) => !l.previa);
   const comparacao = previstoVsReal(ordenadas);
 
   return (
@@ -115,6 +119,12 @@ export function PainelChanceAcerto({ linhas = [], estado = "ok" }) {
               className="d-flex flex-wrap align-items-center gap-2 py-1">
             <span className="text-white" style={{ minWidth: "140px" }}>{linha.nome}</span>
             <FaixaChance linha={linha} />
+            {linha.previa && (
+              <span className="badge" style={{ background: "rgba(59,130,246,.25)", color: "#fff" }}
+                    title="Calculada agora com o histórico do aluno. Quando ele começar a tentativa, vale a foto tirada nesse momento.">
+                prévia
+              </span>
+            )}
             {linha.cold_start && (
               <span className="badge" style={{ background: "rgba(148,163,184,.2)", color: "#fff" }}
                     title="O aluno ainda não tinha respostas: a estimativa partiu da média da turma.">
@@ -126,6 +136,12 @@ export function PainelChanceAcerto({ linhas = [], estado = "ok" }) {
         ))}
       </ul>
 
+      {temPrevia && temFoto && (
+        <p className="mb-1" style={{ color: CORES.apagado, fontSize: ".75rem" }}>
+          Antes de começar: prévia calculada agora. Depois de começar: a chance registrada no início
+          da tentativa, com o resultado ao lado.
+        </p>
+      )}
       <p className="mb-0" style={{ color: CORES.apagado, fontSize: ".75rem" }}>{AVISO_CHANCE}</p>
     </section>
   );
