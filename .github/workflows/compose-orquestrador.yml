@@ -28,6 +28,8 @@ on:
       - 'docker/nginx.conf'
       - '.dockerignore'
       - 'ml/tests/**'
+      - 'ml/*.py'
+      - 'ml/requirements.txt'
       - '.github/workflows/compose-orquestrador.yml'
   push:
     branches: [main]
@@ -63,7 +65,7 @@ concurrency:
 
 jobs:
   front:
-    name: Front (lint + build)
+    name: Front (lint + testes + build)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -75,6 +77,8 @@ jobs:
       - run: npm ci
       - name: Lint
         run: npm run lint
+      - name: Testes de componente (vitest)
+        run: npm test
       - name: Build de producao
         run: npm run build
         env:
@@ -158,3 +162,59 @@ jobs:
       - name: Remove o stack descartavel
         if: always()
         run: python3 docker/supabase/orquestrar.py zerar --sim || true
+
+  # Imagem do front para a VPS: o `web` do stack acima aponta para o Kong
+  # local (127.0.0.1:54321) e so serve para teste. Esta e construida com
+  # a URL e a anon key do Supabase de PRODUCAO - as unicas variaveis que
+  # podem entrar no bundle (o repositorio no Docker Hub e publico).
+  # Configure em Settings > Secrets and variables > Actions > Variables:
+  #   VITE_SUPABASE_URL       https://<ref>.supabase.co
+  #   VITE_SUPABASE_ANON_KEY  anon/publishable key (publica por desenho)
+  # NUNCA service_role, sb_secret_ ou GEMINI_API_KEY aqui.
+  web-producao:
+    name: Front de producao (Docker Hub)
+    needs: stack
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publicar)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+    steps:
+      - name: Confere as variaveis do Supabase de producao
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "::error title=Faltam variaveis::Defina as Variables VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY do repositorio."
+            exit 1
+          fi
+          case "$VITE_SUPABASE_URL" in
+            https://*.supabase.co) ;;
+            *) echo "::error::VITE_SUPABASE_URL deve ser https://<ref>.supabase.co"; exit 1 ;;
+          esac
+          case "$VITE_SUPABASE_ANON_KEY" in
+            sb_secret_*) echo "::error::Isso e uma chave SECRETA. Use a anon/publishable."; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: prod
+          push: true
+          build-args: |
+            VITE_SUPABASE_URL=${{ env.VITE_SUPABASE_URL }}
+            VITE_SUPABASE_ANON_KEY=${{ env.VITE_SUPABASE_ANON_KEY }}
+          tags: |
+            luismotta19/universus-web-producao:latest
+            luismotta19/universus-web-producao:sha-${{ github.sha }}
+      - name: Resumo
+        run: |
+          {
+            echo "### Front de producao publicado"
+            echo "\`luismotta19/universus-web-producao:latest\` e \`:sha-${{ github.sha }}\`"
+            echo "Na VPS: \`DOMINIO=<seu-dominio> UNIVERSUS_TAG=sha-${{ github.sha }} scripts/deploy-vps.sh\`"
+          } >> "$GITHUB_STEP_SUMMARY"
