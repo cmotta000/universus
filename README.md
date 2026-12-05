@@ -297,6 +297,47 @@ npm run preview   # confere o build localmente antes de publicar
 > As variáveis `VITE_*` são embutidas no bundle **durante o build**. Trocar o
 > `.env` depois não muda nada: é preciso rodar `npm run build` de novo.
 
+#### Deploy na VPS (Docker)
+
+Na VPS roda **só o front + proxy HTTPS** (`docker-compose.prod.yml`). Banco,
+autenticação, Storage e Edge Functions ficam no Supabase na nuvem, e a
+inferência do modelo de ordem é SQL dentro dele. Nada de ML na VPS
+([ADR 0008](docs/decisoes/0008-deploy-vps.md)).
+
+| Peça | O que é |
+| --- | --- |
+| `luismotta19/universus-web-producao` | nginx sem root (uid 101, porta 8080) com o bundle apontando para o Supabase de produção. Publicada pelo CD (job `web-producao`) com `:latest` e `:sha-<commit>` |
+| `docker/caddy/Caddyfile` | Caddy: certificado Let's Encrypt automático, HTTP → HTTPS, HSTS |
+| `scripts/deploy-vps.sh` | `pull` + `up -d` + espera o healthcheck + smoke |
+| `scripts/smoke-vps.sh <URL>` | Só leitura: HTTPS, rotas, cabeçalhos, cache e bundle sem segredo |
+
+Pré-requisitos: Docker com o plugin compose, DNS do domínio apontando para a
+VPS e portas 80/443 abertas.
+
+```bash
+# na VPS, num clone do repositório
+DOMINIO=universus.exemplo.com.br scripts/deploy-vps.sh
+# versão fixa / rollback
+DOMINIO=universus.exemplo.com.br UNIVERSUS_TAG=sha-<commit> scripts/deploy-vps.sh
+# só o smoke
+scripts/smoke-vps.sh https://universus.exemplo.com.br
+```
+
+Só `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` entram na imagem (o
+repositório no Docker Hub é público). Elas vêm das *Variables* do repositório
+no GitHub (Settings → Secrets and variables → Actions → Variables).
+`service_role`, `sb_secret_` e `GEMINI_API_KEY` nunca: o Gemini fica nos
+secrets das Edge Functions (`npx supabase secrets set`).
+
+No Supabase (Authentication → URL Configuration): **Site URL** =
+`https://<dominio>` e **Redirect URLs** com `https://<dominio>/auth/callback` e
+`https://<dominio>/nova-senha`. No Google Cloud Console, o cliente OAuth
+mantém o callback do Supabase (`https://<ref>.supabase.co/auth/v1/callback`);
+basta incluir `https://<dominio>` nas origens JavaScript autorizadas.
+
+A CSP está em `Report-Only` (`docker/nginx.conf`): depois do smoke funcional
+sem violações no console, troque para `Content-Security-Policy`.
+
 ### Organização do código
 
 | Pasta | Conteúdo |
