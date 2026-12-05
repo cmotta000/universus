@@ -1,0 +1,20 @@
+# =====================================================================
+# Universus - proxy HTTPS da VPS (docker-compose.prod.yml)
+#
+# Caddy emite e renova o certificado (Let's Encrypt) sozinho para o
+# dominio em DOMINIO e ja redireciona HTTP -> HTTPS. Exige: DNS do
+# dominio apontando para a VPS e portas 80 e 443 abertas.
+# O login Google e os links de e-mail do Supabase exigem HTTPS.
+# =====================================================================
+
+{$DOMINIO} {
+	encode zstd gzip
+
+	header {
+		# So vale em HTTPS; o navegador passa a recusar HTTP no dominio.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	reverse_proxy web:8080
+}
