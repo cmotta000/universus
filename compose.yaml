@@ -4,7 +4,7 @@ name: universus
 # Keep their digests together; see docs/DOCKER.md before upgrading them.
 services:
   db:
-    image: luismotta19/universus:supabase-db-v1supa@sha256:8d45ecea1afecd92f260f2d01c85ed0ebbdc70d10e8469bd2abeeeedf32ff594
+    image: luismotta19/universus-supabase-db:v1supa@sha256:fa5ae4096ba85a2ab3eb8452b8575baa763a607965194ae1adf60d4bd11c6680
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python3 docker/scripts/setup-env.py first}
@@ -25,7 +25,7 @@ services:
       start_period: 30s
 
   migrate:
-    image: luismotta19/universus:supabase-db-v1supa@sha256:8d45ecea1afecd92f260f2d01c85ed0ebbdc70d10e8469bd2abeeeedf32ff594
+    image: luismotta19/universus-supabase-db:v1supa@sha256:fa5ae4096ba85a2ab3eb8452b8575baa763a607965194ae1adf60d4bd11c6680
     restart: "no"
     depends_on:
       db:
@@ -42,7 +42,7 @@ services:
       - ./supabase/migrations:/migrations:ro,z
 
   auth:
-    image: luismotta19/universus:supabase-auth-v1supa@sha256:bf8a47b4b7fa05ea1fcc772dc40813dbee632db03659bee068a6dbbdb8a5db74
+    image: luismotta19/universus-supabase-auth:v1supa@sha256:27ea83c4cc053eae26e10e4ab33b7dfe8d4d8a9f94442f6b79091b4455f49949
     restart: unless-stopped
     depends_on:
       migrate:
@@ -82,7 +82,7 @@ services:
       retries: 20
 
   rest:
-    image: luismotta19/universus:supabase-rest-v1supa@sha256:a0934495768d2bee207aa04707423fcf3cffc123e7f9e4c4132040d0718da7c4
+    image: luismotta19/universus-supabase-rest:v1supa@sha256:c847127074bd26e1b8d3f7c0e6e01e5346f4b85dd34f5d699fd230af960827c0
     restart: unless-stopped
     depends_on:
       migrate:
@@ -105,7 +105,7 @@ services:
       retries: 20
 
   realtime:
-    image: luismotta19/universus:supabase-realtime-v1supa@sha256:496edb76eaa33486401c686220a71ba938e47d6d087ca08ec8ad7370b7c072d4
+    image: luismotta19/universus-supabase-realtime:v1supa@sha256:a90f21559745d518730b48b772d5c2af05f641125d1e0d4753b187250a1fb422
     restart: unless-stopped
     hostname: realtime-dev.supabase-realtime
     networks:
@@ -141,7 +141,7 @@ services:
       start_period: 30s
 
   storage:
-    image: luismotta19/universus:supabase-storage-v1supa@sha256:1434cf5eb25359949e05e0dc1f83d30de83f3d26e9df776ff8f9677096b02377
+    image: luismotta19/universus-supabase-storage:v1supa@sha256:ae337f7d6c0c7da10221685144b19f42397968f39a1226a2513398abf79af29c
     restart: unless-stopped
     depends_on:
       rest:
@@ -169,7 +169,7 @@ services:
       retries: 20
 
   functions:
-    image: luismotta19/universus:supabase-edge-runtime-v1supa@sha256:3a87d11b277cba4b298d78e306be73e948e35dd405345a780caaa0c6a1b86fc5
+    image: luismotta19/universus-supabase-edge-runtime:v1supa@sha256:7424f86044d99df06f8c4ee5681b6d751750487ec66eb07fc2dde28ffe56efd8
     restart: unless-stopped
     depends_on:
       auth:
@@ -193,7 +193,7 @@ services:
       retries: 20
 
   kong:
-    image: luismotta19/universus:supabase-kong-v1supa@sha256:0cc9e001aa6fe11c7d661cfe8c0390c94cea7f88a9e23eb402fb53e8a90dd59e
+    image: luismotta19/universus-supabase-kong:v1supa@sha256:e21b0b793879ab96720ed4188f9441260273f4bf775bcbff8d435e019ffb759a
     restart: unless-stopped
     depends_on:
       auth:
@@ -243,18 +243,18 @@ services:
       kong:
         condition: service_healthy
     ports:
-      - ${BIND_HOST:-127.0.0.1}:${WEB_PORT:-8080}:80
+      - ${BIND_HOST:-127.0.0.1}:${WEB_PORT:-8080}:8080
 
   # The tag is called inbucket, but contains Mailpit (SMTP 1025/UI 8025).
   inbucket:
-    image: luismotta19/universus:supabase-inbucket-v1supa@sha256:203fb51cb1c42b7a4c9b24ccf1dc5a41a84650aca8c4309aa508806e29bbde8d
+    image: luismotta19/universus-supabase-inbucket:v1supa@sha256:f0b0ed33c8cf53aac0dd004abbe245c83420a7ae44914e25178f7791dec5723a
     restart: unless-stopped
     ports:
       - 127.0.0.1:${INBUCKET_PORT:-54324}:8025
 
   meta:
     profiles: [tools]
-    image: luismotta19/universus:supabase-pg-meta-v1supa@sha256:8a19a5f103a2b1bb20647eb95fc69282c309221081aeb5802cbd3aac19fd0e9f
+    image: luismotta19/universus-supabase-pg-meta:v1supa@sha256:09b00cdd401f830cc8db5c7da14468e99d04a63900371b1ec06463674ac4877e
     restart: unless-stopped
     depends_on:
       migrate:
@@ -270,7 +270,7 @@ services:
 
   studio:
     profiles: [tools]
-    image: luismotta19/universus:supabase-studio-v1supa@sha256:4eaaa3868925c23da229eeab398ad211f1e58d51a316a5acff693ec8ea0f2fc0
+    image: luismotta19/universus-supabase-studio:v1supa@sha256:99313274f1af530002ceb619a25407bb24456e9d43ab17a5619ce9f8b2c2e2f6
     restart: unless-stopped
     depends_on:
       meta:

@@ -40,8 +40,13 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 
 # Mesmos parametros de private.ordem_k / private.prior_erro (SQL).
-LAMBDA, K_PERGUNTA, K_ALUNO, PRIOR_GERAL, PESO_TOPICO = 0.97, 5, 4, 0.6, 0.6
+LAMBDA, K_PERGUNTA, K_ALUNO, PESO_TOPICO = 0.97, 5, 4, 0.6
 PRIOR_ERRO = {"Facil": 0.2, "Medio": 0.5, "Dificil": 0.8}
+# Ultima migration que mudou a conta das features (cold start pela turma).
+CONTA_FEATURES = "20261121150000"
+# Cold start (migration 20261121150000): o aluno sem historico parte da
+# media da turma, espelho de private.media_turma.
+K_TURMA, PRIOR_TURMA = 5, 0.5
 
 # Mesma ordem e mesmos nomes de private.prever_acerto (SQL).
 FEATURES = [
@@ -65,9 +70,15 @@ def chave_topico(texto):
     return t or None
 
 
+def media_turma(acertos, respostas, k_turma=K_TURMA):
+    """Espelho de private.media_turma: acerto da turma suavizado para 0,5."""
+    return (acertos + k_turma * PRIOR_TURMA) / (respostas + k_turma)
+
+
 # ---------------------------------------------------------------------------
-# Fontes: cada uma devolve eventos {sessao, aluno, questao, topico, rotulo,
-# acertou, pulou, ordem} ja na ordem em que o banco os viu.
+# Fontes: cada uma devolve eventos {sessao, aluno, turma, questao, topico,
+# rotulo, acertou, pulou} ja na ordem em que o banco os viu. `turma` e a
+# chave da turma da sala (a propria sala quando ela nao tem turma).
 # ---------------------------------------------------------------------------
 
 def eventos_csv(pasta):
@@ -88,6 +99,8 @@ def eventos_csv(pasta):
         {
             "sessao": r["sessao_id"],
             "aluno": r["aluno_id"],
+            # O CSV sintetico nao tem turma: os 60 alunos sao uma turma so.
+            "turma": "csv",
             "questao": r["questao_id"],
             "topico": chave_topico(gab[r["questao_id"]]["subcategoria"]),
             "rotulo": rotulo[gab[r["questao_id"]]["dificuldade_declarada"]],
@@ -98,12 +111,42 @@ def eventos_csv(pasta):
     ]
 
 
+def eventos_arquivo(caminho):
+    """CSV de eventos ja no formato do Universus, na ordem cronologica
+    (o que ml/preparar_dataset_publico.py gera a partir de um dataset
+    publico): sessao, aluno, turma, questao, topico, rotulo, acertou, pulou."""
+    with open(caminho, encoding="utf-8", newline="") as f:
+        return [
+            {
+                "sessao": r["sessao"],
+                "aluno": r["aluno"],
+                "turma": r["turma"] or r["sessao"],
+                "questao": r["questao"],
+                "topico": chave_topico(r["topico"]),
+                "rotulo": r["rotulo"] or "Medio",
+                "acertou": int(r["acertou"]),
+                "pulou": r["pulou"] == "1",
+            }
+            for r in csv.DictReader(f)
+        ]
+
+
+def carregar_eventos(csv_caminho=None):
+    """--csv aceita a pasta do sintetico ou um arquivo de eventos; sem ele, o banco."""
+    if csv_caminho is None:
+        return eventos_db()
+    if os.path.isdir(csv_caminho):
+        return eventos_csv(csv_caminho)
+    return eventos_arquivo(csv_caminho)
+
+
 def eventos_db():
     import psycopg
 
     with psycopg.connect(DATABASE_URL) as con:
         linhas = con.execute("""
-            select r.jogador_id::text || ':' || r.tentativa, sj.player_id::text, r.pergunta_id::text,
+            select r.jogador_id::text || ':' || r.tentativa, sj.player_id::text,
+                   coalesce(s.turma_id, s.id)::text, r.pergunta_id::text,
                    private.chave_topico(coalesce(nullif(btrim(pg.subcategoria), ''), q.subcategoria)),
                    private.normalizar_dificuldade(pg.dificuldade), r.correta, r.pulou
               from (select jogador_id, tentativa, pergunta_id, correta, pulou, respondida_em from public.sala_respostas
@@ -117,9 +160,9 @@ def eventos_db():
         """).fetchall()
 
     return [
-        {"sessao": s, "aluno": a, "questao": q, "topico": t, "rotulo": d,
+        {"sessao": s, "aluno": a, "turma": tu, "questao": q, "topico": t, "rotulo": d,
          "acertou": int(bool(c)), "pulou": bool(p)}
-        for s, a, q, t, d, c, p in linhas
+        for s, a, tu, q, t, d, c, p in linhas
     ]
 
 
@@ -128,10 +171,13 @@ def eventos_db():
 # private.candidatos_ordem)
 # ---------------------------------------------------------------------------
 
-def montar_exemplos(eventos):
+def montar_exemplos(eventos, k_pergunta=K_PERGUNTA, k_aluno=K_ALUNO, k_turma=K_TURMA):
+    """Os k padrao sao os do banco (private.ordem_k); outros valores so
+    servem para testar a suavizacao (ml/testar_suavizacao.py)."""
     obs_n, obs_a = defaultdict(float), defaultdict(float)
     prof = defaultdict(lambda: [0, 0])      # (aluno, topico) -> [acertos, tentativas]
     geral = defaultdict(lambda: [0, 0])     # aluno -> soma de prof (so topicos nao nulos)
+    turma = defaultdict(lambda: [0, 0])     # turma -> [acertos, respostas validas] (com ou sem topico)
     rotulo = {e["questao"]: e["rotulo"] for e in eventos}
     topico_de = {e["questao"]: e["topico"] for e in eventos}
     questoes_da_sessao = defaultdict(set)
@@ -140,7 +186,8 @@ def montar_exemplos(eventos):
 
     foto = {}            # sessao -> {questao: (features, p_v1)}
     ordem_sessao = {}    # sessao -> indice de inicio (para o corte temporal)
-    X, y, p_v1, sessao_de = [], [], [], []
+    respondidas = defaultdict(int)  # aluno -> respostas validas ate agora (cold start)
+    X, y, p_v1, sessao_de, historico = [], [], [], [], []
 
     for e in eventos:
         s, aluno = e["sessao"], e["aluno"]
@@ -149,15 +196,15 @@ def montar_exemplos(eventos):
             # Inicio da tentativa: o que o banco sabe AGORA.
             ordem_sessao[s] = len(ordem_sessao)
             ac, te = geral[aluno]
-            g = (ac + K_ALUNO * PRIOR_GERAL) / (te + K_ALUNO)
+            g = (ac + k_aluno * media_turma(*turma[e["turma"]], k_turma)) / (te + k_aluno)
             foto[s] = {}
             for q in questoes_da_sessao[s]:
                 topico = topico_de[q]
                 n, a = obs_n[q], obs_a[q]
                 prior = PRIOR_ERRO.get(rotulo[q], 0.5)
-                d_q = ((n - a) + K_PERGUNTA * prior) / (n + K_PERGUNTA)
+                d_q = ((n - a) + k_pergunta * prior) / (n + k_pergunta)
                 pa, pt = prof[(aluno, topico)] if topico else (0, 0)
-                taxa = (pa + K_ALUNO * g) / (pt + K_ALUNO)
+                taxa = (pa + k_aluno * g) / (pt + k_aluno)
                 d_ef = min(1, max(0, d_q + PESO_TOPICO * (g - taxa)))
                 feats = [
                     logit(1 - d_q), logit(g), logit(taxa) - logit(g),
@@ -173,17 +220,21 @@ def montar_exemplos(eventos):
         y.append(e["acertou"])
         p_v1.append(pv1)
         sessao_de.append(ordem_sessao[s])
+        historico.append(respondidas[aluno])
+        respondidas[aluno] += 1
 
         q = e["questao"]
         obs_n[q] = obs_n[q] * LAMBDA + 1
         obs_a[q] = obs_a[q] * LAMBDA + e["acertou"]
+        turma[e["turma"]][0] += e["acertou"]
+        turma[e["turma"]][1] += 1
         if e["topico"]:
             prof[(aluno, e["topico"])][0] += e["acertou"]
             prof[(aluno, e["topico"])][1] += 1
             geral[aluno][0] += e["acertou"]
             geral[aluno][1] += 1
 
-    return np.array(X), np.array(y), np.array(p_v1), np.array(sessao_de)
+    return np.array(X), np.array(y), np.array(p_v1), np.array(sessao_de), np.array(historico)
 
 
 def medir(y, p):
@@ -198,14 +249,15 @@ def medir(y, p):
 def principal():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     fonte = ap.add_mutually_exclusive_group(required=True)
-    fonte.add_argument("--csv", help="pasta com gabarito_questoes.csv e respostas_simuladas.csv")
+    fonte.add_argument("--csv", help="pasta do sintetico (gabarito_questoes.csv + respostas_simuladas.csv) "
+                                     "ou arquivo de eventos de ml/preparar_dataset_publico.py")
     fonte.add_argument("--db", action="store_true", help="le sala_respostas(+_tentativas) de DATABASE_URL")
     ap.add_argument("--publicar", action="store_true", help="aplica o modelo em sombra no banco LOCAL")
     ap.add_argument("--minimo", type=int, default=500, help="respostas minimas para treinar")
     args = ap.parse_args()
 
-    eventos = eventos_csv(args.csv) if args.csv else eventos_db()
-    X, y, p_v1, sessao = montar_exemplos(eventos)
+    eventos = carregar_eventos(args.csv)
+    X, y, p_v1, sessao, _ = montar_exemplos(eventos)
 
     if len(y) < args.minimo:
         sys.exit(f"So {len(y)} respostas (minimo {args.minimo}). Junte mais dados antes de treinar.")
@@ -216,7 +268,10 @@ def principal():
 
     modelo = LogisticRegression(C=1.0, max_iter=2000).fit(X[treino], y[treino])
     metricas = {
-        "fonte": "csv" if args.csv else "db",
+        # Versao da conta de features (ultima migration que a mudou). O
+        # relatorio de promocao exige que bata com a do banco (paridade).
+        "conta_features": CONTA_FEATURES,
+        "fonte": ("csv" if os.path.isdir(args.csv) else "publico") if args.csv else "db",
         "respostas": int(len(y)),
         "treino": int(treino.sum()),
         "teste": int(teste.sum()),

@@ -11,8 +11,8 @@ Runbook do modelo que prevê a chance de o aluno acertar cada pergunta. O porqu�
 | Item | Valor |
 | --- | --- |
 | Projeto Supabase | `UNIVERSUS` (`otxvqphwtuldkrglfwxh`) |
-| Migrations | `20261027190000_ordem_adaptativa_dificuldade` (v1), `20261028120000_modelo_ordem_sombra` (v2) e `20261108120000_reforco_topico_e_sugestoes_estudo` (v1.1), aplicadas em 2026-11-08 |
-| Modelo em sombra | nenhum ainda; o próximo a publicar é `v2-sintetico-202610280034` (treinado nos dados sintéticos, ver abaixo) |
+| Migrations | `20261027190000_ordem_adaptativa_dificuldade` (v1), `20261028120000_modelo_ordem_sombra` (v2) e `20261108120000_reforco_topico_e_sugestoes_estudo` (v1.1), aplicadas em 2026-11-08. `20261121150000_cold_start_prior_da_turma` (seção 6) e as da ADR 0007 (`20261206120000` snapshot, `20261206130000` RPC do professor, `20261206140000` relatório de promoção) estão na branch `ml-fase-final`, ainda **não** aplicadas |
+| Modelo em sombra | nenhum ainda; o próximo a publicar é `v2-csv-202612051725` (retreino sintético com a conta de features atual, [revisão](revisoes/modelo_v2-csv-202612051725.md)); substitui o `v2-sintetico-202610280034` |
 | Respostas reais na data da publicação | 172 respostas, 9 alunos, 50 perguntas (2026-08-11 a 2026-10-02) |
 
 **Por que publicar o sintético:** o treino exige no mínimo 500 respostas, e 172 só produziriam ruído. O sintético serve para a sombra começar a registrar previsões com alunos reais desde já. O primeiro retreino real acontece quando a contagem abaixo passar de 500.
@@ -29,18 +29,7 @@ pip install -r ml/requirements.txt
 
 ## 1. Já dá para treinar?
 
-Rode no SQL editor de produção:
-
-```sql
-select count(*) filter (where not r.pulou)          as respostas_validas,
-       count(distinct sj.player_id)                 as alunos,
-       count(distinct r.pergunta_id)                as perguntas,
-       round(count(*)::numeric / nullif(count(distinct r.pergunta_id), 0), 1) as resp_por_pergunta
-  from (select jogador_id, pergunta_id, pulou from public.sala_respostas
-        union all
-        select jogador_id, pergunta_id, pulou from public.sala_respostas_tentativas) r
-  join public.sala_jogadores sj on sj.id = r.jogador_id;
-```
+No SQL editor de produção, rode [`consultas/estado_producao.sql`](consultas/estado_producao.sql): uma consulta só de leitura que devolve respostas válidas, alunos ativos, salas com ordem adaptativa, o modelo em sombra, as previsões registradas e quais migrations do ML estão aplicadas.
 
 | Situação | O que fazer |
 | --- | --- |
@@ -81,13 +70,34 @@ Na mesma rodada, refaça a comparação com Random Forest, KNN e boosting da ADR
 
 ## 4. Acompanhar (toda semana)
 
-Logado como professor no app, ou no SQL editor:
+No SQL editor de produção, rode [`consultas/relatorio_sombra.sql`](consultas/relatorio_sombra.sql). É só leitura e chama `private.relatorio_promocao()` (migration `20261206140000`); o SQL editor roda como `postgres`, que enxerga o schema `private`.
 
-```sql
-select * from public.relatorio_modelo_sombra();
+O relatório devolve, por modelo em sombra e só com respostas **reais** casadas com o snapshot (pulo fora, tempo esgotado = erro):
+- respostas, AUC, Brier e log loss da v1 e da v2, e a diferença v2 − v1;
+- os três critérios propostos na ADR 0005: `crit_volume` (≥ 500), `crit_ganho_semana_passada` + `crit_ganho_agora` (Brier v2 < v1 sem log loss pior, com os dados até segunda 00:00 UTC e até agora) e `crit_paridade` (`metricas.conta_features` = conta do banco);
+- o `veredito` ("apto a promover" / "ainda nao promover") e a `linha_md`.
+
+Cole a `linha_md` em `docs/decisoes/0005-acompanhamento-sombra.md`, uma por semana. AUC alto no ASSISTments **não** é critério.
+
+### Calibração e paridade
+
+- `ml/calibracao.py`: previsto × observado por decil (ASSISTments no corte 70/30; com `--db`, a sombra real) → `ml/saida/calibracao.md`.
+- `ml/tests/paridade.py`: os mesmos eventos no replay do treino e no `gravar_resposta` do banco dão o mesmo `p_v1` e `p_v2` (tolerância 1e-6). Roda no `testar` (checagem `ml/paridade`).
+
+Tudo pelo serviço `ml` do compose (`--profile ml`; `python:3.12-slim`, sem build, `ml/` por volume, nada publicado no Docker Hub):
+
+```bash
+docker compose -f docker/supabase/docker-compose.yml --profile ml run --rm ml   sh -c "pip install -q -r ml/requirements.txt && python -I ml/calibracao.py"
 ```
 
-Anote em `docs/decisoes/0005-acompanhamento-sombra.md` uma linha por semana: data, versão, respostas, Brier e log loss do modelo e da v1. A promoção exige que o modelo ganhe da v1 por 3 semanas seguidas.
+Para ler o banco real (treino `--db`, calibração `--db`), passe `ML_DATABASE_URL` só na hora, com um usuário de SELECT restrito: `docker compose ... run --rm -e ML_DATABASE_URL ml ...`. Nunca grave essa URL em arquivo.
+
+## 4b. Chance de acerto para o professor (ADR 0007)
+
+- **Snapshot:** `sala_ordem_sombra` guarda, no início de cada tentativa, `p_stat` (v1), `p_ml` (v2), `n_hist`, `cold_start` e `media_turma` de cada pergunta (migration `20261206120000`). Exige um modelo em sombra.
+- **Tela:** `public.probabilidade_acerto_sala(sala, pergunta)` lê o snapshot (dono ou professor compartilhado). A fonte vem de `salas.chance_acerto_fonte`: `'v1'` (padrão), `'v2_experimental'` (selo "em validação") ou `'v2'` (só depois da promoção, por UPDATE).
+- **Percentual** só com calibração boa na sombra real (≥ 500 respostas, todo decil com n ≥ 30 dentro de 0,10); senão, só a faixa.
+- **Aluno nunca vê.** Testes: `tests/snapshot_chance.sql`, `tests/chance_acerto.sql` e `src/components/resultados/ChanceAcerto.test.jsx`.
 
 ## 5. Desligar ou voltar atrás
 
@@ -103,3 +113,68 @@ commit;
 ```
 
 Um modelo com defeito não derruba o jogo: `private.registrar_sombra` transforma qualquer erro em `WARNING` (coberto por `adr005_borda_teste.mjs`).
+
+## 6. Cold start: aluno que nunca participou
+
+Migration `20261121150000_cold_start_prior_da_turma` (ML-FASE-FINAL 0.3):
+
+- **Acerto esperado de quem ainda não jogou** = média da turma da sala, e não mais o 0,6 fixo. `private.media_turma` conta as respostas válidas de todas as salas da turma, suavizadas para 0,5 com `k_turma = 5`. Turma sem respostas vale 0,5; sala sem turma conta só as próprias respostas.
+- **Aluno sem nenhuma resposta** recebe a ordem da turma: o ajuste pessoal é exatamente 0.
+- **Pergunta sem histórico** continua partindo do rótulo (Fácil 0,2, Médio 0,5, Difícil 0,8).
+- O replay em `treinar_modelo_ordem.py` faz a mesma conta. Mudou um, muda o outro.
+- **Teste:** [`tests/cold_start.sql`](tests/cold_start.sql), 4 casos, rodando dentro do `python docker/supabase/orquestrar.py testar` (checagem `ml/cold-start`) e no CI.
+
+**Ordem de publicação:** o `v2-sintetico-202610280034` foi treinado com o 0,6 fixo e reprova na paridade depois da `20261121150000`. Publique o retreino `v2-csv-202612051725` ([revisão](revisoes/modelo_v2-csv-202612051725.md)), que já usa a conta atual e pode entrar antes ou depois da migration.
+
+## 7. Dataset público (ASSISTments 2009-2010)
+
+Serve para provar o método com alunos reais enquanto o Universus não tem 500 respostas.
+
+### Como rodar
+
+1. Baixe o skill builder **corrigido** na [página oficial](https://sites.google.com/site/assistmentsdata/home/2009-2010-assistment-data/skill-builder-data-2009-2010) e salve em `ml/dados/publico/` (pasta fora do git: os termos proíbem redistribuir).
+2. Rode, da raiz do repositório:
+
+```powershell
+python -I ml/preparar_dataset_publico.py; python -I ml/comparar_modelos.py; python -I ml/testar_suavizacao.py; python -I ml/comparar_escala_features.py
+```
+
+| Script | O que faz | Saída |
+| --- | --- | --- |
+| `preparar_dataset_publico.py` | converte para o formato do Universus: só `original = 1`, `NA` vira sem tópico, duas skills contam como um tópico, amostra de 2.000 alunos inteiros | `ml/dados/publico/assistments_2009_universus.csv` |
+| `comparar_modelos.py` | v1 × logística × Random Forest, corte temporal 70/30, por faixa de histórico | [`saida/comparacao_publico.md`](saida/comparacao_publico.md) |
+| `testar_suavizacao.py` | m = 2, 5 e 10 contra a configuração atual | [`saida/suavizacao_publico.md`](saida/suavizacao_publico.md) |
+| `comparar_escala_features.py` | escala das 6 features no público × sintético × banco | [`saida/escala_features.md`](saida/escala_features.md) |
+
+`treinar_modelo_ordem.py --csv` aceita o arquivo convertido, com o mesmo replay e as mesmas features do banco.
+
+### Resultados (127.670 respostas, 2.000 alunos, 211 turmas)
+
+| Modelo (teste, 38.300 respostas) | AUC ↑ | Brier ↓ | Log loss ↓ |
+| --- | --- | --- | --- |
+| v1 (estatística) | 0,6452 | 0,2137 | 0,6170 |
+| **Regressão logística** | **0,7228** | **0,1881** | **0,5584** |
+| Random Forest | 0,7112 | 0,1913 | 0,5659 |
+
+**Cold start**, AUC por respostas anteriores do aluno:
+
+| Respostas anteriores | Respostas no teste | v1 | Logística | Random Forest |
+| --- | --- | --- | --- | --- |
+| 0 | 572 | 0,639 | **0,689** | 0,670 |
+| 1 a 5 | 2.601 | 0,638 | **0,708** | 0,689 |
+| 6 a 20 | 4.853 | 0,621 | **0,725** | 0,716 |
+| mais de 20 | 30.274 | 0,651 | **0,725** | 0,713 |
+
+### O que isso decide
+
+- **A regressão logística continua sendo o modelo.** Ela ganha da v1 e do Random Forest em todas as faixas, inclusive no aluno novo.
+- **Suavização: manter m = 5** (o atual 5/4/5). Com 0 a 5 respostas anteriores, m = 2 e m = 5 empatam na v1, e m = 10 piora; na logística, m = 5 é o melhor.
+- **Os coeficientes do público não vão para a sombra.** As features não têm a mesma escala: `facilidade_rotulo` é constante no público (ele não declara dificuldade) e `log_n_pergunta` tem outra ordem de grandeza. Fica o modelo sintético até haver 500 respostas reais.
+
+### Limitações
+
+- O dataset público tem outro público e outros tópicos: prova o método, não o desempenho no Universus.
+- Os dados sintéticos foram gerados com ideias parecidas com as da v1; o ganho neles prova que o pipeline funciona, não que o modelo é bom.
+- A ordem influencia a chance de acerto (cansaço, aquecimento, reforço); por isso o modelo fica em sombra antes de ordenar.
+- O modelo muda só a ordem das perguntas, não quais perguntas o aluno recebe.
+- Sem dificuldade declarada, toda pergunta do público parte de "Médio", o que tira da v1 uma das suas bases.

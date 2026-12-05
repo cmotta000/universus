@@ -13,7 +13,7 @@
 #     --build-arg VITE_SUPABASE_ANON_KEY=sua_anon_key \
 #     -t universus-web:latest .
 #
-#   docker run --rm -p 8080:80 universus-web:latest
+#   docker run --rm -p 8080:8080 universus-web:latest
 #   # http://localhost:8080  |  health: /healthz
 #
 # O fluxo local sem Docker continua o mesmo: npm install && npm run dev
@@ -87,15 +87,22 @@ RUN npm run build
 #
 # So nginx e arquivos estaticos: sem Node, sem node_modules, sem codigo
 # fonte. A imagem final fica na casa das dezenas de MB.
+#
+# nginx-unprivileged: roda como o usuario nginx (uid 101), nunca root, e
+# por isso escuta na 8080 (porta < 1024 exige root). Base fixada por
+# digest: o mesmo build gera a mesma imagem. O HTTPS fica no proxy
+# (docker-compose.prod.yml + Caddy), nao aqui.
 # ---------------------------------------------------------------------
-FROM nginx:1.27-alpine AS prod
+FROM nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0 AS prod
 
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 
-EXPOSE 80
+USER nginx
+
+EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget --quiet --spider http://localhost/healthz || exit 1
+  CMD wget --quiet --spider http://127.0.0.1:8080/healthz || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]

@@ -9,7 +9,7 @@ import { PAINEL, CORES, corAproveitamento } from "../ui/formato";
 
 const LETRAS = ["A", "B", "C", "D", "E"];
 
-function CartaoPergunta({ pergunta, total, destaque }) {
+function CartaoPergunta({ pergunta, total, destaque, children }) {
   const cor = corAproveitamento(pergunta.aproveitamento);
 
   return (
@@ -102,6 +102,8 @@ function CartaoPergunta({ pergunta, total, destaque }) {
             );
           })}
         </div>
+
+        {children}
       </div>
     </div>
   );

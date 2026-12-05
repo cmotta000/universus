@@ -82,6 +82,25 @@ export function detalheSalaProfessor(salaId) {
   return chamar("detalhe_sala_professor", { p_sala_id: salaId });
 }
 
+// ADR 0007. Chance de acerto de cada aluno por pergunta, lida do snapshot
+// gravado no inicio da tentativa. Dono ou professor com quem a sala foi
+// compartilhada; aluno e outros professores recebem erro no banco.
+// Nunca chamar isto na visao do aluno.
+export async function probabilidadeAcertoSala(salaId, perguntaId = null) {
+  return (
+    (await chamar("probabilidade_acerto_sala", {
+      p_sala_id: salaId,
+      p_pergunta_id: perguntaId,
+    })) ?? []
+  );
+}
+
+// So o dono: "v1" (padrao) ou "v2_experimental". A v2 promovida e
+// configuracao no banco, nao passa por aqui.
+export function definirFonteChance(salaId, fonte) {
+  return chamar("definir_fonte_chance", { p_sala_id: salaId, p_fonte: fonte });
+}
+
 // Aproveitamento da turma por materia/subcategoria, pior primeiro.
 export async function desempenhoProfessorPorTema(turma = TODAS) {
   return (
