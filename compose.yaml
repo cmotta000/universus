@@ -243,7 +243,7 @@ services:
       kong:
         condition: service_healthy
     ports:
-      - ${BIND_HOST:-127.0.0.1}:${WEB_PORT:-8080}:80
+      - ${BIND_HOST:-127.0.0.1}:${WEB_PORT:-8080}:8080
 
   # The tag is called inbucket, but contains Mailpit (SMTP 1025/UI 8025).
   inbucket:
