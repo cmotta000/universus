@@ -163,16 +163,35 @@ def psql(sql: str) -> str:
 
 def psql_arquivo(arquivo: Path) -> tuple[bool, str]:
     """Roda um script SQL no db (via stdin). Devolve (passou, ultima linha util)."""
+    return psql_texto(arquivo.read_text(encoding="utf-8"))
+
+
+def psql_texto(sql: str) -> tuple[bool, str]:
     r = subprocess.run(
         [shutil.which("docker") or "docker", "exec", "-i", container_do("db"),
          "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-q"],
-        input=arquivo.read_text(encoding="utf-8"), text=True, encoding="utf-8",
+        input=sql, text=True, encoding="utf-8",
         errors="replace", capture_output=True,
     )
     linhas = [l.strip() for l in (r.stderr + r.stdout).splitlines() if l.strip()]
     erro = next((l for l in linhas if l.startswith("ERROR")), "")
     oks = [l for l in linhas if "ok caso" in l]
     return r.returncode == 0, (f"{len(oks)} casos ok" if r.returncode == 0 else erro or (linhas or ["?"])[-1])
+
+
+def paridade_ml() -> tuple[bool, str]:
+    """ml/tests/paridade.py no servico `ml` (profile ml, python:3.12-slim
+    sem build) gera o SQL com as probabilidades do Python; o db confere."""
+    r = subprocess.run(
+        [*COMPOSE, "--profile", "ml", "run", "--rm", "-T", "ml", "sh", "-c",
+         "pip install -q --root-user-action=ignore -r ml/requirements.txt >/dev/null 2>&1"
+         " && python -I ml/tests/paridade.py"],
+        cwd=AQUI, text=True, encoding="utf-8", errors="replace", capture_output=True,
+    )
+    if r.returncode != 0 or not r.stdout.strip():
+        linhas = [l for l in r.stderr.splitlines() if l.strip()]
+        return False, "python falhou: " + (linhas or ["?"])[-1]
+    return psql_texto(r.stdout)
 
 
 # ---------------------------------------------------------- 1. preparar
@@ -406,6 +425,12 @@ def testar() -> bool:
         # ML: RPC da chance de acerto para o professor (ADR 0007, camada B)
         passou, detalhe = psql_arquivo(RAIZ / "ml" / "tests" / "chance_acerto.sql")
         checa("ml/chance", passou, detalhe)
+        # ML: relatorio de promocao (AUC, Brier, log loss, criterios)
+        passou, detalhe = psql_arquivo(RAIZ / "ml" / "tests" / "relatorio_promocao.sql")
+        checa("ml/relatorio", passou, detalhe)
+        # ML: paridade Python (treino) x SQL (jogo), mesmos eventos, 1e-6
+        passou, detalhe = paridade_ml()
+        checa("ml/paridade", passou, detalhe)
 
         # auth
         st, corpo = http("POST", "/auth/v1/signup", apikey=anon,
