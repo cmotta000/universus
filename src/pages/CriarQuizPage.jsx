@@ -9,7 +9,9 @@ import {
   unirCategorias,
 } from "../components/ui/formato";
 
-const LIMITE_PERGUNTAS = 10;
+// Maximo de perguntas por quiz (manual + importadas do PDF). O banco
+// (criar_quiz_completo) nao limita; o teto e do formulario.
+const LIMITE_PERGUNTAS = 30;
 
 // Um <datalist> so: as sugestoes mudam com a materia escolhida, e todas as
 // perguntas do quiz pertencem a mesma materia.
@@ -536,6 +538,7 @@ function CriarQuizPage() {
                   // de inventar um rótulo novo a cada PDF.
                   subcategoriasSugeridas={sugestoesSubcategoria}
                   onQuestoesGeradas={aplicarQuestoesGeradas}
+                  limite={LIMITE_PERGUNTAS}
                   vagas={
                     perguntas.every(perguntaVazia)
                       ? LIMITE_PERGUNTAS

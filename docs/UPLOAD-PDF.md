@@ -128,47 +128,59 @@ Regras rígidas:
 - Alternativas na **mesma linha** (`a) Sim b) Não c) Talvez`) são separadas
   automaticamente — desde que sejam ao menos duas e estejam em sequência.
 
-### 3.3 As três formas de marcar a resposta correta
+### 3.3 As formas de marcar a resposta correta
 
-O parser reconhece três, e em caso de conflito vale a primeira desta lista:
+O quiz só guarda **qual alternativa é a certa**; o formato em que o PDF traz
+isso não importa. Em caso de conflito vale a primeira desta lista.
 
-**1. Linha `Resposta:` logo abaixo da questão** *(prioridade máxima)*
+**1. Linha de resposta logo abaixo da questão** *(prioridade máxima)*
 
 ```
-Resposta: C
-Gabarito - B
-Resposta correta: (D)
-Alternativa certa: A
+Resposta: C                          Letra C
+Gabarito - B                         Opção correta = b
+Resposta correta: (D)                Answer: c
+Resposta correta é a letra A         Alternativa correta: C) Brasília
 R: E
+Resposta: Brasília                   →  pelo TEXTO da alternativa (sem acento/caixa)
 ```
 
-Precisa ser a **linha inteira**, sem texto em volta.
+Depois da letra só pode vir fim de linha ou pontuação: "Alternativa correta: a
+camada física" é lida pelo texto, não como letra A.
 
 **2. Marca na própria alternativa**
 
 ```
-c) Brasília *          →  asterisco no fim
-*c) Brasília           →  asterisco no começo
-c) Brasília (X)        →  (X) no fim
+c) Brasília *     *c) Brasília     c) Brasília (X)     (X) c) Brasília
+[x] c) Brasília   c) Brasília ✓    c) Brasília (correta)
 ```
 
-A marca é removida do texto antes de a alternativa ir para o quiz.
+Caixinha vazia `( ) a)` é aceita e não marca nada. A marca é removida do texto.
 
-**3. Bloco de gabarito no fim do arquivo**
+**3. Bloco de gabarito** (em geral no fim, pode estar em outra página)
 
 ```
-GABARITO
+GABARITO – USO DO INSTRUTOR      Gabarito: 1-B, 2-C, 3-A      Respostas corretas
+1 B   6 B   11 B                                                Questão Resposta
+2 C   7 C   12 C                 Gabarito                       1 B
+                                 B C A        ← só letras, na ordem das questões
 
-1-C   2-A   3-B   4-E   5-D
+GABARITO                         1-B 2-C 3-A   ← sem cabeçalho, no fim do arquivo
+Questão  | 1 | 2 | 3
+Resposta | B | C | A            ← tabela horizontal
 ```
 
-O cabeçalho precisa estar **sozinho na linha** e ser um destes: `GABARITO`,
-`RESPOSTAS`, `CHAVE DE RESPOSTAS`, `GABARITO OFICIAL` (maiúsculas ou não, com
-`:` opcional). Os pares aceitam `1-C`, `1) C`, `01: B`, `1 C`.
+- Cabeçalhos: `GABARITO` (com ou sem complemento, ex. "– uso do instrutor"),
+  `Respostas`, `Respostas corretas`, `Chave de respostas`, `Answer key`.
+- Pares: `1-C`, `1) C`, `01: B`, `1 C`, `1 – (C)`, `Q1: C`, `Questão 1 – letra C`.
+- "Só letras" só vale depois de um cabeçalho; sem cabeçalho exige pares numerados.
+- Um cabeçalho só é aceito se não houver mais alternativas depois dele e se o
+  bloco trouxer ao menos uma resposta; senão é falso alarme ("Respostas imunes
+  inatas são..." no enunciado) e o texto segue normal.
+- `FOLHA DE RESPOSTAS` / `Cartão-resposta` (a grade em branco do aluno) encerra
+  as questões e nunca vira texto da última alternativa.
 
-Tudo o que vier depois do cabeçalho sai do corpo e vira só gabarito. Se nenhum
-par for reconhecido, o cabeçalho é tratado como falso alarme e o texto continua
-sendo lido normalmente.
+Exemplo real: `docs/adr/005-dados-teste/questionario_modelo_osi_15_questoes.pdf`
+(testado em `src/lib/questoesPdf.test.js`).
 
 ### 3.4 O que é ignorado de propósito
 
@@ -356,9 +368,11 @@ que some assim que o professor mexe em qualquer um dos dois. Sem esse selo, o
 professor não sabe o que revisar e a conferência humana — a camada que corrige a
 IA — simplesmente não acontece.
 
-O quiz aceita **no máximo 10 perguntas**. Se o PDF trouxer mais, o excedente é
-descartado e a tela avisa: *"7 de 15 questões importadas do PDF (o quiz aceita no
-máximo 10)."* Com o quiz cheio, o input é desabilitado.
+O quiz aceita **no máximo 30 perguntas** (`LIMITE_PERGUNTAS` em
+`src/pages/CriarQuizPage.jsx`). Se o PDF trouxer mais, o excedente é
+descartado e a tela avisa: *"30 de 40 questões importadas (o quiz aceita no
+máximo 30)."* Com o quiz cheio, o input é desabilitado. A geração por IA
+continua limitada a 10 por pedido (`gerar-questoes`).
 
 ---
 
