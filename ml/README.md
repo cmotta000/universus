@@ -11,7 +11,7 @@ Runbook do modelo que prevê a chance de o aluno acertar cada pergunta. O porqu�
 | Item | Valor |
 | --- | --- |
 | Projeto Supabase | `UNIVERSUS` (`otxvqphwtuldkrglfwxh`) |
-| Migrations | `20261027190000_ordem_adaptativa_dificuldade` (v1), `20261028120000_modelo_ordem_sombra` (v2) e `20261108120000_reforco_topico_e_sugestoes_estudo` (v1.1), aplicadas em 2026-11-08. `20261121150000_cold_start_prior_da_turma` está na branch `ml-fase-final`, ainda **não** aplicada (seção 6) |
+| Migrations | `20261027190000_ordem_adaptativa_dificuldade` (v1), `20261028120000_modelo_ordem_sombra` (v2) e `20261108120000_reforco_topico_e_sugestoes_estudo` (v1.1), aplicadas em 2026-11-08. `20261121150000_cold_start_prior_da_turma` (seção 6) e as da ADR 0007 (`20261206120000` snapshot, `20261206130000` RPC do professor, `20261206140000` relatório de promoção) estão na branch `ml-fase-final`, ainda **não** aplicadas |
 | Modelo em sombra | nenhum ainda; o próximo a publicar é `v2-sintetico-202610280034` (treinado nos dados sintéticos, ver abaixo) |
 | Respostas reais na data da publicação | 172 respostas, 9 alunos, 50 perguntas (2026-08-11 a 2026-10-02) |
 
@@ -70,9 +70,34 @@ Na mesma rodada, refaça a comparação com Random Forest, KNN e boosting da ADR
 
 ## 4. Acompanhar (toda semana)
 
-No SQL editor de produção, rode [`consultas/relatorio_sombra.sql`](consultas/relatorio_sombra.sql). `relatorio_modelo_sombra()` só responde a professor logado (no SQL editor ela volta vazia), então o arquivo repete a mesma conta numa consulta só de leitura e já devolve a coluna `linha_md`.
+No SQL editor de produção, rode [`consultas/relatorio_sombra.sql`](consultas/relatorio_sombra.sql). É só leitura e chama `private.relatorio_promocao()` (migration `20261206140000`); o SQL editor roda como `postgres`, que enxerga o schema `private`.
 
-Cole essa linha em `docs/decisoes/0005-acompanhamento-sombra.md`, uma por semana; o passo a passo está lá. Hoje a promoção exige que o modelo ganhe da v1 por 3 semanas seguidas; há um critério mais atingível **proposto** na ADR 0005, à espera da decisão do time.
+O relatório devolve, por modelo em sombra e só com respostas **reais** casadas com o snapshot (pulo fora, tempo esgotado = erro):
+- respostas, AUC, Brier e log loss da v1 e da v2, e a diferença v2 − v1;
+- os três critérios propostos na ADR 0005: `crit_volume` (≥ 500), `crit_ganho_semana_passada` + `crit_ganho_agora` (Brier v2 < v1 sem log loss pior, com os dados até segunda 00:00 UTC e até agora) e `crit_paridade` (`metricas.conta_features` = conta do banco);
+- o `veredito` ("apto a promover" / "ainda nao promover") e a `linha_md`.
+
+Cole a `linha_md` em `docs/decisoes/0005-acompanhamento-sombra.md`, uma por semana. AUC alto no ASSISTments **não** é critério.
+
+### Calibração e paridade
+
+- `ml/calibracao.py`: previsto × observado por decil (ASSISTments no corte 70/30; com `--db`, a sombra real) → `ml/saida/calibracao.md`.
+- `ml/tests/paridade.py`: os mesmos eventos no replay do treino e no `gravar_resposta` do banco dão o mesmo `p_v1` e `p_v2` (tolerância 1e-6). Roda no `testar` (checagem `ml/paridade`).
+
+Tudo pelo serviço `ml` do compose (`--profile ml`; `python:3.12-slim`, sem build, `ml/` por volume, nada publicado no Docker Hub):
+
+```bash
+docker compose -f docker/supabase/docker-compose.yml --profile ml run --rm ml   sh -c "pip install -q -r ml/requirements.txt && python -I ml/calibracao.py"
+```
+
+Para ler o banco real (treino `--db`, calibração `--db`), passe `ML_DATABASE_URL` só na hora, com um usuário de SELECT restrito: `docker compose ... run --rm -e ML_DATABASE_URL ml ...`. Nunca grave essa URL em arquivo.
+
+## 4b. Chance de acerto para o professor (ADR 0007)
+
+- **Snapshot:** `sala_ordem_sombra` guarda, no início de cada tentativa, `p_stat` (v1), `p_ml` (v2), `n_hist`, `cold_start` e `media_turma` de cada pergunta (migration `20261206120000`). Exige um modelo em sombra.
+- **Tela:** `public.probabilidade_acerto_sala(sala, pergunta)` lê o snapshot (dono ou professor compartilhado). A fonte vem de `salas.chance_acerto_fonte`: `'v1'` (padrão), `'v2_experimental'` (selo "em validação") ou `'v2'` (só depois da promoção, por UPDATE).
+- **Percentual** só com calibração boa na sombra real (≥ 500 respostas, todo decil com n ≥ 30 dentro de 0,10); senão, só a faixa.
+- **Aluno nunca vê.** Testes: `tests/snapshot_chance.sql`, `tests/chance_acerto.sql` e `src/components/resultados/ChanceAcerto.test.jsx`.
 
 ## 5. Desligar ou voltar atrás
 
