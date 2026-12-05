@@ -5,7 +5,11 @@
 
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { detalheSalaProfessor } from "../lib/professor";
+import {
+  definirFonteChance,
+  detalheSalaProfessor,
+  probabilidadeAcertoSala,
+} from "../lib/professor";
 import {
   CRITERIOS_NOTA,
   definirCriterioNota,
@@ -17,6 +21,12 @@ import CartaoKpi from "../components/ui/CartaoKpi";
 import BarraAproveitamento from "../components/ui/BarraAproveitamento";
 import AvatarInicial from "../components/ui/AvatarInicial";
 import CartaoPergunta from "../components/resultados/CartaoPergunta";
+import {
+  AVISO_CHANCE,
+  PainelChanceAcerto,
+  SeletorFonteChance,
+  SeloOrigem,
+} from "../components/resultados/ChanceAcerto";
 import { CompartilharSala } from "../components/compartilhamento/CompartilharQuiz";
 import {
   PAINEL,
@@ -64,6 +74,10 @@ function DetalheSalaProfessorPage() {
   // recarregar placar e tentativas com os numeros novos.
   const [versao, setVersao] = useState(0);
   const [compartilhando, setCompartilhando] = useState(false);
+  // ADR 0007: chance de acerto (snapshot). null = falhou; carrega uma vez
+  // ao abrir a sala (e quando a versao sobe), nunca a cada resposta.
+  const [chance, setChance] = useState(null);
+  const [estadoChance, setEstadoChance] = useState("carregando");
 
   useEffect(() => {
     let ativo = true;
@@ -74,15 +88,19 @@ function DetalheSalaProfessorPage() {
 
         // As tentativas sao complemento: se falharem, o placar ainda
         // aparece (so sem a coluna de tentativas).
-        const [dados, porAluno] = await Promise.all([
+        const [dados, porAluno, chances] = await Promise.all([
           detalheSalaProfessor(salaId),
           tentativasDaSala(salaId).catch(() => null),
+          // Complemento tambem: se falhar, so o painel mostra o aviso.
+          probabilidadeAcertoSala(salaId).catch(() => null),
         ]);
 
         if (!ativo) return;
 
         setDetalhe(dados);
         setTentativas(porAluno);
+        setChance(chances);
+        setEstadoChance(chances ? "ok" : "erro");
       } catch (err) {
         if (ativo) setErro(err.message);
       } finally {
@@ -103,6 +121,21 @@ function DetalheSalaProfessorPage() {
       setErro("");
 
       await definirOrdemAdaptativa(salaId, ativa);
+
+      setVersao((atual) => atual + 1);
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setSalvandoConfig(false);
+    }
+  }
+
+  async function trocarFonteChance(fonte) {
+    try {
+      setSalvandoConfig(true);
+      setErro("");
+
+      await definirFonteChance(salaId, fonte);
 
       setVersao((atual) => atual + 1);
     } catch (err) {
@@ -189,6 +222,14 @@ function DetalheSalaProfessorPage() {
     (tentativas?.alunos ?? []).map((aluno) => [aluno.player_id, aluno])
   );
   const maxTentativas = tentativas?.max_tentativas ?? 1;
+
+  const chancePorPergunta = new Map();
+  for (const linha of chance ?? []) {
+    const lista = chancePorPergunta.get(linha.pergunta_id) ?? [];
+    lista.push(linha);
+    chancePorPergunta.set(linha.pergunta_id, lista);
+  }
+  const origemChance = chance?.[0]?.origem ?? "v1";
 
   return (
     <div className="container-fluid">
@@ -438,10 +479,23 @@ function DetalheSalaProfessorPage() {
       {/* Pergunta a pergunta */}
       <h5 className="text-white mb-1">Pergunta a pergunta</h5>
 
-      <p className="text-light small mb-3">
+      <p className="text-light small mb-2">
         A barra de cada alternativa mostra para onde a turma foi; a verde é a
         resposta correta.
       </p>
+
+      <div className="d-flex flex-wrap align-items-center gap-3 mb-3">
+        <span className="small text-light" title={AVISO_CHANCE}>
+          Chance de acerto por aluno: <SeloOrigem origem={origemChance} />
+        </span>
+        {ehDono && (
+          <SeletorFonteChance
+            origem={origemChance}
+            onTrocar={trocarFonteChance}
+            desabilitado={salvandoConfig}
+          />
+        )}
+      </div>
 
       {perguntas.length === 0 ? (
         <div className="card border-0" style={PAINEL}>
@@ -459,7 +513,12 @@ function DetalheSalaProfessorPage() {
               pergunta={pergunta}
               total={sala.total_perguntas}
               destaque={pior?.pergunta_id === pergunta.pergunta_id}
-            />
+            >
+              <PainelChanceAcerto
+                estado={estadoChance}
+                linhas={chancePorPergunta.get(pergunta.pergunta_id) ?? []}
+              />
+            </CartaoPergunta>
           ))}
         </div>
       )}

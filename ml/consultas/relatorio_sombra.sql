@@ -1,0 +1,26 @@
+-- =====================================================================
+-- Relatorio semanal da sombra + criterios de promocao (ADR 0005/0007)
+--
+-- Uma unica consulta SELECT: nao grava nada. Rode uma vez por semana no
+-- projeto UNIVERSUS: Painel do Supabase > SQL Editor > cole o arquivo >
+-- Run. Exige a migration 20261206140000 (private.relatorio_promocao);
+-- o SQL Editor roda como postgres, entao enxerga o schema private.
+--
+-- Por modelo em sombra, sobre as respostas REAIS casadas com o snapshot
+-- (pulo fora, tempo esgotado = erro):
+--   respostas, taxa_acerto, AUC / Brier / log loss da v1 e da v2,
+--   dif_brier e dif_logloss (v2 - v1: negativo = v2 melhor),
+--   crit_volume                >= 500 respostas reais
+--   crit_ganho_semana_passada  Brier v2 < v1 sem log loss pior, com os
+--   crit_ganho_agora           dados ate segunda 00:00 UTC e ate agora
+--                              (os "2 relatorios semanais seguidos")
+--   crit_paridade              modelo treinado com a conta de features
+--                              atual (metricas.conta_features)
+--   veredito                   'apto a promover' | 'ainda nao promover'
+--
+-- A coluna `linha_md` vem no formato da tabela de
+-- docs/decisoes/0005-acompanhamento-sombra.md: copie e cole no fim dela.
+-- AUC alto no ASSISTments NAO e criterio: so a sombra real conta.
+-- =====================================================================
+
+select * from private.relatorio_promocao();

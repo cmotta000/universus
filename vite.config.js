@@ -7,4 +7,9 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  // npm test (vitest): testes de componente em jsdom.
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.{js,jsx}'],
+  },
 })
