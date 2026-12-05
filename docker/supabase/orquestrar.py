@@ -403,6 +403,9 @@ def testar() -> bool:
         # ML: snapshot da chance de acerto (ADR 0007, camada A)
         passou, detalhe = psql_arquivo(RAIZ / "ml" / "tests" / "snapshot_chance.sql")
         checa("ml/snapshot", passou, detalhe)
+        # ML: RPC da chance de acerto para o professor (ADR 0007, camada B)
+        passou, detalhe = psql_arquivo(RAIZ / "ml" / "tests" / "chance_acerto.sql")
+        checa("ml/chance", passou, detalhe)
 
         # auth
         st, corpo = http("POST", "/auth/v1/signup", apikey=anon,
