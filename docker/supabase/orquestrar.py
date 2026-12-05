@@ -400,6 +400,9 @@ def testar() -> bool:
         # desfeitos no fim - ml/tests/cold_start.sql)
         passou, detalhe = psql_arquivo(RAIZ / "ml" / "tests" / "cold_start.sql")
         checa("ml/cold-start", passou, detalhe)
+        # ML: snapshot da chance de acerto (ADR 0007, camada A)
+        passou, detalhe = psql_arquivo(RAIZ / "ml" / "tests" / "snapshot_chance.sql")
+        checa("ml/snapshot", passou, detalhe)
 
         # auth
         st, corpo = http("POST", "/auth/v1/signup", apikey=anon,
