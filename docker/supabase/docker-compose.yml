@@ -212,6 +212,23 @@ services:
     depends_on:
       kong: { condition: service_healthy }
 
+  # ML (ADR 0005/0007): treino, calibracao e testes de paridade. So sobe
+  # com --profile ml. Sem build e sem imagem propria: nada daqui e
+  # publicado pelo CD. ml/ entra por volume, entao ml/dados/publico fica
+  # so no disco de quem roda. Banco real so por variavel de ambiente na
+  # hora (ML_DATABASE_URL, usuario de SELECT restrito); nunca no arquivo.
+  ml:
+    image: python:3.12-slim
+    profiles: [ml]
+    working_dir: /app
+    volumes:
+      - ../../ml:/app/ml
+      - ml-pip:/root/.cache/pip
+    environment:
+      DATABASE_URL: ${ML_DATABASE_URL:-}
+      PYTHONDONTWRITEBYTECODE: "1"
+
 volumes:
   db-data:
   storage-data:
+  ml-pip:

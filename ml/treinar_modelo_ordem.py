@@ -42,6 +42,8 @@ from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 # Mesmos parametros de private.ordem_k / private.prior_erro (SQL).
 LAMBDA, K_PERGUNTA, K_ALUNO, PESO_TOPICO = 0.97, 5, 4, 0.6
 PRIOR_ERRO = {"Facil": 0.2, "Medio": 0.5, "Dificil": 0.8}
+# Ultima migration que mudou a conta das features (cold start pela turma).
+CONTA_FEATURES = "20261121150000"
 # Cold start (migration 20261121150000): o aluno sem historico parte da
 # media da turma, espelho de private.media_turma.
 K_TURMA, PRIOR_TURMA = 5, 0.5
@@ -266,6 +268,9 @@ def principal():
 
     modelo = LogisticRegression(C=1.0, max_iter=2000).fit(X[treino], y[treino])
     metricas = {
+        # Versao da conta de features (ultima migration que a mudou). O
+        # relatorio de promocao exige que bata com a do banco (paridade).
+        "conta_features": CONTA_FEATURES,
         "fonte": ("csv" if os.path.isdir(args.csv) else "publico") if args.csv else "db",
         "respostas": int(len(y)),
         "treino": int(treino.sum()),
