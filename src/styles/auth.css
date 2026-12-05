@@ -1,0 +1,537 @@
+/* ============================================================
+   UNIVERSUS — AUTH (Login & Cadastro)
+   ============================================================ */
+
+.auth-page {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  overflow: hidden;
+}
+
+/* Glows de fundo */
+.auth-glow {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(80px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.auth-glow-purple {
+  width: 500px;
+  height: 500px;
+  top: -120px;
+  left: -120px;
+  background: rgba(124, 58, 237, 0.20);
+}
+
+.auth-glow-gold {
+  width: 400px;
+  height: 400px;
+  bottom: -100px;
+  right: -80px;
+  background: rgba(246, 194, 62, 0.14);
+}
+
+/* ---- Caixa principal ------------------------------------- */
+.auth-box {
+  position: relative;
+  z-index: 1;
+
+  width: 100%;
+  max-width: 440px;
+
+  padding: 40px 36px;
+
+  background: rgba(10, 11, 32, 0.90);
+  backdrop-filter: var(--blur-lg);
+  -webkit-backdrop-filter: var(--blur-lg);
+
+  border: 1px solid var(--border-normal);
+  border-radius: var(--radius-2xl);
+
+  box-shadow: var(--shadow-lg), 0 0 60px rgba(124, 58, 237, 0.08);
+
+  animation: auth-appear 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes auth-appear {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ---- Logo Hero (Login / Cadastro) ------------------------- */
+.auth-logo-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.auth-logo-emblema-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-bottom: 2px;
+}
+
+.auth-logo-halo {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(124, 58, 237, 0.45) 0%, rgba(246, 194, 62, 0.18) 55%, transparent 75%);
+  filter: blur(12px);
+  pointer-events: none;
+  animation: logo-pulse 4s ease-in-out infinite alternate;
+}
+
+.universus-logo-svg {
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 8px 20px rgba(124, 58, 237, 0.45));
+  transition: transform var(--transition-base);
+}
+
+.auth-logo-hero:hover .universus-logo-svg {
+  transform: scale(1.05) rotate(-3deg);
+}
+
+@keyframes logo-pulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.95);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+.auth-logo-wordmark {
+  font-size: 1.95rem;
+  font-weight: 900;
+  letter-spacing: -0.6px;
+  line-height: 1.05;
+  background: linear-gradient(135deg, #ffffff 10%, #e9d5ff 55%, var(--color-gold) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 2px 10px rgba(124, 58, 237, 0.3));
+}
+
+.auth-logo-tagline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(246, 194, 62, 0.10);
+  border: 1px solid rgba(246, 194, 62, 0.28);
+  color: var(--color-gold);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.auth-logo-tagline span {
+  font-size: 0.65rem;
+  opacity: 0.85;
+}
+
+/* ---- Badge de tipo --------------------------------------- */
+.auth-tipo-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  margin-bottom: 18px;
+  margin-left: auto;
+  margin-right: auto;
+  width: fit-content;
+}
+
+.auth-tipo-purple {
+  background: rgba(124, 58, 237, 0.20);
+  border: 1px solid rgba(167, 139, 250, 0.45);
+  color: var(--color-primary-light);
+}
+
+.auth-tipo-gold {
+  background: rgba(246, 194, 62, 0.15);
+  border: 1px solid rgba(246, 194, 62, 0.45);
+  color: var(--color-gold);
+}
+
+/* ---- Títulos -------------------------------------------- */
+.auth-title {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  text-align: center;
+  margin-bottom: 6px;
+  letter-spacing: -0.3px;
+}
+
+.auth-subtitle {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  text-align: center;
+  margin-bottom: 28px;
+}
+
+/* ---- Erro ----------------------------------------------- */
+.auth-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: var(--radius-md);
+  color: var(--color-danger-light);
+  font-size: 0.88rem;
+  font-weight: 500;
+  margin-bottom: 20px;
+}
+
+/* ---- Formulário ----------------------------------------- */
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.auth-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.auth-input-wrapper {
+  position: relative;
+}
+
+.auth-input-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+.auth-input {
+  width: 100%;
+  padding: 12px 16px 12px 42px;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-normal);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color var(--transition-base),
+    background var(--transition-base),
+    box-shadow var(--transition-base);
+}
+
+.auth-input::placeholder {
+  color: var(--text-muted);
+}
+
+.auth-input:focus {
+  border-color: var(--border-primary);
+  background: var(--bg-glass-hover);
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.15);
+}
+
+/* ---- Botão primário ------------------------------------- */
+.auth-btn-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
+  color: #fff;
+  font-weight: 700;
+  font-size: 1rem;
+  border: 1px solid rgba(167, 139, 250, 0.3);
+  box-shadow: var(--shadow-primary);
+  cursor: pointer;
+  transition: transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    filter var(--transition-fast);
+  margin-top: 4px;
+}
+
+.auth-btn-primary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 30px rgba(124, 58, 237, 0.5);
+  filter: brightness(1.08);
+}
+
+.auth-btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.auth-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Variante ouro (professor) */
+.auth-btn-gold {
+  background: linear-gradient(135deg, var(--color-gold) 0%, var(--color-gold-dark) 100%);
+  color: #1a1000;
+  border-color: rgba(246, 194, 62, 0.3);
+  box-shadow: var(--shadow-gold);
+}
+
+.auth-btn-gold:hover:not(:disabled) {
+  box-shadow: 0 12px 30px rgba(246, 194, 62, 0.45);
+}
+
+/* Spinner do botão */
+.auth-btn-spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+.auth-btn-gold .auth-btn-spinner {
+  border-color: rgba(26, 16, 0, 0.25);
+  border-top-color: #1a1000;
+}
+
+/* ---- Divisor -------------------------------------------- */
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+/* ---- Botão Google --------------------------------------- */
+.auth-btn-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 13px;
+  border-radius: var(--radius-md);
+  background: var(--bg-glass);
+  border: 1px solid var(--border-normal);
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: background var(--transition-base),
+    border-color var(--transition-base),
+    transform var(--transition-fast);
+}
+
+.auth-btn-google i {
+  color: #EA4335;
+}
+
+.auth-btn-google:hover {
+  background: var(--bg-glass-hover);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+/* ---- Separador ------------------------------------------ */
+.auth-separator {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 20px 0 16px;
+}
+
+/* ---- Footer -------------------------------------------- */
+.auth-footer-text {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  margin-bottom: 12px;
+}
+
+/* ---- Links de ação ------------------------------------- */
+.auth-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.auth-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  font-size: 0.88rem;
+  text-decoration: none;
+  transition: transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    filter var(--transition-fast);
+}
+
+.auth-link-purple {
+  background: rgba(124, 58, 237, 0.15);
+  border: 1px solid rgba(167, 139, 250, 0.40);
+  color: var(--color-primary-light);
+}
+
+.auth-link-purple:hover {
+  background: rgba(124, 58, 237, 0.25);
+  color: var(--color-primary-light);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(124, 58, 237, 0.25);
+}
+
+.auth-link-gold {
+  background: rgba(246, 194, 62, 0.12);
+  border: 1px solid rgba(246, 194, 62, 0.40);
+  color: var(--color-gold);
+}
+
+.auth-link-gold:hover {
+  background: rgba(246, 194, 62, 0.22);
+  color: var(--color-gold);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(246, 194, 62, 0.25);
+}
+
+/* ---- Link "Esqueceu sua senha" & Helpers ----------------- */
+.auth-forgot-wrap {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -6px;
+}
+
+.auth-forgot-link {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--color-primary-light);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.auth-forgot-link:hover {
+  color: var(--color-gold);
+}
+
+.auth-helper {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* ---- Alertas de autenticação ---------------------------- */
+.auth-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  font-size: 0.88rem;
+  font-weight: 500;
+  line-height: 1.45;
+  margin-bottom: 20px;
+}
+
+.auth-alert-success {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: var(--color-success-light);
+}
+
+.auth-alert-warning {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #FCD34D;
+}
+
+.auth-alert-info {
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: #93C5FD;
+}
+
+.auth-back-wrap {
+  text-align: center;
+  margin-top: 22px;
+}
+
+.auth-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.auth-back-link:hover {
+  color: var(--color-primary-light);
+}
+
+/* ---- Responsivo ---------------------------------------- */
+@media (max-width: 480px) {
+  .auth-box {
+    padding: 30px 22px;
+  }
+
+  .auth-links {
+    grid-template-columns: 1fr;
+  }
+}

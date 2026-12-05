@@ -1,81 +1,108 @@
 /* src/styles/partida.css
-   Estilos da partida do aluno (quiz aberto). Segue o mesmo vocabulario
-   visual do resto do app: painel de vidro sobre o fundo estrelado, raio
-   20px, roxo #7C3AED como cor principal.
-
-   As regras do lobby, do placar ao vivo e do codigo projetado sairam com
-   o modo ao vivo (ADR 0004). */
+   Estilos da partida do aluno (quiz aberto e ao vivo).
+   Visual moderno unificado: Kahoot (cores vibrantes, alternativas interativas) +
+   Show do Milhão (ouro, cartas de ajuda, suspense) + Espaço/Universus.
+*/
 
 /* ---------- Painel de vidro ---------- */
 
 .partida-painel {
-    background: rgba(255, 255, 255, .03);
-    border: 1px solid rgba(255, 255, 255, .08);
-    border-radius: 20px;
-    backdrop-filter: blur(18px);
+    background: var(--bg-surface, rgba(15, 18, 45, 0.85));
+    border: 1px solid var(--border-normal, rgba(255, 255, 255, 0.12));
+    border-radius: var(--radius-xl, 20px);
+    backdrop-filter: var(--blur-md, blur(18px));
+    -webkit-backdrop-filter: var(--blur-md, blur(18px));
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
 .partida-painel-forte {
-    background: rgba(15, 18, 45, .55);
-    border: 1px solid rgba(255, 255, 255, .1);
-    border-radius: 20px;
-    backdrop-filter: blur(18px);
+    background: rgba(12, 14, 38, 0.92);
+    border: 1px solid var(--border-primary, rgba(124, 58, 237, 0.35));
+    border-radius: var(--radius-2xl, 24px);
+    backdrop-filter: var(--blur-lg, blur(24px));
+    -webkit-backdrop-filter: var(--blur-lg, blur(24px));
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 30px rgba(124, 58, 237, 0.15);
 }
 
 /* ---------- Barra de tempo ---------- */
 
 .partida-tempo {
-    height: 14px;
+    height: 16px;
     width: 100%;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, .08);
+    border-radius: var(--radius-pill, 999px);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     overflow: hidden;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
 }
 
 .partida-tempo-preenchimento {
     height: 100%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, #10B981, #F59E0B 65%, #EF4444);
-    transition: width .25s linear;
+    border-radius: var(--radius-pill, 999px);
+    background: linear-gradient(90deg, #10B981 0%, #3B82F6 40%, #F59E0B 75%, #EF4444 100%);
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.6);
+    transition: width 0.15s linear;
 }
 
 .partida-tempo-critico {
-    animation: partida-pulsar .7s ease-in-out infinite;
+    animation: partida-pulsar 0.6s ease-in-out infinite alternate;
+    box-shadow: 0 0 18px rgba(239, 68, 68, 0.8) !important;
 }
 
 @keyframes partida-pulsar {
-
-    0%,
-    100% {
+    0% {
         opacity: 1;
+        filter: brightness(1.2);
     }
-
-    50% {
-        opacity: .45;
+    100% {
+        opacity: 0.4;
+        filter: brightness(0.8);
     }
 }
 
-/* ---------- Alternativas ---------- */
+/* ---------- Alternativas (Estilo Kahoot + Show do Milhão) ---------- */
 
 .partida-alternativa {
     display: flex;
     align-items: center;
     gap: 16px;
     width: 100%;
-    min-height: 92px;
-    padding: 18px 22px;
-    border-radius: 18px;
+    min-height: 96px;
+    padding: 18px 24px;
+    border-radius: var(--radius-lg, 16px);
     color: #fff;
     text-align: left;
-    font-size: 1.05rem;
-    font-weight: 600;
-    border: 2px solid transparent;
-    transition: transform .15s ease, box-shadow .15s ease, opacity .2s ease;
+    font-size: 1.1rem;
+    font-weight: 700;
+    line-height: 1.4;
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
+}
+
+/* Brilho superior sutil nas alternativas */
+.partida-alternativa::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 40%;
+    background: linear-gradient(to bottom, rgba(255, 255, 255, 0.15), transparent);
+    pointer-events: none;
 }
 
 .partida-alternativa:hover:not(:disabled) {
-    transform: translateY(-3px);
-    box-shadow: 0 14px 30px rgba(0, 0, 0, .45);
+    transform: translateY(-4px) scale(1.01);
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    filter: brightness(1.08);
+}
+
+.partida-alternativa:active:not(:disabled) {
+    transform: translateY(-1px) scale(0.99);
 }
 
 .partida-alternativa:disabled {
@@ -83,211 +110,288 @@
 }
 
 .partida-alternativa-letra {
-    flex: 0 0 44px;
-    height: 44px;
+    flex: 0 0 48px;
+    height: 48px;
     display: grid;
     place-items: center;
-    border-radius: 12px;
-    background: rgba(0, 0, 0, .25);
-    font-weight: 800;
-    font-size: 1.1rem;
+    border-radius: var(--radius-md, 12px);
+    background: rgba(0, 0, 0, 0.32);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    font-weight: 900;
+    font-size: 1.25rem;
+    letter-spacing: -0.5px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
 }
 
 .partida-alternativa-escolhida {
-    border-color: #fff;
-    box-shadow: 0 0 0 4px rgba(255, 255, 255, .18);
+    border-color: #FFFFFF !important;
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.4), 0 14px 34px rgba(0, 0, 0, 0.5) !important;
+    animation: partida-selecionada 0.3s ease;
+}
+
+@keyframes partida-selecionada {
+    0% { transform: scale(0.97); }
+    50% { transform: scale(1.03); }
+    100% { transform: scale(1); }
 }
 
 .partida-alternativa-certa {
-    background: #10B981 !important;
-    border-color: #6EE7B7;
-    animation: partida-acerto .5s ease;
+    background: linear-gradient(135deg, #10B981, #059669) !important;
+    border-color: #6EE7B7 !important;
+    box-shadow: 0 0 30px rgba(16, 185, 129, 0.7), inset 0 0 15px rgba(255, 255, 255, 0.3) !important;
+    animation: partida-acerto 0.5s ease;
 }
 
 .partida-alternativa-errada {
-    opacity: .35;
-    filter: grayscale(.5);
+    opacity: 0.32;
+    filter: grayscale(0.7) blur(0.5px);
+    border-color: transparent !important;
 }
 
 @keyframes partida-acerto {
-    0% {
-        transform: scale(1);
-    }
-
-    45% {
-        transform: scale(1.04);
-    }
-
-    100% {
-        transform: scale(1);
-    }
+    0% { transform: scale(1); }
+    45% { transform: scale(1.05); }
+    100% { transform: scale(1); }
 }
 
 /* ---------- Barra de XP ---------- */
 
 .partida-xp {
-    height: 18px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, .08);
+    height: 20px;
+    border-radius: var(--radius-pill, 999px);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     overflow: hidden;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4);
 }
 
 .partida-xp-preenchimento {
     height: 100%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, #7C3AED, #EC4899);
-    transition: width 1.2s cubic-bezier(.22, 1, .36, 1);
+    border-radius: var(--radius-pill, 999px);
+    background: linear-gradient(90deg, #7C3AED, #EC4899, #F59E0B);
+    box-shadow: 0 0 16px rgba(124, 58, 237, 0.6);
+    transition: width 1.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* ---------- Numeros grandes ---------- */
+/* ---------- Números grandes e placares ---------- */
 
 .partida-numerao {
-    font-size: clamp(2.2rem, 6vw, 3.4rem);
+    font-size: clamp(2.4rem, 6vw, 3.8rem);
     font-weight: 900;
     line-height: 1;
+    letter-spacing: -1px;
 }
 
 .partida-pontos-ganhos {
-    animation: partida-subir .6s ease;
+    animation: partida-subir 0.6s ease;
 }
 
 @keyframes partida-subir {
     from {
         opacity: 0;
-        transform: translateY(14px);
+        transform: translateY(16px);
     }
-
     to {
         opacity: 1;
         transform: none;
     }
 }
 
-/* ---------- Campo de codigo ---------- */
+/* ---------- Campo de código ---------- */
 
 .partida-campo-codigo {
     width: 100%;
-    max-width: 420px;
-    padding: 18px 20px;
-    border-radius: 18px;
-    background: rgba(255, 255, 255, .08);
-    border: 1px solid rgba(255, 255, 255, .18);
+    max-width: 440px;
+    padding: 18px 24px;
+    border-radius: var(--radius-xl, 20px);
+    background: rgba(255, 255, 255, 0.07);
+    border: 2px solid var(--border-normal, rgba(255, 255, 255, 0.18));
     color: #fff;
-    font-size: 2rem;
-    font-weight: 800;
-    letter-spacing: .35em;
+    font-size: 2.2rem;
+    font-weight: 900;
+    letter-spacing: 0.35em;
     text-align: center;
     text-transform: uppercase;
     outline: none;
+    transition: border-color var(--transition-base), box-shadow var(--transition-base), background var(--transition-base);
 }
 
 .partida-campo-codigo::placeholder {
-    letter-spacing: .2em;
-    font-weight: 600;
-    color: rgba(255, 255, 255, .3);
+    letter-spacing: 0.2em;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.3);
 }
 
 .partida-campo-codigo:focus {
-    border-color: rgba(167, 139, 250, .7);
-    box-shadow: 0 0 0 4px rgba(124, 58, 237, .25);
+    border-color: var(--color-gold, #F6C23E);
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 0 0 5px rgba(246, 194, 62, 0.3), 0 0 25px rgba(246, 194, 62, 0.2);
 }
 
-/* ---------- Botoes ---------- */
+/* ---------- Botões de ação da partida ---------- */
 
 .partida-botao {
-    padding: 14px 28px;
-    border-radius: 14px;
-    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 15px 32px;
+    border-radius: var(--radius-pill, 999px);
+    font-weight: 800;
+    font-size: 1.05rem;
     color: #fff;
-    background: linear-gradient(120deg, #7C3AED, #5B21B6);
-    box-shadow: 0 10px 26px rgba(124, 58, 237, .35);
-    transition: transform .15s ease, opacity .15s ease;
+    background: linear-gradient(135deg, var(--color-primary, #7C3AED), var(--color-primary-dark, #5B21B6));
+    border: 1px solid rgba(167, 139, 250, 0.4);
+    box-shadow: 0 10px 28px rgba(124, 58, 237, 0.45);
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease, opacity 0.15s ease;
 }
 
 .partida-botao:hover:not(:disabled) {
     transform: translateY(-2px);
+    box-shadow: 0 14px 34px rgba(124, 58, 237, 0.6);
+    filter: brightness(1.1);
+}
+
+.partida-botao:active:not(:disabled) {
+    transform: translateY(0);
 }
 
 .partida-botao:disabled {
-    opacity: .5;
+    opacity: 0.5;
     cursor: not-allowed;
     transform: none;
 }
 
 .partida-botao-claro {
-    background: rgba(255, 255, 255, .1);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
     box-shadow: none;
 }
 
-@media (max-width: 768px) {
-    .partida-alternativa {
-        min-height: 76px;
-        font-size: .98rem;
-        padding: 14px 16px;
-    }
+.partida-botao-claro:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.15);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
 }
 
-/* ---------- Cartas de ajuda ---------- */
+/* ---------- Cartas de ajuda (Show do Milhão) ---------- */
 
 .partida-cartas-botao {
-    min-width: 120px;
-    height: 38px;
-    border: none;
-    border-radius: .375rem;
-    background: #7C3AED;
-    color: #fff;
-    font-weight: bold;
-    font-size: .875rem;
+    min-width: 130px;
+    height: 44px;
+    border: 1px solid rgba(246, 194, 62, 0.4);
+    border-radius: var(--radius-md, 12px);
+    background: linear-gradient(135deg, rgba(246, 194, 62, 0.2), rgba(124, 58, 237, 0.3));
+    color: #FDE68A;
+    font-weight: 800;
+    font-size: 0.95rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(246, 194, 62, 0.2);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.partida-cartas-botao:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(246, 194, 62, 0.35);
+    filter: brightness(1.1);
 }
 
 .partida-cartas-botao:disabled {
-    opacity: .5;
+    opacity: 0.45;
+    cursor: not-allowed;
+    transform: none;
 }
 
 .partida-carta {
-    width: 72px;
-    height: 104px;
+    width: 80px;
+    height: 116px;
     display: grid;
     place-items: center;
-    border-radius: 12px;
-    border: 2px solid rgba(255, 255, 255, .25);
-    background: linear-gradient(135deg, #7C3AED, #4C1D95);
-    color: #fff;
-    font-size: 2rem;
-    font-weight: 800;
-    transition: transform .2s ease, box-shadow .2s ease;
+    border-radius: var(--radius-md, 14px);
+    border: 2px solid rgba(246, 194, 62, 0.4);
+    background: linear-gradient(135deg, #4C1D95 0%, #1E1B4B 100%);
+    color: var(--color-gold, #F6C23E);
+    font-size: 2.2rem;
+    font-weight: 900;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+.partida-carta::before {
+    content: '★';
+    position: absolute;
+    top: 6px;
+    left: 8px;
+    font-size: 0.8rem;
+    opacity: 0.5;
+}
+
+.partida-carta::after {
+    content: '★';
+    position: absolute;
+    bottom: 6px;
+    right: 8px;
+    font-size: 0.8rem;
+    opacity: 0.5;
 }
 
 .partida-carta:not(:disabled):hover {
-    transform: translateY(-6px);
-    box-shadow: 0 10px 24px rgba(124, 58, 237, .45);
+    transform: translateY(-8px) scale(1.05);
+    border-color: #FCD34D;
+    box-shadow: 0 14px 30px rgba(246, 194, 62, 0.4), 0 0 20px rgba(124, 58, 237, 0.4);
 }
 
 .partida-carta-virada {
-    background: #F8FAFC;
+    background: linear-gradient(135deg, #FFFFFF, #E2E8F0);
     color: #4C1D95;
-    opacity: .45;
-    animation: partida-carta-virar .4s ease;
+    opacity: 0.95;
+    border-color: #CBD5E1;
+    animation: partida-carta-virar 0.4s ease;
 }
 
 .partida-carta-escolhida {
-    opacity: 1;
     border-color: #F59E0B;
-    box-shadow: 0 0 0 4px rgba(245, 158, 11, .35);
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.5), 0 12px 30px rgba(245, 158, 11, 0.4);
+    transform: translateY(-4px) scale(1.04);
 }
 
 .partida-alternativa-eliminada {
-    opacity: .2;
+    opacity: 0.18;
     filter: grayscale(1);
     text-decoration: line-through;
+    pointer-events: none;
+    transform: scale(0.98);
 }
 
 @keyframes partida-carta-virar {
     from {
         transform: rotateY(90deg);
     }
-
     to {
         transform: rotateY(0);
+    }
+}
+
+@media (max-width: 768px) {
+    .partida-alternativa {
+        min-height: 80px;
+        font-size: 1rem;
+        padding: 14px 18px;
+    }
+    .partida-alternativa-letra {
+        flex: 0 0 40px;
+        height: 40px;
+        font-size: 1.1rem;
+    }
+    .partida-campo-codigo {
+        font-size: 1.7rem;
+        padding: 15px 18px;
     }
 }

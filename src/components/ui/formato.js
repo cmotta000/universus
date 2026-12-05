@@ -5,9 +5,12 @@
 // nenhuma linha toca no banco.
 
 export const PAINEL = {
-  background: "rgba(255,255,255,.03)",
-  border: "1px solid rgba(255,255,255,.08)",
+  background: "rgba(15, 18, 45, 0.75)",
+  border: "1px solid rgba(255, 255, 255, 0.10)",
   borderRadius: "20px",
+  backdropFilter: "blur(16px)",
+  WebkitBackdropFilter: "blur(16px)",
+  boxShadow: "0 10px 30px rgba(0, 0, 0, 0.35)",
 };
 
 export const CORES = {

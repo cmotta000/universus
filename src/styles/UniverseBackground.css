@@ -1,55 +1,50 @@
-/* ====================================================
-   CONTAINER PRINCIPAL
-   ==================================================== */
+/* ============================================================
+   UNIVERSUS — UNIVERSE BACKGROUND
+   ============================================================ */
+
 .universe-container {
-    position: relative;
-    width: 100%;
-    min-height: 100vh;
-    background: radial-gradient(circle at top, #171738, #050510 70%);
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top left, #120e2a 0%, #05050F 50%, #0a0810 100%);
 }
 
-/* ====================================================
-   CANVAS DE ESTRELAS (FIXO NA TELA)
-   ==================================================== */
+/* Canvas de estrelas (fixo na tela) */
 .universe-canvas {
-    position: fixed; /* FIXO: Desconecta o canvas da altura da página */
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    display: block;
-    pointer-events: none; /* Não bloqueia cliques nos botões */
-    z-index: 1;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  pointer-events: none;
+  z-index: 1;
 }
 
-/* ====================================================
-   CAMADAS DE NEBULOSAS (FIXAS NA TELA)
-   ==================================================== */
+/* Nebulosas */
 .nebula {
-    position: fixed; /* FIXO: Não gera rolagem */
-    inset: 0;
-    pointer-events: none;
-    z-index: 2;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
 }
 
-.nebula-1 { 
-    background: radial-gradient(circle, rgba(90, 80, 255, 0.15), transparent 60%); 
+.nebula-1 {
+  background: radial-gradient(ellipse at 20% 30%, rgba(100, 60, 255, 0.18), transparent 55%);
 }
 
-.nebula-2 { 
-    background: radial-gradient(circle at bottom right, rgba(255, 80, 180, 0.12), transparent 60%); 
+.nebula-2 {
+  background: radial-gradient(ellipse at 85% 75%, rgba(236, 72, 153, 0.12), transparent 50%);
 }
 
-.nebula-3 { 
-    background: radial-gradient(circle at top left, rgba(0, 200, 255, 0.08), transparent 60%); 
+.nebula-3 {
+  background: radial-gradient(ellipse at 60% 10%, rgba(0, 180, 255, 0.07), transparent 45%);
 }
 
-/* ====================================================
-   CONTEÚDO DA APLICAÇÃO
-   ==================================================== */
+/* Conteúdo da aplicação */
 .universe-content {
-    position: relative;
-    z-index: 5;
-    width: 100%;
-    min-height: 100vh;
+  position: relative;
+  z-index: 5;
+  width: 100%;
+  min-height: 100vh;
 }

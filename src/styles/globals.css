@@ -1,0 +1,76 @@
+/* ============================================================
+   UNIVERSUS — DESIGN SYSTEM
+   Paleta Kahoot + Show do Milhão + Universo Espacial
+   ============================================================ */
+
+/* ---- Variáveis globais ------------------------------------ */
+:root {
+  /* Cores primárias */
+  --color-primary:        #7C3AED;   /* roxo principal */
+  --color-primary-light:  #A78BFA;   /* roxo claro */
+  --color-primary-dark:   #5B21B6;   /* roxo escuro */
+  --color-primary-glow:   rgba(124, 58, 237, 0.35);
+
+  /* Cores secundárias (Show do Milhão / ouro) */
+  --color-gold:           #F6C23E;
+  --color-gold-dark:      #D4A012;
+  --color-gold-glow:      rgba(246, 194, 62, 0.4);
+
+  /* Cores de estado */
+  --color-success:        #10B981;
+  --color-success-light:  #6EE7B7;
+  --color-warning:        #F59E0B;
+  --color-danger:         #EF4444;
+  --color-danger-light:   #FCA5A5;
+  --color-info:           #3B82F6;
+
+  /* Cores de fundo */
+  --bg-base:              #05050F;   /* quase preto */
+  --bg-surface:           rgba(15, 18, 45, 0.80);
+  --bg-surface-hover:     rgba(15, 18, 45, 0.95);
+  --bg-glass:             rgba(255, 255, 255, 0.04);
+  --bg-glass-hover:       rgba(255, 255, 255, 0.08);
+  --bg-glass-strong:      rgba(255, 255, 255, 0.10);
+
+  /* Bordas */
+  --border-subtle:        rgba(255, 255, 255, 0.07);
+  --border-normal:        rgba(255, 255, 255, 0.12);
+  --border-strong:        rgba(255, 255, 255, 0.20);
+  --border-primary:       rgba(124, 58, 237, 0.55);
+  --border-gold:          rgba(246, 194, 62, 0.50);
+
+  /* Texto */
+  --text-primary:         #FFFFFF;
+  --text-secondary:       rgba(255, 255, 255, 0.70);
+  --text-muted:           rgba(255, 255, 255, 0.45);
+  --text-gold:            #F6C23E;
+  --text-purple:          #A78BFA;
+
+  /* Tipografia */
+  --font-base:            'Inter', sans-serif;
+
+  /* Raios */
+  --radius-sm:            8px;
+  --radius-md:            12px;
+  --radius-lg:            16px;
+  --radius-xl:            20px;
+  --radius-2xl:           28px;
+  --radius-pill:          999px;
+
+  /* Sombras */
+  --shadow-sm:            0 4px 12px rgba(0, 0, 0, 0.3);
+  --shadow-md:            0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-lg:            0 16px 40px rgba(0, 0, 0, 0.5);
+  --shadow-primary:       0 8px 24px rgba(124, 58, 237, 0.4);
+  --shadow-gold:          0 8px 24px rgba(246, 194, 62, 0.35);
+
+  /* Blur */
+  --blur-sm:              blur(12px);
+  --blur-md:              blur(18px);
+  --blur-lg:              blur(24px);
+
+  /* Transições */
+  --transition-fast:      0.15s ease;
+  --transition-base:      0.25s ease;
+  --transition-slow:      0.4s ease;
+}
