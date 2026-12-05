@@ -12,7 +12,7 @@ Runbook do modelo que prevê a chance de o aluno acertar cada pergunta. O porqu�
 | --- | --- |
 | Projeto Supabase | `UNIVERSUS` (`otxvqphwtuldkrglfwxh`) |
 | Migrations | `20261027190000_ordem_adaptativa_dificuldade` (v1), `20261028120000_modelo_ordem_sombra` (v2) e `20261108120000_reforco_topico_e_sugestoes_estudo` (v1.1), aplicadas em 2026-11-08. `20261121150000_cold_start_prior_da_turma` (seção 6) e as da ADR 0007 (`20261206120000` snapshot, `20261206130000` RPC do professor, `20261206140000` relatório de promoção) estão na branch `ml-fase-final`, ainda **não** aplicadas |
-| Modelo em sombra | nenhum ainda; o próximo a publicar é `v2-sintetico-202610280034` (treinado nos dados sintéticos, ver abaixo) |
+| Modelo em sombra | nenhum ainda; o próximo a publicar é `v2-csv-202612051725` (retreino sintético com a conta de features atual, [revisão](revisoes/modelo_v2-csv-202612051725.md)); substitui o `v2-sintetico-202610280034` |
 | Respostas reais na data da publicação | 172 respostas, 9 alunos, 50 perguntas (2026-08-11 a 2026-10-02) |
 
 **Por que publicar o sintético:** o treino exige no mínimo 500 respostas, e 172 só produziriam ruído. O sintético serve para a sombra começar a registrar previsões com alunos reais desde já. O primeiro retreino real acontece quando a contagem abaixo passar de 500.
@@ -124,7 +124,7 @@ Migration `20261121150000_cold_start_prior_da_turma` (ML-FASE-FINAL 0.3):
 - O replay em `treinar_modelo_ordem.py` faz a mesma conta. Mudou um, muda o outro.
 - **Teste:** [`tests/cold_start.sql`](tests/cold_start.sql), 4 casos, rodando dentro do `python docker/supabase/orquestrar.py testar` (checagem `ml/cold-start`) e no CI.
 
-**Ordem de publicação:** os coeficientes do modelo sintético foram treinados com o 0,6 fixo. Publique-o em sombra **antes** de aplicar a `20261121150000`; depois dela, troque por um modelo retreinado com o script atual ([revisão](revisoes/modelo_v2-sintetico-202610280034.md)).
+**Ordem de publicação:** o `v2-sintetico-202610280034` foi treinado com o 0,6 fixo e reprova na paridade depois da `20261121150000`. Publique o retreino `v2-csv-202612051725` ([revisão](revisoes/modelo_v2-csv-202612051725.md)), que já usa a conta atual e pode entrar antes ou depois da migration.
 
 ## 7. Dataset público (ASSISTments 2009-2010)
 
