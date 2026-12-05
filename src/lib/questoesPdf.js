@@ -24,21 +24,63 @@ const LETRAS = ["A", "B", "C", "D", "E"];
 // "1.", "2)", "03 -", "Questão 4:", "QUESTAO 5"
 const RE_QUESTAO = /^(?:quest(?:ão|ao)\s*)?(\d{1,3})\s*[).\-–—:]\s*(.*)$/i;
 
-// "a) texto", "(A) texto", "b. texto", "c - texto"
+// Marca de "esta e a certa" antes da letra: "*c)", "✓ c)", "(X) c)", "[x] c)".
+// "( ) c)" / "[ ] c)" (caixinha vazia) e aceito, mas nao marca nada.
+const MARCA_INICIO = String.raw`(?:[*✓✔✅☑]+|[(\[]\s*[xX✓✔*]?\s*[)\]])`;
+
+// "a) texto", "(A) texto", "b. texto", "c - texto", com marca opcional antes.
 // Exige pontuação depois da letra: sem isso, uma frase como "A prova foi..."
 // seria confundida com a alternativa A.
-const RE_ALTERNATIVA = /^\(?\s*([a-eA-E])\s*[).\-–—:]\s*(.+)$/;
+// Grupos: 1 = marca, 2 = letra, 3 = texto.
+const RE_ALTERNATIVA = new RegExp(
+  String.raw`^(${MARCA_INICIO})?\s*\(?\s*([a-eA-E])\s*[).\-–—:]\s*(.+)$`
+);
 
-// "Resposta: C", "Gabarito - B", "Resposta correta: (D)", "R: A"
-const RE_RESPOSTA =
-  /^(?:resposta|gabarito|resp|r|alternativa)\s*(?:correta|certa)?\s*[:\-–—]?\s*\(?\s*([a-eA-E])\s*\)?\s*[.]?$/i;
+// Marca de "certa" no fim da alternativa: "Brasília *", "Brasília (X)",
+// "Brasília ✓", "Brasília (correta)", "Brasília <- correta".
+const RE_MARCA_FIM =
+  /\s*(?:\*+|[✓✔✅☑]+|[([]\s*(?:x|✓|✔|correta|certa|resposta\s+correta|gabarito)\s*[)\]]|(?:<-|←|<=|=>)\s*(?:resposta\s+)?(?:correta|certa)?)\s*$/i;
 
-// Cabeçalho do bloco de gabarito no fim do documento.
+// Linha de resposta com LETRA, logo depois das alternativas:
+// "Resposta: C", "Gabarito - B", "Resposta correta: (D)", "R: A",
+// "Alternativa correta: C) Brasília", "Resposta correta é a letra C",
+// "Letra C", "Opção correta = b", "Answer: c".
+// Depois da letra só pode vir fim de linha ou pontuação + texto: assim
+// "Alternativa correta: a camada física" NÃO e lida como letra A (vira
+// resposta por texto, abaixo).
+const RE_RESPOSTA = new RegExp(
+  String.raw`^(?:respostas?|resp\.?|r|gabarito|alternativa|letra|op[çc][ãa]o|answer|solu[çc][ãa]o)` +
+    String.raw`(?:\s+(?:correta|certa|esperada))?\s*(?:[ée]\s+)?(?:a\s+)?[:\-–—=]?\s*(?:letra\s+)?` +
+    String.raw`[(\[]?\s*([a-eA-E])\s*(?:[)\]]\s*(?:[.\-–—:]\s*)?.*|[.\-–—:]\s*.*|)$`,
+  "i"
+);
+
+// Resposta pelo TEXTO da alternativa: "Resposta: Brasília",
+// "Gabarito: Camada Física". Só vale depois das alternativas.
+const RE_RESPOSTA_TEXTO =
+  /^(?:respostas?|resp\.?|gabarito|alternativa)(?:\s+(?:correta|certa|esperada))?\s*[:\-–—=]\s*(.+)$/i;
+
+// Cabeçalho do bloco de gabarito: "GABARITO", "Gabarito oficial",
+// "GABARITO – USO DO INSTRUTOR", "Respostas corretas", "Chave de respostas",
+// "Answer key", "Gabarito: 1-B 2-C". Só é aceito se o que vem depois
+// realmente tiver pares questão→letra (ver extrairGabarito).
 const RE_CABECALHO_GABARITO =
-  /^(gabarito|respostas|chave\s+de\s+respostas|gabarito\s+oficial)\s*:?\s*$/i;
+  /^(?:gabarito|chave\s+de\s+respostas?|respostas?|answer\s+key|resolu[çc][ãa]o)\b/i;
 
-// Pares "1-C", "2) A", "03: B" dentro do bloco de gabarito.
-const RE_PAR_GABARITO = /(\d{1,3})\s*[).\-–—:]?\s*([a-eA-E])(?![a-zA-Z])/g;
+// "FOLHA DE RESPOSTAS" / "Cartão-resposta": a grade em branco para o aluno
+// preencher. Não é gabarito, mas marca o fim das questões; sem cortar aqui,
+// as linhas da grade ("1 ____ 6 ____") viravam continuação da última
+// alternativa.
+const RE_FOLHA_RESPOSTAS =
+  /^(folha\s+de\s+respostas?|cart[ãa]o[\s-]+respostas?)\s*(?:[:\-–—].*)?$/i;
+
+// Par "1-C", "2) A", "03: B", "1 B", "1 – (C)", "1=c", "Q1: C".
+const RE_PAR_GABARITO =
+  /(\d{1,3})\s*[).\-–—:=]?\s*\(?\s*([a-eA-E])\s*\)?(?![a-zA-ZÀ-ÿ0-9])/g;
+
+// Rótulos que podem aparecer nas linhas/tabelas de gabarito e não são dado.
+const RE_ROTULOS_GABARITO =
+  /\b(?:quest(?:ão|ao|ões|oes)|q|n[º°o]|resp(?:osta)?s?|letras?|gabarito|alternativas?|corretas?|itens|item)\b\.?|\bq(?=\d)/gi;
 
 // Duas ou mais alternativas na mesma linha: "a) Sim b) Não c) Talvez".
 // Acontece quando o PDF usa colunas e o texto é achatado numa linha só.
@@ -108,30 +150,170 @@ function dividirAlternativasNaLinha(linha) {
 // Bloco de gabarito no fim do documento
 // ---------------------------------------------------------------------
 
-// Muitas provas trazem as respostas só no fim, num bloco "GABARITO".
-// Separa esse bloco do corpo e devolve um mapa numeroDaQuestao -> índice.
-function extrairGabarito(linhas) {
-  const inicio = linhas.findIndex((linha) => RE_CABECALHO_GABARITO.test(linha));
-
-  if (inicio === -1) {
-    return { gabarito: new Map(), corpo: linhas };
+// Uma linha "de gabarito" só tem pares/números/letras soltas e rótulos:
+// "1 B 6 B 11 B", "1-C, 2-A", "Questão 1 2 3 4 5", "Resposta B C B B A",
+// "B C A D". Devolve o que achou, ou null se a linha tem texto de verdade
+// (enunciado, observação, alternativa).
+function analisarLinhaGabarito(linha) {
+  if (RE_ALTERNATIVA.test(linha) || RE_RESPOSTA.test(linha) || RE_FOLHA_RESPOSTAS.test(linha)) {
+    return null;
   }
 
-  const gabarito = new Map();
+  let resto = linha.replace(RE_ROTULOS_GABARITO, " ").replace(/[|_;,•]/g, " ");
+  const pares = [];
 
-  for (const linha of linhas.slice(inicio + 1)) {
-    for (const par of linha.matchAll(RE_PAR_GABARITO)) {
-      gabarito.set(Number(par[1]), letraParaIndice(par[2]));
+  resto = resto.replace(RE_PAR_GABARITO, (_, numero, letra) => {
+    pares.push([Number(numero), letraParaIndice(letra)]);
+    return " ";
+  });
+
+  const numeros = [];
+  const letras = [];
+
+  for (const bruto of resto.split(/\s+/)) {
+    const token = bruto.replace(/[().:\-–—=[\]]/g, "");
+
+    if (!token) {
+      continue;
+    }
+
+    if (/^\d{1,3}$/.test(token)) {
+      numeros.push(Number(token));
+    } else if (/^[a-eA-E]$/.test(token)) {
+      letras.push(letraParaIndice(token));
+    } else {
+      return null;
     }
   }
 
-  // Sem nenhum par reconhecido o cabeçalho era falso alarme (ex.: a palavra
-  // "Respostas" no meio do enunciado). Nesse caso o corpo continua inteiro.
-  if (gabarito.size === 0) {
-    return { gabarito, corpo: linhas };
+  return { pares, numeros, letras };
+}
+
+function ehCabecalhoGabarito(linha) {
+  return (
+    RE_CABECALHO_GABARITO.test(linha) &&
+    !RE_RESPOSTA.test(linha) &&
+    linha.length <= 80 &&
+    !linha.includes("?")
+  );
+}
+
+// Linha que pertence ao bloco de gabarito: outro cabeçalho ("GABARITO" em
+// cima de "Respostas corretas") ou uma linha só de rótulos/pares/letras.
+function parteDoGabarito(linha) {
+  return ehCabecalhoGabarito(linha) || analisarLinhaGabarito(linha) !== null;
+}
+
+// Lê um bloco de gabarito em qualquer um destes formatos:
+//   - pares numerados, verticais ou em tabela: "1-C", "1 B 6 B 11 B";
+//   - tabela horizontal: linha "1 2 3 4 5" seguida de "B C B B A";
+//   - só letras, em ordem ("B C B B A"), quando `sequencial` (bloco que
+//     veio depois de um cabeçalho "Gabarito").
+function lerBlocoGabarito(linhas, { sequencial }) {
+  const gabarito = new Map();
+  let numerosPendentes = null;
+  let proximo = 1;
+
+  for (const linha of linhas) {
+    const lido = analisarLinhaGabarito(linha);
+
+    if (!lido) {
+      numerosPendentes = null;
+      continue;
+    }
+
+    for (const [numero, indice] of lido.pares) {
+      gabarito.set(numero, indice);
+    }
+
+    if (lido.pares.length > 0) {
+      numerosPendentes = null;
+      continue;
+    }
+
+    if (lido.numeros.length > 0 && lido.letras.length === 0) {
+      numerosPendentes = lido.numeros;
+      continue;
+    }
+
+    if (lido.letras.length > 0 && lido.numeros.length === 0) {
+      if (numerosPendentes && numerosPendentes.length === lido.letras.length) {
+        numerosPendentes.forEach((numero, i) => gabarito.set(numero, lido.letras[i]));
+      } else if (sequencial) {
+        for (const indice of lido.letras) {
+          while (gabarito.has(proximo)) {
+            proximo += 1;
+          }
+          gabarito.set(proximo, indice);
+        }
+      }
+    }
+
+    numerosPendentes = null;
   }
 
-  return { gabarito, corpo: linhas.slice(0, inicio) };
+  return gabarito;
+}
+
+// Muitas provas trazem as respostas num bloco separado, em geral no fim.
+// Separa esse bloco do corpo e devolve um mapa numeroDaQuestao -> índice.
+function extrairGabarito(linhas) {
+  // A folha de respostas em branco encerra as questões, com ou sem gabarito
+  // depois dela.
+  const folha = linhas.findIndex((linha) => RE_FOLHA_RESPOSTAS.test(linha));
+  const fimDasQuestoes = folha === -1 ? linhas.length : folha;
+
+  // 1. Com cabeçalho ("GABARITO – USO DO INSTRUTOR", "Respostas corretas"...).
+  // Testa do último para o primeiro e só aceita se, depois dele, não houver
+  // mais alternativas (senão era uma palavra no meio de um enunciado) e o
+  // bloco tiver pelo menos uma resposta.
+  for (let i = linhas.length - 1; i >= 0; i -= 1) {
+    const linha = linhas[i];
+
+    if (!ehCabecalhoGabarito(linha)) {
+      continue;
+    }
+
+    if (linhas.slice(i + 1).some((l) => RE_ALTERNATIVA.test(l))) {
+      continue;
+    }
+
+    // O "cabeçalho" pode ser a 2ª linha de uma tabela horizontal
+    // ("Questão | 1 | 2 | 3" / "Resposta | B | C | A"): inclui no bloco as
+    // linhas de gabarito logo acima dele.
+    let inicio = i;
+
+    while (inicio > 0 && parteDoGabarito(linhas[inicio - 1])) {
+      inicio -= 1;
+    }
+
+    // A própria linha do cabeçalho pode trazer as respostas:
+    // "Gabarito: 1-B 2-C 3-A".
+    const gabarito = lerBlocoGabarito(linhas.slice(inicio), { sequencial: true });
+
+    if (gabarito.size > 0) {
+      return { gabarito, corpo: linhas.slice(0, Math.min(inicio, fimDasQuestoes)) };
+    }
+  }
+
+  // 2. Sem cabeçalho: linhas de gabarito no fim do documento
+  // ("1-B 2-C 3-A ..."). Exige pares numerados (ao menos 2) para não
+  // confundir com o fim de uma alternativa.
+  let inicio = linhas.length;
+
+  while (inicio > 0 && analisarLinhaGabarito(linhas[inicio - 1])) {
+    inicio -= 1;
+  }
+
+  if (inicio < linhas.length) {
+    const gabarito = lerBlocoGabarito(linhas.slice(inicio), { sequencial: false });
+
+    if (gabarito.size >= 2) {
+      return { gabarito, corpo: linhas.slice(0, Math.min(inicio, fimDasQuestoes)) };
+    }
+  }
+
+  return { gabarito: new Map(), corpo: linhas.slice(0, fimDasQuestoes) };
 }
 
 // ---------------------------------------------------------------------
@@ -143,20 +325,61 @@ function novaQuestao(numero, textoInicial) {
     numero,
     pergunta: textoInicial ? textoInicial.trim() : "",
     alternativas: [],
+    // Índices marcados como certos antes da letra ("*c)", "(X) c)").
+    marcadas: [],
+    // "Resposta: Brasília": resolvido contra o texto das alternativas.
+    respostaTexto: null,
     correta: null,
   };
 }
 
-// Alternativa marcada como certa direto no texto: "c) Brasília *",
-// "*c) Brasília" ou "c) Brasília (X)".
+// Alternativa marcada como certa no fim do texto: "c) Brasília *",
+// "c) Brasília (X)", "c) Brasília ✓", "c) Brasília (correta)".
 function separarMarcaDeCorreta(texto) {
-  const limpo = texto
-    .replace(/^\s*\*+\s*/, "")
-    .replace(/\s*\*+\s*$/, "")
-    .replace(/\s*\(\s*[xX]\s*\)\s*$/, "")
-    .trim();
+  let limpo = texto.trim();
+  let marcada = false;
 
-  return { texto: limpo, marcada: limpo !== texto.trim() };
+  // Pode haver mais de uma marca ("Brasília * (correta)").
+  while (RE_MARCA_FIM.test(limpo) && limpo.replace(RE_MARCA_FIM, "").trim()) {
+    limpo = limpo.replace(RE_MARCA_FIM, "").trim();
+    marcada = true;
+  }
+
+  return { texto: limpo, marcada };
+}
+
+// Compara textos ignorando acento, caixa e pontuação.
+function normalizarTexto(texto) {
+  return String(texto)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+// "Resposta: Brasília" -> índice da alternativa com esse texto. Primeiro
+// igualdade exata; senão, uma única alternativa que contenha (ou esteja
+// contida em) o texto. Ambíguo = null.
+function indicePorTexto(alternativas, resposta) {
+  const alvo = normalizarTexto(resposta);
+
+  if (!alvo) {
+    return null;
+  }
+
+  const normalizadas = alternativas.map(normalizarTexto);
+  const exata = normalizadas.indexOf(alvo);
+
+  if (exata !== -1) {
+    return exata;
+  }
+
+  const parciais = normalizadas
+    .map((alt, i) => (alt && (alt.includes(alvo) || alvo.includes(alt)) ? i : -1))
+    .filter((i) => i !== -1);
+
+  return parciais.length === 1 ? parciais[0] : null;
 }
 
 /**
@@ -200,6 +423,17 @@ export function parsearQuestoes(texto) {
       return limpo;
     });
 
+    if (atual.correta === null && atual.marcadas.length > 0) {
+      atual.correta = atual.marcadas[0];
+    }
+
+    if (atual.correta === null && atual.respostaTexto) {
+      atual.correta = indicePorTexto(atual.alternativas, atual.respostaTexto);
+    }
+
+    delete atual.marcadas;
+    delete atual.respostaTexto;
+
     questoes.push(atual);
     atual = null;
     destino = null;
@@ -211,7 +445,7 @@ export function parsearQuestoes(texto) {
     // A checagem de alternativa vem antes da de resposta porque "a) Sim"
     // casaria com RE_RESPOSTA pelo atalho "r".
     if (alternativa && atual) {
-      const indice = letraParaIndice(alternativa[1]);
+      const indice = letraParaIndice(alternativa[2]);
       const esperado = atual.alternativas.length;
 
       // Só aceita a próxima letra da sequência. Isso evita que uma linha
@@ -220,7 +454,13 @@ export function parsearQuestoes(texto) {
         // A marca de "certa" (asterisco/(X)) só é procurada ao fechar a
         // questão: ela costuma vir no fim da alternativa, que pode ainda
         // estar quebrada em outras linhas.
-        atual.alternativas.push(alternativa[2].trim());
+        atual.alternativas.push(alternativa[3].trim());
+
+        // Marca antes da letra com x/✓/* = alternativa certa. Caixinha
+        // vazia "( )" não marca nada.
+        if (alternativa[1] && /[xX✓✔✅☑*]/.test(alternativa[1])) {
+          atual.marcadas.push(indice);
+        }
 
         destino = "alternativa";
         continue;
@@ -231,6 +471,16 @@ export function parsearQuestoes(texto) {
 
     if (resposta && atual) {
       atual.correta = letraParaIndice(resposta[1]);
+      destino = null;
+      continue;
+    }
+
+    // "Resposta: Brasília" (pelo texto). Só depois das alternativas, para
+    // não engolir um enunciado que comece com "Resposta: ...".
+    const respostaTexto = RE_RESPOSTA_TEXTO.exec(linha);
+
+    if (respostaTexto && atual && atual.alternativas.length >= 2) {
+      atual.respostaTexto = respostaTexto[1];
       destino = null;
       continue;
     }
