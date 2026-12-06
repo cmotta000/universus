@@ -11,7 +11,7 @@
 // E uma estimativa estatistica, nao nota: a cor vem sempre com o numero.
 
 import { CORES } from "../ui/formato";
-import { formatarChance, previstoVsReal } from "../../lib/chanceAcerto";
+import { DIFERENCA_GRANDE, formatarChance, previstoVsReal, resumoPorAluno } from "../../lib/chanceAcerto";
 
 export const AVISO_CHANCE =
   "Estimativa estatística a partir do histórico do aluno e da pergunta; não é nota.";
@@ -140,6 +140,60 @@ export function PainelChanceAcerto({ linhas = [], estado = "ok" }) {
         </table>
       </div>
     </section>
+  );
+}
+
+// Quiz inteiro, por aluno: chance prevista (antes) x acerto real (depois).
+export function ComparativoAlunos({ linhas = [], estado = "ok" }) {
+  if (estado !== "ok" || linhas.length === 0) return null;
+
+  const alunos = resumoPorAluno(linhas);
+
+  return (
+    <div className="table-responsive mt-2">
+      <table className="table table-sm table-borderless align-middle mb-0"
+             style={{ "--bs-table-bg": "transparent", color: "#fff" }}
+             aria-label="Comparativo por aluno">
+        <thead>
+          <tr style={{ color: "#cbd5e1", fontSize: ".8rem", textTransform: "uppercase" }}>
+            <th className="fw-semibold" style={{ color: "inherit" }}>Aluno</th>
+            <th className="fw-semibold" style={{ color: "inherit" }}>Antes · chance prevista no quiz</th>
+            <th className="fw-semibold" style={{ color: "inherit" }}>Depois · acerto real</th>
+            <th className="fw-semibold" style={{ color: "inherit" }}>Diferença</th>
+          </tr>
+        </thead>
+        <tbody>
+          {alunos.map((a) => {
+            const dif = a.real == null ? null : Math.round((a.real - a.previsto) * 100);
+            const grande = dif != null && Math.abs(dif) >= DIFERENCA_GRANDE * 100;
+
+            return (
+              <tr key={a.aluno_id}>
+                <td className="text-white fw-semibold">{a.nome}</td>
+                <td><BarraChance p={a.previsto} /></td>
+                <td>
+                  {a.real == null ? (
+                    <span className="fw-semibold" style={{ color: "#cbd5e1" }}>
+                      {a.previa ? "⏳ Ainda não começou" : "⏳ Ainda não respondeu"}
+                    </span>
+                  ) : (
+                    <span>
+                      <strong style={{ color: corDaChance(a.real), fontSize: "1.05rem" }}>{formatarChance(a.real)}</strong>
+                      <span className="ms-2 small" style={{ color: "#cbd5e1" }}>
+                        ({Math.round(a.real * a.respondidas)} de {a.respondidas})
+                      </span>
+                    </span>
+                  )}
+                </td>
+                <td className="fw-semibold" style={{ color: grande ? AMARELO : "#cbd5e1" }}>
+                  {dif == null ? "—" : `${dif > 0 ? "+" : ""}${dif} pontos${grande ? (dif > 0 ? " · foi melhor que o previsto" : " · foi pior que o previsto") : ""}`}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

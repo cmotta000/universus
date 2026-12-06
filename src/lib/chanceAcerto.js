@@ -52,6 +52,46 @@ export function perguntasSoNaPrevia(previas, respondidas) {
   return [...porId.values()].sort((a, b) => a.ordem - b.ordem);
 }
 
+// Media da chance prevista de uma lista (null se vazia).
+export function mediaChance(linhas) {
+  if (!linhas?.length) return null;
+  return linhas.reduce((t, l) => t + Number(l.p_acerto), 0) / linhas.length;
+}
+
+// Comparativo por aluno no quiz inteiro:
+//   previsto = media da chance prevista nas perguntas (antes);
+//   real     = acertos / respondidas (depois; pulo fora, tempo = erro);
+//   null em `real` = ainda nao respondeu nada.
+// Ordem: maior diferenca primeiro (onde o professor deve olhar).
+export function resumoPorAluno(linhas) {
+  const porAluno = new Map();
+
+  for (const l of linhas ?? []) {
+    const a = porAluno.get(l.aluno_id) ?? { aluno_id: l.aluno_id, nome: l.nome, chances: [], acertos: 0, respondidas: 0, previa: false };
+    a.chances.push(Number(l.p_acerto));
+    if (l.resultado === "acertou" || l.resultado === "errou") a.respondidas += 1;
+    if (l.resultado === "acertou") a.acertos += 1;
+    if (l.previa) a.previa = true;
+    porAluno.set(l.aluno_id, a);
+  }
+
+  return [...porAluno.values()]
+    .map((a) => ({
+      aluno_id: a.aluno_id,
+      nome: a.nome,
+      perguntas: a.chances.length,
+      previsto: a.chances.reduce((t, p) => t + p, 0) / a.chances.length,
+      respondidas: a.respondidas,
+      real: a.respondidas > 0 ? a.acertos / a.respondidas : null,
+      previa: a.previa,
+    }))
+    .sort((x, y) => {
+      const dx = x.real == null ? -1 : Math.abs(x.real - x.previsto);
+      const dy = y.real == null ? -1 : Math.abs(y.real - y.previsto);
+      return dy - dx || x.nome.localeCompare(y.nome);
+    });
+}
+
 // Sempre em % (pedido do professor: a faixa baixa/media/alta confundia).
 export function formatarChance(valor) {
   return `${Math.round(Number(valor) * 100)}%`;

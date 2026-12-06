@@ -4,7 +4,7 @@
 // a pergunta. E aqui que ele descobre qual questao derrubou a turma.
 
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import {
   definirFonteChance,
   detalheSalaProfessor,
@@ -25,6 +25,7 @@ import AvatarInicial from "../components/ui/AvatarInicial";
 import CartaoPergunta from "../components/resultados/CartaoPergunta";
 import {
   AVISO_CHANCE,
+  ComparativoAlunos,
   PainelChanceAcerto,
   SeletorFonteChance,
   SeloOrigem,
@@ -65,6 +66,7 @@ function ColunaTentativas({ aluno, maximo }) {
 
 function DetalheSalaProfessorPage() {
   const { salaId } = useParams();
+  const { hash } = useLocation();
 
   const [detalhe, setDetalhe] = useState(null);
   const [tentativas, setTentativas] = useState(null);
@@ -170,6 +172,13 @@ function DetalheSalaProfessorPage() {
       setSalvandoConfig(false);
     }
   }
+
+  // Vindo de Salas com "#chance": rola ate o quadro da chance.
+  useEffect(() => {
+    if (!carregando && hash === "#chance") {
+      document.getElementById("chance")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [carregando, hash]);
 
   if (carregando) {
     return <p className="text-light">Carregando a partida...</p>;
@@ -495,7 +504,7 @@ function DetalheSalaProfessorPage() {
         resposta correta.
       </p>
 
-      <div className="card border-0 mb-3" style={PAINEL}>
+      <div id="chance" className="card border-0 mb-3" style={PAINEL}>
         <div className="card-body py-3">
           <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
             <span className="text-white fw-bold">Chance de acerto por aluno</span>
@@ -514,6 +523,7 @@ function DetalheSalaProfessorPage() {
             desabilitado={salvandoConfig}
           />
         )}
+          <ComparativoAlunos estado={estadoChance} linhas={chance ?? []} />
         </div>
       </div>
 
