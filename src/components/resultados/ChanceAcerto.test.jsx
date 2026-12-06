@@ -3,8 +3,8 @@
 import { readFileSync } from "node:fs";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { PainelChanceAcerto, SeloOrigem } from "./ChanceAcerto";
-import { previstoVsReal } from "../../lib/chanceAcerto";
+import { ComparativoAlunos, PainelChanceAcerto, SeloOrigem } from "./ChanceAcerto";
+import { juntarChance, mediaChance, perguntasSoNaPrevia, previstoVsReal, resumoPorAluno } from "../../lib/chanceAcerto";
 
 afterEach(cleanup);
 
@@ -39,17 +39,13 @@ describe("PainelChanceAcerto", () => {
     expect(screen.getByText(/Ainda não há estimativa/)).toBeTruthy();
   });
 
-  it("sem calibracao mostra so a faixa, com texto e icone, sem percentual", () => {
-    render(<PainelChanceAcerto linhas={[linha()]} />);
-    expect(screen.getByText(/▲ alta/)).toBeTruthy();
-    expect(screen.queryByText(/82%/)).toBeNull();
-    expect(screen.getAllByText(/não é nota/).length).toBeGreaterThan(0);
-    expect(screen.getByText("estimativa v1")).toBeTruthy();
-  });
-
-  it("com calibracao mostra o percentual arredondado", () => {
-    render(<PainelChanceAcerto linhas={[linha({ exibir_percentual: true })]} />);
-    expect(screen.getByText(/\(82%\)/)).toBeTruthy();
+  it("mostra sempre o percentual, antes e depois", () => {
+    render(<PainelChanceAcerto linhas={[linha({ resultado: "acertou" })]} />);
+    expect(screen.getAllByText("82%").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Antes · chance prevista/)).toBeTruthy();
+    expect(screen.getByText(/Depois · resultado/)).toBeTruthy();
+    expect(screen.getByText("✅ Acertou")).toBeTruthy();
+    expect(screen.getByText("100%")).toBeTruthy(); // real
   });
 
   it("ordena da menor para a maior chance e marca sem historico", () => {
@@ -61,7 +57,7 @@ describe("PainelChanceAcerto", () => {
         ]}
       />
     );
-    const nomes = screen.getAllByRole("listitem").map((li) => li.textContent);
+    const nomes = screen.getAllByRole("row").slice(1).map((tr) => tr.textContent);
     expect(nomes[0]).toMatch(/^Bia/);
     expect(nomes[0]).toMatch(/sem histórico/);
     expect(nomes[1]).not.toMatch(/sem histórico/);
@@ -69,7 +65,7 @@ describe("PainelChanceAcerto", () => {
 
   it("v2 experimental aparece com selo em validacao", () => {
     render(<SeloOrigem origem="v2-experimental" />);
-    expect(screen.getByText(/v2 em validação/)).toBeTruthy();
+    expect(screen.getByText(/modelo v2 \(em validação\)/)).toBeTruthy();
   });
 
   it("destaca diferenca grande entre previsto e real", () => {
@@ -81,7 +77,7 @@ describe("PainelChanceAcerto", () => {
         ]}
       />
     );
-    expect(screen.getByText(/diferença grande/)).toBeTruthy();
+    expect(screen.getByText(/O modelo errou por 85 pontos/)).toBeTruthy();
   });
 });
 
@@ -108,5 +104,70 @@ describe("visao do aluno", () => {
   it.each(arquivos)("%s nao usa a chance de acerto", (arquivo) => {
     const fonte = readFileSync(arquivo, "utf-8");
     expect(fonte).not.toMatch(/ChanceAcerto|probabilidade_acerto|probabilidadeAcerto|p_acerto/);
+  });
+});
+
+describe("antes e depois (previa + foto)", () => {
+  const foto = linha({ aluno_id: "a1", nome: "Ana", resultado: "acertou" });
+  const previaAna = linha({ aluno_id: "a1", nome: "Ana", p_acerto: 0.5, ja_iniciou: true });
+  const previaBia = linha({ aluno_id: "a2", nome: "Bia", p_acerto: 0.3, faixa: "baixa", ja_iniciou: false });
+
+  it("quem ja comecou fica com a foto; quem nao comecou, com a previa", () => {
+    const juntas = juntarChance([foto], [previaAna, previaBia]);
+
+    expect(juntas).toHaveLength(2);
+    expect(juntas.find((l) => l.nome === "Ana")).toMatchObject({ previa: false, p_acerto: 0.82, resultado: "acertou" });
+    expect(juntas.find((l) => l.nome === "Bia")).toMatchObject({ previa: true, resultado: "nao_iniciou" });
+  });
+
+  it("se uma das consultas falhar, usa a outra; se as duas falharem, null", () => {
+    expect(juntarChance(null, [previaBia])).toHaveLength(1);
+    expect(juntarChance([foto], null)).toHaveLength(1);
+    expect(juntarChance(null, null)).toBeNull();
+  });
+
+  it("painel mostra a previa em % e 'ainda nao comecou'", () => {
+    render(<PainelChanceAcerto linhas={juntarChance([foto], [previaAna, previaBia])} />);
+
+    expect(screen.getByText("30%")).toBeTruthy();
+    expect(screen.getByText("⏳ Ainda não começou")).toBeTruthy();
+    expect(screen.getByText("✅ Acertou")).toBeTruthy();
+  });
+
+  it("perguntas so da previa saem na ordem do quiz, sem repetir as respondidas", () => {
+    const previas = [
+      { ...previaBia, pergunta_id: "p3", ordem: 2, enunciado: "Terceira" },
+      { ...previaBia, pergunta_id: "p2", ordem: 1, enunciado: "Segunda" },
+      { ...previaAna, pergunta_id: "p2", ordem: 1, enunciado: "Segunda" },
+      { ...previaBia, pergunta_id: "p1", ordem: 0, enunciado: "Primeira" },
+    ];
+
+    expect(perguntasSoNaPrevia(previas, [{ pergunta_id: "p1" }]).map((p) => p.enunciado))
+      .toEqual(["Segunda", "Terceira"]);
+  });
+});
+
+describe("comparativo por aluno (antes x depois no quiz inteiro)", () => {
+  const linhas = [
+    linha({ aluno_id: "a1", nome: "Ana", pergunta_id: "p1", p_acerto: 0.4, resultado: "acertou" }),
+    linha({ aluno_id: "a1", nome: "Ana", pergunta_id: "p2", p_acerto: 0.6, resultado: "acertou" }),
+    linha({ aluno_id: "a2", nome: "Bia", pergunta_id: "p1", p_acerto: 0.7, resultado: "nao_iniciou", previa: true }),
+  ];
+
+  it("resume previsto e real por aluno, maior diferenca primeiro", () => {
+    const r = resumoPorAluno(linhas);
+    expect(r[0]).toMatchObject({ nome: "Ana", perguntas: 2, respondidas: 2, real: 1 });
+    expect(r[0].previsto).toBeCloseTo(0.5);
+    expect(r[1]).toMatchObject({ nome: "Bia", real: null, previa: true });
+    expect(mediaChance(linhas)).toBeCloseTo(0.5667, 3);
+    expect(mediaChance([])).toBeNull();
+  });
+
+  it("mostra a tabela com % antes, % depois e a diferenca", () => {
+    render(<ComparativoAlunos linhas={linhas} />);
+    expect(screen.getByText("50%")).toBeTruthy();
+    expect(screen.getByText("100%")).toBeTruthy();
+    expect(screen.getByText(/\+50 pontos · foi melhor que o previsto/)).toBeTruthy();
+    expect(screen.getByText("⏳ Ainda não começou")).toBeTruthy();
   });
 });

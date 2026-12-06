@@ -47,7 +47,8 @@ function UploadPdf({
   categoria,
   subcategoriasSugeridas = [],
   onQuestoesGeradas,
-  vagas = 10,
+  vagas = 30,
+  limite = 30,
 }) {
   const inputRef = useRef(null);
 
@@ -120,7 +121,7 @@ function UploadPdf({
 
     setResumo(
       aproveitadas < questoes.length
-        ? `${aproveitadas} de ${questoes.length} questões ${verbo} (o quiz aceita no máximo 10).`
+        ? `${aproveitadas} de ${questoes.length} questões ${verbo} (o quiz aceita no máximo ${limite}).`
         : `${aproveitadas} ${
             aproveitadas === 1 ? "questão" : "questões"
           } ${verbo}.`
@@ -328,7 +329,7 @@ function UploadPdf({
 
         {semVagas && (
           <p className="text-light mt-3 mb-0">
-            O quiz já está com 10 perguntas. Remova alguma para adicionar
+            O quiz já está com {limite} perguntas. Remova alguma para adicionar
             novas.
           </p>
         )}

@@ -1,0 +1,103 @@
+QUESTIONÁRIO – MODELO OSI
+15 questões de múltipla escolha | Redes de computadores
+Nome: __________________________________________________________
+Data: ____ / ____ / ________ Turma: __________________________
+Instruções: Leia cada questão e assinale apenas uma alternativa. Cada questão vale 1 ponto. Total: 15
+pontos.
+1. Qual é a principal finalidade do modelo OSI?
+A) Definir exclusivamente os endereços IP de uma rede.
+B) Padronizar e organizar as funções da comunicação em redes em camadas.
+C) Substituir os protocolos TCP e UDP.
+D) Controlar apenas a conexão física entre computadores.
+2. Quantas camadas compõem o modelo OSI?
+A) 4 camadas.
+B) 5 camadas.
+C) 7 camadas.
+D) 8 camadas.
+3. Qual é a camada responsável pela transmissão de bits pelo meio físico?
+A) Enlace de Dados.
+B) Física.
+C) Rede.
+D) Transporte.
+4. Em qual camada são tratados quadros (frames), endereços MAC e detecção de erros no enlace?
+A) Física.
+B) Enlace de Dados.
+C) Sessão.
+D) Aplicação.
+5. Qual camada do modelo OSI é responsável pelo endereçamento lógico e pelo roteamento?
+A) Rede.
+B) Apresentação.
+C) Transporte.
+D) Física.
+6. A camada de Transporte tem como uma de suas funções:
+A) Converter sinais elétricos em bits.
+B) Gerenciar a comunicação fim a fim, podendo oferecer controle de fluxo e confiabilidade.
+C) Definir a aparência dos dados para o usuário.
+D) Determinar o endereço MAC de uma placa de rede.
+7. TCP e UDP são protocolos associados principalmente a qual camada do modelo OSI?
+A) Rede.
+B) Enlace de Dados.
+C) Transporte.
+D) Sessão.
+8. Qual é a função mais associada à camada de Sessão?
+A) Estabelecer, gerenciar e encerrar sessões de comunicação.
+B) Encaminhar pacotes entre redes.
+C) Transmitir sinais pelo cabo.
+D) Resolver nomes de domínio.
+9. A camada de Apresentação está relacionada principalmente a:
+A) Roteamento de pacotes.
+B) Formatação, codificação e, em alguns contextos, criptografia dos dados.
+C) Controle de acesso ao meio físico.
+D) Segmentação e retransmissão de dados.
+10. Qual camada oferece serviços de rede diretamente utilizados por aplicações, como navegação
+web e transferência de arquivos?
+A) Aplicação.
+B) Física.
+C) Enlace de Dados.
+D) Rede.
+11. Qual alternativa apresenta as camadas do modelo OSI na ordem correta, da camada 1 à 7?
+A) Física, Rede, Enlace, Transporte, Sessão, Aplicação, Apresentação.
+B) Física, Enlace, Rede, Transporte, Sessão, Apresentação, Aplicação.
+C) Enlace, Física, Transporte, Rede, Apresentação, Sessão, Aplicação.
+D) Aplicação, Apresentação, Sessão, Transporte, Rede, Enlace, Física.
+12. Um roteador tradicional toma decisões de encaminhamento principalmente com base em
+informações de qual camada?
+A) Física.
+B) Enlace de Dados.
+C) Rede.
+D) Apresentação.
+13. Ao acessar um site por HTTPS, o navegador utiliza um protocolo da camada de Aplicação. Qual
+é ele?
+A) HTTP.
+B) Ethernet.
+C) IP.
+D) ARP.
+14. O processo de encapsulamento de dados ocorre quando:
+A) Os dados são removidos da rede antes de chegar ao destino.
+B) Cada camada adiciona informações de controle aos dados ao enviá-los pela pilha de protocolos.
+C) O endereço IP é convertido permanentemente em endereço MAC.
+D) Todas as camadas são ignoradas durante a transmissão.
+15. Um técnico identifica que um cabo de rede está danificado e não transmite sinal. Qual camada
+deve ser investigada primeiro?
+A) Aplicação.
+B) Transporte.
+C) Física.
+D) Sessão.
+FOLHA DE RESPOSTAS
+Preencha com a letra da alternativa escolhida em cada questão.
+Questão Resposta Questão Resposta Questão Resposta
+1 _____ 6 _____ 11 _____
+2 _____ 7 _____ 12 _____
+3 _____ 8 _____ 13 _____
+4 _____ 9 _____ 14 _____
+5 _____ 10 _____ 15 _____
+GABARITO – USO DO INSTRUTOR
+Respostas corretas das 15 questões
+Questão Resposta Questão Resposta Questão Resposta
+1 B 6 B 11 B
+2 C 7 C 12 C
+3 B 8 A 13 A
+4 B 9 B 14 B
+5 A 10 A 15 C
+Observação: O gabarito está em página separada para facilitar a impressão e a aplicação do questionário sem revelar
+as respostas aos participantes.
