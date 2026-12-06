@@ -59,28 +59,54 @@ export function PerfilProvider({ children }) {
     }
   }, []);
 
+  // Id do usuario cujo perfil ja esta na tela.
+  const idAtual = useRef(null);
+
   useEffect(() => {
     let ativo = true;
     let temporizador;
 
     const { data: listener } =
-      supabase.auth.onAuthStateChange((_event, session) => {
+      supabase.auth.onAuthStateChange((event, session) => {
         const user = session?.user ?? null;
-
-        setUsuario(user);
-        setErro("");
-        setCarregando(Boolean(user));
 
         if (temporizador) {
           clearTimeout(temporizador);
         }
 
         if (!user) {
+          idAtual.current = null;
           requisicaoAtual.current++;
+          setUsuario(null);
           setPerfil(null);
+          setErro("");
           setCarregando(false);
           return;
         }
+
+        // Mesmo usuario: TOKEN_REFRESHED (a cada ~1 h) e o SIGNED_IN que o
+        // supabase-js repete quando a aba volta ao foco. Antes isso ligava
+        // `carregando`, a RotaProtegida trocava a pagina por "Carregando..."
+        // e o formulario em edicao (Criar Quiz) era desmontado e perdido.
+        // Agora so atualiza a sessao, sem tela de carregamento.
+        if (user.id === idAtual.current) {
+          setUsuario(user);
+
+          if (event === "USER_UPDATED") {
+            temporizador = setTimeout(() => {
+              if (ativo) carregarPerfil(user);
+            }, 0);
+          }
+
+          return;
+        }
+
+        // Usuario novo (login ou troca de conta): carrega o perfil dele.
+        idAtual.current = user.id;
+        setUsuario(user);
+        setPerfil(null);
+        setErro("");
+        setCarregando(true);
 
         // Executa a consulta fora do callback de autenticação.
         temporizador = setTimeout(() => {

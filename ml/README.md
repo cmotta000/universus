@@ -10,12 +10,14 @@ Runbook do modelo que prevê a chance de o aluno acertar cada pergunta. O porqu�
 
 | Item | Valor |
 | --- | --- |
-| Projeto Supabase | `UNIVERSUS` (`otxvqphwtuldkrglfwxh`) |
-| Migrations | `20261027190000_ordem_adaptativa_dificuldade` (v1), `20261028120000_modelo_ordem_sombra` (v2) e `20261108120000_reforco_topico_e_sugestoes_estudo` (v1.1), aplicadas em 2026-11-08. `20261121150000_cold_start_prior_da_turma` (seção 6) e as da ADR 0007 (`20261206120000` snapshot, `20261206130000` RPC do professor, `20261206140000` relatório de promoção) estão na branch `ml-fase-final`, ainda **não** aplicadas |
-| Modelo em sombra | nenhum ainda; o próximo a publicar é `v2-csv-202612051725` (retreino sintético com a conta de features atual, [revisão](revisoes/modelo_v2-csv-202612051725.md)); substitui o `v2-sintetico-202610280034` |
-| Respostas reais na data da publicação | 172 respostas, 9 alunos, 50 perguntas (2026-08-11 a 2026-10-02) |
+| Produção | Stack self-hosted na VPS ([ADR 0009](../docs/decisoes/0009-producao-self-hosted-vps.md)), https://universusapp.com.br. Os dados do Supabase em nuvem (`otxvqphwtuldkrglfwxh`) foram migrados em 2026-12-06; a nuvem não recebe mais tráfego |
+| Migrations | Todas aplicadas na VPS: 49, até `20261207130000_user_settings` |
+| Modelo em sombra | `v2-csv-202612051725`, publicado em 2026-12-06 ([revisão](revisoes/modelo_v2-csv-202612051725.md)). O `v2-sintetico-s8-a1000-20261111`, que veio da nuvem, ficou `desligado`: não tem `conta_features` e reprovava na paridade |
+| Respostas reais em 2026-12-06 | 106 válidas (113 com pulos), 6 jogadores, a última em 2026-11-24. Faltam cerca de 394 para o primeiro treino real |
 
-**Por que publicar o sintético:** o treino exige no mínimo 500 respostas, e 172 só produziriam ruído. O sintético serve para a sombra começar a registrar previsões com alunos reais desde já. O primeiro retreino real acontece quando a contagem abaixo passar de 500.
+**Na VPS**, as consultas das seções 1 e 4 rodam com `docker compose --env-file .env.docker -f compose.yaml -f compose.vps.yaml exec -T -e PGOPTIONS='-c default_transaction_read_only=on' db psql -U postgres -f -`, em vez do SQL editor da nuvem.
+
+**Por que publicar o sintético:** o treino exige no mínimo 500 respostas, e as respostas reais de hoje só produziriam ruído. O sintético serve para a sombra começar a registrar previsões com alunos reais desde já. O primeiro retreino real acontece quando a contagem abaixo passar de 500.
 
 ## Ambiente
 
