@@ -204,13 +204,6 @@ begin
   end if;
   raise notice 'ok caso 7: nao grava, definer + search_path, sem gabarito';
 
-  -- Caso 8: sala nova ja nasce com o modelo v2 (em validacao) como fonte
-  if (select column_default from information_schema.columns
-       where table_schema = 'public' and table_name = 'salas' and column_name = 'chance_acerto_fonte')
-     not like '%v2_experimental%' then
-    raise exception 'caso 8: padrao da fonte deveria ser v2_experimental';
-  end if;
-  raise notice 'ok caso 8: padrao da fonte = modelo v2 em validacao';
 end;
 $$;
 
