@@ -247,7 +247,7 @@ function DetalheSalaProfessorPage() {
     lista.push(linha);
     chancePorPergunta.set(linha.pergunta_id, lista);
   }
-  const origemChance = chance?.[0]?.origem ?? "v2-experimental";
+  const origemChance = chance?.[0]?.origem ?? "v1";
   // Perguntas que ninguem respondeu ainda: so a previa fala delas.
   const perguntasSemResposta = perguntasSoNaPrevia(previas, perguntas);
 
@@ -512,7 +512,8 @@ function DetalheSalaProfessorPage() {
           </div>
           <p className="text-light mb-2" style={{ fontSize: ".9rem" }}>
             <strong className="text-white">Antes:</strong> a chance (em %) de cada aluno acertar,
-            calculada antes de ele responder, com o histórico dele no tópico.{" "}
+            calculada antes de ele responder: parte da dificuldade da pergunta e sobe ou desce
+            conforme o acerto do aluno no tópico (quem acerta mais tem chance maior).{" "}
             <strong className="text-white">Depois:</strong> o que ele realmente fez. Em cada
             pergunta, a chance prevista da turma aparece ao lado do acerto real. {AVISO_CHANCE}
           </p>

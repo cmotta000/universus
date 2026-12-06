@@ -126,9 +126,21 @@ Pedido do professor depois de testar com uma turma real; substitui os pontos aci
 - **v2 por padrão.** `salas.chance_acerto_fonte` passa a ter padrão `v2_experimental`, e as salas em `v1` foram migradas. O selo "em validação" continua e o dono pode voltar para a v1. A promoção para `'v2'` segue o critério da ADR 0005.
 - Migration `20261206150000`; testes `ml/tests/chance_previa.sql` (checagem `ml/previa`).
 
+## Revisão de 2026-12-06: chance pelo nível do aluno
+
+Com turma real, a chance seguia só o rótulo da pergunta (Fácil 80%, Médio 50%, Difícil 20%). O histórico só entrava como "tópico × geral do próprio aluno", que dá zero para quem joga um tópico só. A v2 sintética reproduzia isso, com 1 ou 2 pontos de diferença.
+
+- **Conta nova exibida (fonte `v1`):** `logit(p) = logit(1 − d_pergunta) + logit(taxa_topico)` (`private.chance_nivel`).
+  - Um aluno de 50% fica com a chance da pergunta; quem acerta mais sobe e quem acerta menos desce.
+  - `taxa_topico` já é suavizada para o geral do aluno e, sem histórico, para a média da turma.
+- **Gravada na foto:** coluna `sala_ordem_sombra.p_nivel`, preenchida por trigger no início da tentativa. Fotos antigas ficam com `p_nivel` nulo e caem no `p_stat`.
+- **Não muda:** a ordem das perguntas, o `p_stat`, a v2 (`p_ml`) e o relatório de promoção, que continua comparando `p_stat` × `p_ml`.
+- **Padrão volta a `v1`**, agora "pelo nível de cada aluno". A v2 continua disponível para comparação na tela até ser retreinada com dados reais.
+- Migration `20261207120000`; teste `ml/tests/chance_nivel.sql` (checagem `ml/nivel`).
+
 ## Links relacionados
 
 - [ADR 0005](0005-embaralhamento-dificuldade-questoes.md) e [acompanhamento da sombra](0005-acompanhamento-sombra.md)
 - [ADR 0006](0006-compartilhamento-quiz-professores.md) (escopo do professor compartilhado)
-- Migrations `20261206120000`, `20261206130000`, `20261206140000`, `20261206150000`
-- Testes: `ml/tests/snapshot_chance.sql`, `chance_acerto.sql`, `chance_previa.sql`, `relatorio_promocao.sql`, `paridade.py`; `src/components/resultados/ChanceAcerto.test.jsx`
+- Migrations `20261206120000`, `20261206130000`, `20261206140000`, `20261206150000`, `20261207120000`
+- Testes: `ml/tests/snapshot_chance.sql`, `chance_acerto.sql`, `chance_previa.sql`, `chance_nivel.sql`, `relatorio_promocao.sql`, `paridade.py`; `src/components/resultados/ChanceAcerto.test.jsx`

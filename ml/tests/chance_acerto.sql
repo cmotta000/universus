@@ -110,8 +110,8 @@ begin
     select 1 from public.probabilidade_acerto_sala(v_sala) x  -- como postgres: auth.uid() ainda e o dono
       join public.sala_jogadores sj on sj.player_id = x.aluno_id and sj.sala_id = v_sala
       join public.sala_ordem_sombra s on s.jogador_id = sj.id and s.tentativa = x.tentativa and s.pergunta_id = x.pergunta_id
-     where abs(x.p_acerto - s.p_stat) > 1e-4) then
-    raise exception 'caso 1: p exibido difere do p_stat do snapshot';
+     where abs(x.p_acerto - coalesce(s.p_nivel, s.p_stat)) > 1e-4) then
+    raise exception 'caso 1: p exibido difere da foto (p_nivel) do snapshot';
   end if;
   raise notice 'ok caso 1: dono ve 6 linhas, origem v1, p = snapshot';
 

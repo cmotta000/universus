@@ -26,7 +26,7 @@ export function SeloOrigem({ origem }) {
   const texto = {
     "v2-experimental": "modelo v2 (em validação)",
     v2: "modelo v2",
-  }[origem] ?? "estimativa simples (v1)";
+  }[origem] ?? "pelo nível de cada aluno";
 
   return (
     <span className="badge" style={{ background: "rgba(139,92,246,.3)", color: "#fff", fontSize: ".8rem" }}>
@@ -197,21 +197,21 @@ export function ComparativoAlunos({ linhas = [], estado = "ok" }) {
   );
 }
 
-// Fonte da estimativa na sala (so o dono troca). Padrao: modelo v2 em
-// sombra. A v2 promovida e configuracao no banco (ADR 0007).
+// Fonte da estimativa na sala (so o dono troca). Padrao: pelo nivel do
+// aluno (v1, 20261207120000). A v2 promovida e configuracao no banco.
 export function SeletorFonteChance({ origem, onTrocar, desabilitado }) {
-  const simples = origem === "v1";
+  const modelo = origem !== "v1";
 
   return (
     <label className="d-flex align-items-center gap-2 small text-light mb-0">
       <input
         type="checkbox"
         className="form-check-input mt-0"
-        checked={simples}
+        checked={modelo}
         disabled={desabilitado || origem === "v2"}
-        onChange={(e) => onTrocar(e.target.checked ? "v1" : "v2_experimental")}
+        onChange={(e) => onTrocar(e.target.checked ? "v2_experimental" : "v1")}
       />
-      Usar a estimativa simples (v1) em vez do modelo
+      Comparar com o modelo v2 (em validação; ainda não considera o nível do aluno)
     </label>
   );
 }
