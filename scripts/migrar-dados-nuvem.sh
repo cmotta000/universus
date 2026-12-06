@@ -12,7 +12,8 @@
 #
 # Pre-requisitos:
 #   - stack da VPS no ar (scripts/deploy-vps.sh) e SEM usuarios ainda;
-#   - as MESMAS migrations nos dois lados (o script confere o ledger);
+#   - toda migration da nuvem aplicada na VPS (a VPS pode estar a frente)
+#     e nenhuma tabela de public so na nuvem (o script confere os dois);
 #   - URL do banco da nuvem: Dashboard > Connect > "Session pooler"
 #     (IPv4, porta 5432). A conexao direta db.<ref>.supabase.co e so IPv6.
 #
@@ -38,11 +39,25 @@ trabalho=$(mktemp -d); trap 'rm -rf "$trabalho"' EXIT
 chmod 700 "$trabalho"
 
 echo "== 1/5 conferindo os dois lados"
-v_nuvem=$(psql_nuvem -tAc "select max(version) from supabase_migrations.schema_migrations")
-v_vps=$(psql_vps -tAc "select max(version) from supabase_migrations.schema_migrations")
-echo "   ultima migration  nuvem=$v_nuvem  vps=$v_vps"
-if [[ "$v_nuvem" != "$v_vps" ]]; then
-  echo "As migrations diferem: alinhe os dois lados antes (nada foi alterado)." >&2; exit 1
+ledger="select version from supabase_migrations.schema_migrations order by 1"
+psql_nuvem -tAc "$ledger" | sed '/^$/d' > "$trabalho/mig_nuvem"
+psql_vps -tAc "$ledger" | sed '/^$/d' > "$trabalho/mig_vps"
+echo "   migrations  nuvem=$(wc -l < "$trabalho/mig_nuvem") (ultima $(tail -1 "$trabalho/mig_nuvem"))" \
+     " vps=$(wc -l < "$trabalho/mig_vps") (ultima $(tail -1 "$trabalho/mig_vps"))"
+# A VPS pode estar A FRENTE (migrations aditivas: os dados antigos cabem no
+# schema novo). O contrario nao: o dump traria tabelas/colunas que nao existem.
+faltam=$(comm -23 "$trabalho/mig_nuvem" "$trabalho/mig_vps" | paste -sd' ' -)
+if [[ -n "$faltam" ]]; then
+  echo "A VPS nao tem migrations que a nuvem tem: $faltam. Faca o deploy antes (nada foi alterado)." >&2; exit 1
+fi
+a_frente=$(comm -13 "$trabalho/mig_nuvem" "$trabalho/mig_vps" | paste -sd' ' -)
+[[ -n "$a_frente" ]] && echo "   so na VPS (aditivas, ok): $a_frente"
+# Tabela de public que so existe na nuvem (criada fora das migrations)
+# quebraria a carga no meio: recusa antes de parar qualquer servico.
+tabs="select tablename from pg_tables where schemaname = 'public' order by 1"
+so_nuvem=$(comm -23 <(psql_nuvem -tAc "$tabs" | sed '/^$/d') <(psql_vps -tAc "$tabs" | sed '/^$/d') | paste -sd' ' -)
+if [[ -n "$so_nuvem" ]]; then
+  echo "Tabelas so na nuvem, fora das migrations: $so_nuvem. Crie uma migration para elas (nada foi alterado)." >&2; exit 1
 fi
 n_vps=$(psql_vps -tAc "select count(*) from auth.users")
 if [[ "$n_vps" != 0 && "${FORCAR:-0}" != 1 ]]; then
@@ -72,6 +87,9 @@ echo "   nuvem: $c_nuvem"
 
 echo "== 3/5 parando quem escreve no banco"
 "${COMPOSE[@]}" stop auth rest functions storage realtime >/dev/null
+# Se a carga falhar, a transacao volta atras: religa os servicos mesmo assim,
+# para o site nao ficar sem Auth/API (aconteceu em 2026-12-06).
+trap 'rm -rf "$trabalho"; "${COMPOSE[@]}" up -d --wait --wait-timeout 300 >/dev/null || true' EXIT
 
 echo "== 4/5 carregando na VPS (uma transacao)"
 {
@@ -94,6 +112,7 @@ echo "== 4/5 carregando na VPS (uma transacao)"
 psql_vps -q < "$trabalho/carga.sql" > /dev/null
 
 echo "== 5/5 conferindo e religando"
+trap 'rm -rf "$trabalho"' EXIT   # a carga deu certo: o up abaixo basta
 c_vps=$(psql_vps -tAc "$contagem_sql")
 echo "   nuvem: $c_nuvem"
 echo "   vps:   $c_vps"

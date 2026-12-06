@@ -81,3 +81,4 @@ docker/supabase/edge/main/
 # Datasets publicos de knowledge tracing (ML-FASE-FINAL): termos de uso
 # proibem redistribuir; ficam so na maquina de quem treina.
 ml/dados/publico/
+ml/dados/producao/
