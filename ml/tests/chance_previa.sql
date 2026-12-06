@@ -42,8 +42,8 @@ begin
   values (v_dono, 'P3', 'Dificil', 'Topico PV') returning id into v_p3;
   insert into public.quiz_perguntas (quiz_id, pergunta_id, ordem) values
     (v_quiz, v_p1, 0), (v_quiz, v_p2, 1), (v_quiz, v_p3, 2);
-  insert into public.salas (quiz_id, host_id, codigo, turma_id, modo, ordem_adaptativa, total_perguntas)
-  values (v_quiz, v_dono, upper(substr(md5(random()::text), 1, 6)), v_turma, 'assincrono', false, 3)
+  insert into public.salas (quiz_id, host_id, codigo, turma_id, modo, ordem_adaptativa, total_perguntas, chance_acerto_fonte)
+  values (v_quiz, v_dono, upper(substr(md5(random()::text), 1, 6)), v_turma, 'assincrono', false, 3, 'v1')
   returning id into v_sala;
   insert into public.sala_compartilhamentos (sala_id, professor_id, compartilhado_por)
   values (v_sala, v_comp, v_dono);
@@ -203,6 +203,14 @@ begin
     raise exception 'caso 7: a previa nao pode devolver gabarito';
   end if;
   raise notice 'ok caso 7: nao grava, definer + search_path, sem gabarito';
+
+  -- Caso 8: sala nova ja nasce com o modelo v2 (em validacao) como fonte
+  if (select column_default from information_schema.columns
+       where table_schema = 'public' and table_name = 'salas' and column_name = 'chance_acerto_fonte')
+     not like '%v2_experimental%' then
+    raise exception 'caso 8: padrao da fonte deveria ser v2_experimental';
+  end if;
+  raise notice 'ok caso 8: padrao da fonte = modelo v2 em validacao';
 end;
 $$;
 

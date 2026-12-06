@@ -117,9 +117,18 @@ Promover é um passo explícito, aprovado pelo time e registrado nesta ADR e na 
    ```
    E rodar a migration de rollback da ordem.
 
+## Revisão de 2026-12-05: prévia, % sempre e v2 por padrão
+
+Pedido do professor depois de testar com uma turma real; substitui os pontos acima onde conflitarem.
+
+- **Prévia ("antes").** `public.probabilidade_acerto_previa` calcula a chance na hora para os alunos da turma que ainda não começaram, com a mesma conta de `candidatos_ordem` (`private.candidatos_previa`). Não grava nada e não entra na validação: quem começou continua com a foto do início da tentativa.
+- **Sempre em %.** A faixa baixa/média/alta confundia. A tela mostra o percentual em duas colunas: *Antes · chance prevista* e *Depois · resultado*. Em cada pergunta, a chance prevista média aparece ao lado do acerto real. `exibir_percentual` continua vindo do banco, mas a tela não depende mais dele.
+- **v2 por padrão.** `salas.chance_acerto_fonte` passa a ter padrão `v2_experimental`, e as salas em `v1` foram migradas. O selo "em validação" continua e o dono pode voltar para a v1. A promoção para `'v2'` segue o critério da ADR 0005.
+- Migration `20261206150000`; testes `ml/tests/chance_previa.sql` (checagem `ml/previa`).
+
 ## Links relacionados
 
 - [ADR 0005](0005-embaralhamento-dificuldade-questoes.md) e [acompanhamento da sombra](0005-acompanhamento-sombra.md)
 - [ADR 0006](0006-compartilhamento-quiz-professores.md) (escopo do professor compartilhado)
-- Migrations `20261206120000`, `20261206130000`, `20261206140000`
-- Testes: `ml/tests/snapshot_chance.sql`, `chance_acerto.sql`, `relatorio_promocao.sql`, `paridade.py`; `src/components/resultados/ChanceAcerto.test.jsx`
+- Migrations `20261206120000`, `20261206130000`, `20261206140000`, `20261206150000`
+- Testes: `ml/tests/snapshot_chance.sql`, `chance_acerto.sql`, `chance_previa.sql`, `relatorio_promocao.sql`, `paridade.py`; `src/components/resultados/ChanceAcerto.test.jsx`
