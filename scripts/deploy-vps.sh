@@ -1,34 +1,61 @@
 #!/usr/bin/env bash
 # =====================================================================
-# Universus - deploy na VPS (rodar NA VPS, na pasta com
-# docker-compose.prod.yml, docker/caddy/Caddyfile e scripts/).
+# Universus - deploy na VPS (ADR 0009). Rodar NA VPS, na pasta que o CD
+# sincroniza (~/universus): compose.yaml + compose.vps.yaml, docker/,
+# supabase/migrations, supabase/functions e scripts/.
 #
-#   DOMINIO=universus.exemplo.com.br scripts/deploy-vps.sh
-#   DOMINIO=... UNIVERSUS_TAG=sha-<commit> scripts/deploy-vps.sh   # versao fixa / rollback
+#   scripts/deploy-vps.sh                              # ultima imagem do front
+#   UNIVERSUS_TAG=sha-<commit> scripts/deploy-vps.sh   # versao fixa / rollback
 #
-# Sem segredos: a imagem do front ja traz so a URL e a anon key do
-# Supabase (publicas por desenho). Pre-requisitos: Docker + compose
-# plugin, DNS do dominio apontando para a VPS, portas 80/443 abertas.
+# Primeira vez: python3 docker/scripts/setup-env.py --dominio SEU_DOMINIO
+# (gera .env.docker com segredos proprios, chmod 600). O script nunca
+# imprime o .env.docker.
+#
+# Passos: pull -> banco no ar -> backup (se ja houver dados) -> migrations
+# pendentes (ledger supabase_migrations) -> stack inteira -> smoke.
 # =====================================================================
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-: "${DOMINIO:?defina DOMINIO, ex.: DOMINIO=universus.exemplo.com.br}"
-export DOMINIO UNIVERSUS_TAG="${UNIVERSUS_TAG:-latest}"
-COMPOSE=(docker compose -f docker-compose.prod.yml)
+ENV_FILE=${ENV_FILE:-.env.docker}
+if [[ ! -f "$ENV_FILE" ]]; then
+  echo "falta $ENV_FILE: rode  python3 docker/scripts/setup-env.py --dominio SEU_DOMINIO" >&2
+  exit 1
+fi
+DOMINIO=$(grep -E '^DOMINIO=' "$ENV_FILE" | cut -d= -f2-)
+: "${DOMINIO:?$ENV_FILE sem DOMINIO: gere com setup-env.py --dominio}"
+export UNIVERSUS_TAG="${UNIVERSUS_TAG:-latest}"
 
-echo "== imagem: luismotta19/universus-web-producao:$UNIVERSUS_TAG  dominio: $DOMINIO"
-"${COMPOSE[@]}" pull
-"${COMPOSE[@]}" up -d --remove-orphans
+COMPOSE=(docker compose --env-file "$ENV_FILE" -f compose.yaml -f compose.vps.yaml --profile frontend)
 
-echo "== aguardando o front ficar saudavel"
-for _ in $(seq 1 30); do
-  estado=$(docker inspect --format '{{.State.Health.Status}}' "$("${COMPOSE[@]}" ps -q web)" 2>/dev/null || echo "?")
-  [[ "$estado" == healthy ]] && break
-  sleep 2
-done
+echo "== front: luismotta19/universus-web-producao:$UNIVERSUS_TAG  dominio: $DOMINIO"
+"${COMPOSE[@]}" config --quiet
+[[ "${PULL:-1}" == 1 ]] && "${COMPOSE[@]}" pull --quiet   # PULL=0: so imagens locais (teste)
+
+echo "== banco"
+"${COMPOSE[@]}" up -d --wait --wait-timeout 180 db
+
+# Backup antes de mexer no schema (so se o banco ja tem usuarios).
+usuarios=$("${COMPOSE[@]}" exec -T db psql -U postgres -tAc "select count(*) from auth.users" 2>/dev/null || echo 0)
+if [[ "${usuarios//[[:space:]]/}" != 0 && -x docker/scripts/backup.sh && "${PULAR_BACKUP:-0}" != 1 ]]; then
+  echo "== backup antes das migrations ($usuarios usuarios)"
+  # BACKUP_CONFIG (ex.: /etc/universus/backup.env, com o destino fora da
+  # VPS) e opcional: sem ele o backup fica so em ./backups.
+  cfg="${BACKUP_CONFIG:-}"
+  [[ -n "$cfg" && ! -f "$cfg" ]] && { echo "   (sem $cfg: backup so local)"; cfg=""; }
+  ENV_FILE="$ENV_FILE" BACKUP_CONFIG="$cfg" docker/scripts/backup.sh
+fi
+
+echo "== migrations pendentes"
+"${COMPOSE[@]}" run --rm migrate
+
+echo "== stack"
+"${COMPOSE[@]}" up -d --wait --wait-timeout 300 --remove-orphans
 "${COMPOSE[@]}" ps
 
 # O primeiro certificado pode levar alguns segundos para sair.
 sleep 5
 echo "== smoke"
-"$(dirname "$0")/smoke-vps.sh" "https://$DOMINIO"
+INSEGURO=""
+[[ "$DOMINIO" == localhost ]] && INSEGURO="--inseguro"
+scripts/smoke-vps.sh "https://$DOMINIO" $INSEGURO

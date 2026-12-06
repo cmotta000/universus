@@ -1,0 +1,82 @@
+# =====================================================================
+# Universus - PRODUCAO NA VPS (ADR 0009).
+#
+# Complemento do compose.yaml (a stack Supabase endurecida, a mesma que
+# o workflow docker.yml testa em todo PR). Juntos sobem, na VPS:
+#
+#   proxy (Caddy :80/:443)  HTTPS do dominio; /auth /rest /functions
+#                           /storage /realtime -> kong; o resto -> web
+#   web                     front (universus-web-producao:sha-<commit>)
+#   kong                    gateway com key-auth (so 127.0.0.1 no host)
+#   auth rest realtime storage functions migrate db inbucket
+#   meta studio             perfil tools; Studio so em 127.0.0.1:54323
+#                           (acesse por tunel SSH)
+#
+# Uso (na VPS, na pasta sincronizada pelo CD):
+#   python3 docker/scripts/setup-env.py --dominio universus.seudominio.com.br
+#   scripts/deploy-vps.sh
+#
+# Segredos: so em .env.docker (chmod 600, gerado na VPS). Nada aqui.
+# Requer Docker Compose >= 2.24 (!reset).
+# =====================================================================
+
+services:
+  auth:
+    environment:
+      GOTRUE_URI_ALLOW_LIST: ${ADDITIONAL_REDIRECT_URLS:?rode setup-env.py --dominio}
+      # Login com Google: GOOGLE_ENABLED=true + credenciais no .env.docker.
+      # No Google Cloud, Authorized redirect URI = https://<dominio>/auth/v1/callback
+      GOTRUE_EXTERNAL_GOOGLE_ENABLED: ${GOOGLE_ENABLED:-false}
+      GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOTRUE_EXTERNAL_GOOGLE_SECRET: ${GOOGLE_SECRET:-}
+      GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: ${SUPABASE_PUBLIC_URL:?Required}/auth/v1/callback
+      GOTRUE_SMTP_SENDER_NAME: Universus
+
+  kong:
+    environment:
+      # Sem isso o kong guarda o IP antigo de um servico reiniciado (auth,
+      # rest...) e responde 502 ate expirar o cache. Mesmo valor da CLI.
+      KONG_DNS_VALID_TTL: 5
+      KONG_DNS_NOT_FOUND_TTL: 1
+
+  realtime:
+    environment:
+      # O compose.yaml usa uma chave fixa de exemplo; aqui, a gerada na VPS.
+      DB_ENC_KEY: ${REALTIME_DB_ENC_KEY:?rode setup-env.py --dominio}
+
+  # O front de producao vem pronto do CD (build com a URL do dominio e a
+  # ANON_KEY desta VPS, que sao publicas por desenho). Sem build aqui.
+  web:
+    image: luismotta19/universus-web-producao:${UNIVERSUS_TAG:-latest}
+    build: !reset null
+    ports: !reset []
+    expose: ["8080"]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+
+  proxy:
+    image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    profiles: [frontend]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMINIO: ${DOMINIO:?rode setup-env.py --dominio}
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro,z
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+      kong:
+        condition: service_healthy
+
+volumes:
+  # Certificados emitidos: perder este volume obriga a reemitir (o
+  # Let's Encrypt limita emissoes por semana).
+  caddy-data:
+  caddy-config:
