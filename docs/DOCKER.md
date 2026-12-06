@@ -290,6 +290,10 @@ redirect para `https://SUA_API/auth/v1/callback` no Google. O
 `supabase/config.toml` configura a stack da CLI; ele não altera as
 variáveis dos containers deste Compose.
 
+Produção na VPS (domínio, HTTPS, Google, deploy pelo CD, migração dos
+dados e backup): `compose.vps.yaml` e
+[ADR 0009](decisoes/0009-producao-self-hosted-vps.md).
+
 Referências: [self-hosting oficial do Supabase](https://supabase.com/docs/guides/self-hosting/docker),
 [guia de instalação](INSTALACAO.md) e
 [Dockerfile do frontend](../Dockerfile).
