@@ -218,3 +218,54 @@ jobs:
             echo "\`luismotta19/universus-web-producao:latest\` e \`:sha-${{ github.sha }}\`"
             echo "Na VPS: \`DOMINIO=<seu-dominio> UNIVERSUS_TAG=sha-${{ github.sha }} scripts/deploy-vps.sh\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Entrega na VPS: so no push da main, depois da imagem publicada.
+  # Se a Variable VPS_HOST nao existir, o job e pulado (nada quebra).
+  # Secrets: VPS_SSH_KEY (chave privada so de deploy), VPS_KNOWN_HOSTS
+  # (saida de ssh-keyscan da VPS). Variables: VPS_HOST, VPS_USER, DOMINIO.
+  # A VPS nao recebe codigo-fonte: so o compose, o Caddyfile e os scripts.
+  # Migrations NAO passam por aqui (npx supabase db push continua manual).
+  deploy-vps:
+    name: Entrega na VPS
+    needs: web-producao
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VPS_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: producao
+    concurrency: { group: deploy-vps, cancel-in-progress: false }
+    env:
+      VPS: ${{ vars.VPS_USER }}@${{ vars.VPS_HOST }}
+      DOMINIO: ${{ vars.DOMINIO }}
+      TAG: sha-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chave SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$VPS_SSH_KEY" ] || [ -z "$VPS_KNOWN_HOSTS" ] || [ -z "$DOMINIO" ]; then
+            echo "::error title=Faltam configuracoes::Defina os Secrets VPS_SSH_KEY e VPS_KNOWN_HOSTS e a Variable DOMINIO."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Copia so o necessario (sem codigo-fonte)
+        run: |
+          SSH="ssh -i $HOME/.ssh/deploy -o BatchMode=yes"
+          $SSH "$VPS" 'mkdir -p ~/universus/docker/caddy ~/universus/scripts'
+          scp -i ~/.ssh/deploy -o BatchMode=yes docker-compose.prod.yml "$VPS:~/universus/"
+          scp -i ~/.ssh/deploy -o BatchMode=yes docker/caddy/Caddyfile "$VPS:~/universus/docker/caddy/"
+          scp -i ~/.ssh/deploy -o BatchMode=yes scripts/deploy-vps.sh scripts/smoke-vps.sh "$VPS:~/universus/scripts/"
+      - name: Sobe a versao deste commit e roda o smoke
+        run: |
+          ssh -i ~/.ssh/deploy -o BatchMode=yes "$VPS" \
+            "cd ~/universus && chmod +x scripts/*.sh && DOMINIO='$DOMINIO' UNIVERSUS_TAG='$TAG' scripts/deploy-vps.sh"
+      - name: Resumo
+        run: |
+          {
+            echo "### Entregue na VPS"
+            echo "https://$DOMINIO com \`luismotta19/universus-web-producao:$TAG\`"
+            echo "Voltar: \`DOMINIO=$DOMINIO UNIVERSUS_TAG=sha-<commit-anterior> scripts/deploy-vps.sh\` na VPS"
+          } >> "$GITHUB_STEP_SUMMARY"
