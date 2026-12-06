@@ -5,7 +5,10 @@ function RotaProtegida({ papel, children }) {
   const { usuario, perfil, carregando } = usePerfil();
   const location = useLocation();
 
-  if (carregando) {
+  // So bloqueia a tela enquanto ainda nao ha perfil. Com o perfil ja
+  // carregado, uma recarga nao pode desmontar a pagina (perderia o que o
+  // professor estava digitando).
+  if (carregando && !perfil) {
     return <p className="text-light">Carregando...</p>;
   }
 
