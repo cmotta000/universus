@@ -1,8 +1,10 @@
 // src/pages/CriarQuizPage.jsx
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import UploadPdf from "../components/UploadPdf";
 import { supabase } from "../lib/supabaseClient";
+import { usePerfil } from "../hooks/usePerfil";
 import { MATERIAS, catalogoCategorias } from "../lib/ranking";
 import {
   subcategoriasDaCategoria,
@@ -61,14 +63,172 @@ const QUIZ_EM_BRANCO = {
   visibilidade: "privado",
 };
 
+// Limite do salvamento: o banco grava em milissegundos; passar disso e rede
+// ou sessao travada, e o professor precisa de uma resposta em vez de uma
+// tela parada.
+const TEMPO_LIMITE_SALVAR_MS = 30_000;
+
+// ---------------------------------------------------------------------
+// Rascunho: o formulario e salvo no navegador enquanto o professor digita.
+// Sem isso, trocar de aba (o navegador pode descartar a aba parada) ou uma
+// recarga apagava tudo. Fica so nesta maquina, por usuario, e some quando
+// o quiz e salvo ou o professor descarta.
+// ---------------------------------------------------------------------
+const VERSAO_RASCUNHO = 1;
+
+function chaveRascunho(usuarioId) {
+  return usuarioId ? `universus:rascunho-quiz:${usuarioId}` : null;
+}
+
+function lerRascunho(chave) {
+  if (!chave) return null;
+
+  try {
+    const bruto = window.localStorage.getItem(chave);
+    if (!bruto) return null;
+
+    const dados = JSON.parse(bruto);
+
+    if (
+      dados?.v !== VERSAO_RASCUNHO ||
+      typeof dados.quiz !== "object" ||
+      !Array.isArray(dados.perguntas) ||
+      dados.perguntas.length === 0
+    ) {
+      return null;
+    }
+
+    return {
+      salvoEm: dados.salvoEm,
+      quiz: { ...QUIZ_EM_BRANCO, ...dados.quiz },
+      perguntas: dados.perguntas.slice(0, LIMITE_PERGUNTAS).map((p) => ({
+        ...perguntaEmBranco(),
+        ...p,
+        alternativas: Array.from(
+          { length: MAX_ALTERNATIVAS },
+          (_, i) => p?.alternativas?.[i] ?? ""
+        ),
+      })),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function formularioVazio(quiz, perguntas) {
+  const quizVazio = Object.keys(QUIZ_EM_BRANCO).every(
+    (campo) => quiz[campo] === QUIZ_EM_BRANCO[campo]
+  );
+
+  const perguntasVazias = perguntas.every(
+    (p) =>
+      !p.pergunta.trim() &&
+      p.alternativas.every((alt) => !alt.trim()) &&
+      !p.subcategoria &&
+      !p.dificuldade
+  );
+
+  return quizVazio && perguntasVazias;
+}
+
+function gravarRascunho(chave, quiz, perguntas) {
+  if (!chave) return;
+
+  try {
+    if (formularioVazio(quiz, perguntas)) {
+      window.localStorage.removeItem(chave);
+      return;
+    }
+
+    window.localStorage.setItem(
+      chave,
+      JSON.stringify({
+        v: VERSAO_RASCUNHO,
+        salvoEm: new Date().toISOString(),
+        quiz,
+        perguntas,
+      })
+    );
+  } catch {
+    // Armazenamento cheio ou bloqueado: o formulario continua funcionando,
+    // so sem rascunho.
+  }
+}
+
 function CriarQuizPage() {
+  const { usuario } = usePerfil();
+  const chave = chaveRascunho(usuario?.id);
+
   const [erro, setErro] = useState("");
-  const [sucesso, setSucesso] = useState("");
+  const [sucesso, setSucesso] = useState(null);
   const [salvando, setSalvando] = useState(false);
 
-  const [quiz, setQuiz] = useState(QUIZ_EM_BRANCO);
+  // Lido uma vez, na montagem: a RotaProtegida so monta esta pagina com o
+  // usuario ja carregado.
+  const [rascunho] = useState(() => lerRascunho(chave));
+  const [avisoRascunho, setAvisoRascunho] = useState(Boolean(rascunho));
 
-  const [perguntas, setPerguntas] = useState([perguntaEmBranco()]);
+  const [quiz, setQuiz] = useState(() => rascunho?.quiz ?? QUIZ_EM_BRANCO);
+
+  const [perguntas, setPerguntas] = useState(
+    () => rascunho?.perguntas ?? [perguntaEmBranco()]
+  );
+
+  // Topo da pagina, onde ficam as mensagens: o botao Salvar fica no fim de
+  // um formulario longo, e o aviso de sucesso aparecia fora da tela.
+  const topoRef = useRef(null);
+
+  // Salva o rascunho com um pequeno atraso a cada mudanca...
+  useEffect(() => {
+    const temporizador = setTimeout(
+      () => gravarRascunho(chave, quiz, perguntas),
+      400
+    );
+
+    return () => clearTimeout(temporizador);
+  }, [chave, quiz, perguntas]);
+
+  // ...e na hora, quando a aba some (troca de janela, celular bloqueado,
+  // navegador descartando a aba), sem esperar o atraso.
+  const estadoAtual = useRef({ chave, quiz, perguntas });
+
+  useEffect(() => {
+    estadoAtual.current = { chave, quiz, perguntas };
+  }, [chave, quiz, perguntas]);
+
+  useEffect(() => {
+    function salvarAgora() {
+      const atual = estadoAtual.current;
+      gravarRascunho(atual.chave, atual.quiz, atual.perguntas);
+    }
+
+    function aoMudarVisibilidade() {
+      if (document.visibilityState === "hidden") salvarAgora();
+    }
+
+    document.addEventListener("visibilitychange", aoMudarVisibilidade);
+    window.addEventListener("pagehide", salvarAgora);
+
+    return () => {
+      document.removeEventListener("visibilitychange", aoMudarVisibilidade);
+      window.removeEventListener("pagehide", salvarAgora);
+    };
+  }, []);
+
+  const mostrarMensagens = useCallback(() => {
+    topoRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  useEffect(() => {
+    if (erro || sucesso) mostrarMensagens();
+  }, [erro, sucesso, mostrarMensagens]);
+
+  function descartarRascunho() {
+    if (chave) window.localStorage.removeItem(chave);
+    setQuiz(QUIZ_EM_BRANCO);
+    setPerguntas([perguntaEmBranco()]);
+    setAvisoRascunho(false);
+  }
 
   // Catalogo do que ja existe no sistema, para sugerir subcategorias que
   // outros professores usaram em vez de cada um inventar a sua.
@@ -246,7 +406,7 @@ function CriarQuizPage() {
     e.preventDefault();
 
     setErro("");
-    setSucesso("");
+    setSucesso(null);
 
     const preenchidas = perguntas.filter((item) => !perguntaVazia(item));
 
@@ -264,18 +424,19 @@ function CriarQuizPage() {
       return;
     }
 
+    if (!usuario) {
+      setErro("Sua sessão expirou. Entre novamente para salvar o quiz.");
+      return;
+    }
+
     try {
       setSalvando(true);
 
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        setErro("Sua sessão expirou. Entre novamente para salvar o quiz.");
-        return;
-      }
-
+      // Sem supabase.auth.getUser() antes: era uma ida extra ao servidor de
+      // Auth que podia ficar presa logo apos a renovacao da sessao (a tela
+      // ficava em "Salvando..." sem resposta). Quem confere o login e o
+      // proprio banco, pelo token da chamada (auth.uid() na funcao).
+      //
       // A função criar_quiz_completo grava quiz, perguntas, alternativas e o
       // vínculo entre eles numa única transação — se algo falhar, nada é salvo.
       const { data, error } = await supabase.rpc("criar_quiz_completo", {
@@ -289,21 +450,36 @@ function CriarQuizPage() {
         p_descricao: quiz.descricao.trim() || null,
         p_visibilidade: quiz.visibilidade,
         p_subcategoria: quiz.subcategoria.trim() || null,
-      });
+      }).abortSignal(AbortSignal.timeout(TEMPO_LIMITE_SALVAR_MS));
 
       if (error) throw error;
 
       const criado = Array.isArray(data) ? data[0] : data;
 
-      setSucesso(
-        `Quiz salvo! Código de acesso: ${criado?.access_code ?? "-"}`
-      );
+      setSucesso({
+        titulo: quiz.titulo.trim(),
+        codigo: criado?.access_code ?? "-",
+        perguntas: prontas.length,
+      });
+
+      if (chave) window.localStorage.removeItem(chave);
+      setAvisoRascunho(false);
 
       setQuiz(QUIZ_EM_BRANCO);
 
       setPerguntas([perguntaEmBranco()]);
     } catch (err) {
-      setErro(err.message);
+      const tempoEsgotado =
+        err?.name === "AbortError" ||
+        err?.name === "TimeoutError" ||
+        /abort|timed? ?out/i.test(err?.message ?? "");
+
+      // O formulario (e o rascunho) ficam como estao: nada se perde.
+      setErro(
+        tempoEsgotado
+          ? "O servidor demorou para responder. Suas perguntas continuam aqui. Antes de salvar de novo, confira em Meus Jogos se o quiz já não foi criado."
+          : err.message
+      );
     } finally {
       setSalvando(false);
     }
@@ -324,7 +500,7 @@ function CriarQuizPage() {
               overflow: "visible",
             }}
           >
-            <div>
+            <div ref={topoRef} style={{ scrollMarginTop: "90px" }}>
               <h2 className="fw-bold mb-1 text-white">
                 🚀 Criar Quiz
               </h2>
@@ -333,10 +509,56 @@ function CriarQuizPage() {
                 Configure seu quiz e adicione as perguntas.
               </p>
 
-              {erro && <div className="alert alert-danger">{erro}</div>}
+              {erro && (
+                <div className="alert alert-danger" role="alert">
+                  {erro}
+                </div>
+              )}
 
               {sucesso && (
-                <div className="alert alert-success">{sucesso}</div>
+                <div className="alert alert-success" role="status">
+                  <strong>✅ Quiz salvo!</strong>{" "}
+                  {sucesso.titulo && <>“{sucesso.titulo}”, </>}
+                  {sucesso.perguntas}{" "}
+                  {sucesso.perguntas === 1 ? "pergunta" : "perguntas"}. Código
+                  de acesso: <strong>{sucesso.codigo}</strong>.{" "}
+                  <Link to="/dashboard/jogos" className="alert-link">
+                    Ver em Meus Jogos
+                  </Link>
+                </div>
+              )}
+
+              {avisoRascunho && (
+                <div
+                  className="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2"
+                  role="status"
+                >
+                  <span>
+                    📝 Recuperamos o rascunho que você estava preenchendo
+                    {rascunho?.salvoEm
+                      ? ` (${new Date(rascunho.salvoEm).toLocaleString("pt-BR")})`
+                      : ""}
+                    .
+                  </span>
+
+                  <span className="d-flex gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-dark"
+                      onClick={() => setAvisoRascunho(false)}
+                    >
+                      Continuar
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-danger"
+                      onClick={descartarRascunho}
+                    >
+                      Descartar e começar do zero
+                    </button>
+                  </span>
+                </div>
               )}
 
               <form onSubmit={salvarQuiz}>
