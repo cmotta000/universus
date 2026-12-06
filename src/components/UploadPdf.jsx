@@ -4,8 +4,9 @@
 //
 //   "importar" — o PDF já traz as questões prontas (prova, lista de
 //     exercícios). O arquivo é lido no próprio navegador com o pdf.js e
-//     não sai da máquina; depois disso, o **texto** das questões lidas é
-//     enviado para a IA classificar dificuldade e subcategoria.
+//     não sai da máquina. Só se o professor marcar "Classificar com IA" o
+//     **texto** das questões lidas vai para a IA sugerir dificuldade e
+//     subcategoria; por padrão a importação é 100% local e instantânea.
 //
 //   "ia" — o PDF é material de estudo e as questões são escritas pela IA
 //     na Edge Function `gerar-questoes`. Aqui o arquivo inteiro é enviado
@@ -53,6 +54,8 @@ function UploadPdf({
   const inputRef = useRef(null);
 
   const [modo, setModo] = useState("importar");
+  // Desligado por padrão: importar não deve depender de rede nem de IA.
+  const [classificarComIa, setClassificarComIa] = useState(false);
   const [arquivo, setArquivo] = useState(null);
   const [quantidade, setQuantidade] = useState(5);
   const [erro, setErro] = useState("");
@@ -147,7 +150,13 @@ function UploadPdf({
           return;
         }
 
-        setEtapa("Classificando as questões...");
+        if (!classificarComIa) {
+          setAvisos(encontrados);
+          aplicar(questoes, "importadas do PDF");
+          return;
+        }
+
+        setEtapa("Classificando as questões com IA...");
 
         // `classificarQuestoes` não lança: se a rede falhar, devolve as
         // questões como vieram e um aviso. A importação em si já deu
@@ -241,13 +250,37 @@ function UploadPdf({
 
             {/* O professor precisa saber disso ANTES de clicar: o PDF fica
                 na máquina dele, mas o texto lido não. */}
+            <div className="form-check mb-2">
+              <input
+                id="classificar-com-ia"
+                type="checkbox"
+                className="form-check-input"
+                checked={classificarComIa}
+                onChange={(e) => setClassificarComIa(e.target.checked)}
+                disabled={carregando}
+              />
+              <label className="form-check-label text-light" htmlFor="classificar-com-ia">
+                Classificar dificuldade e assunto com IA (opcional)
+              </label>
+            </div>
+
             <p className="text-light mb-4">
               <small>
                 O PDF é lido aqui no seu navegador e não é enviado a lugar
-                nenhum. Depois da leitura, o <strong>texto das questões</strong>{" "}
-                vai para a IA classificar a dificuldade e o assunto de cada uma.
-                Se não houver internet, as questões entram mesmo assim, com os
-                valores do quiz.
+                nenhum.{" "}
+                {classificarComIa ? (
+                  <>
+                    Depois da leitura, o <strong>texto das questões</strong>{" "}
+                    vai para a IA sugerir a dificuldade e o assunto de cada uma.
+                    Se a IA falhar, as questões entram mesmo assim, com os
+                    valores do quiz.
+                  </>
+                ) : (
+                  <>
+                    As questões entram com a dificuldade e a subcategoria do
+                    quiz; você pode ajustar cada uma depois.
+                  </>
+                )}
               </small>
             </p>
           </>
