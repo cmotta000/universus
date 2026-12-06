@@ -52,10 +52,7 @@ export function perguntasSoNaPrevia(previas, respondidas) {
   return [...porId.values()].sort((a, b) => a.ordem - b.ordem);
 }
 
-// Sem calibracao boa so a faixa (mesmos cortes de private.faixa_chance).
-export function formatarChance(valor, exibirPercentual) {
-  if (!exibirPercentual) {
-    return valor < 0.4 ? "baixa" : valor < 0.7 ? "média" : "alta";
-  }
-  return `${Math.round(valor * 100)}%`;
+// Sempre em % (pedido do professor: a faixa baixa/media/alta confundia).
+export function formatarChance(valor) {
+  return `${Math.round(Number(valor) * 100)}%`;
 }

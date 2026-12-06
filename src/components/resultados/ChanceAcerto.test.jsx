@@ -39,17 +39,13 @@ describe("PainelChanceAcerto", () => {
     expect(screen.getByText(/Ainda não há estimativa/)).toBeTruthy();
   });
 
-  it("sem calibracao mostra so a faixa, com texto e icone, sem percentual", () => {
-    render(<PainelChanceAcerto linhas={[linha()]} />);
-    expect(screen.getByText(/▲ alta/)).toBeTruthy();
-    expect(screen.queryByText(/82%/)).toBeNull();
-    expect(screen.getAllByText(/não é nota/).length).toBeGreaterThan(0);
-    expect(screen.getByText("estimativa v1")).toBeTruthy();
-  });
-
-  it("com calibracao mostra o percentual arredondado", () => {
-    render(<PainelChanceAcerto linhas={[linha({ exibir_percentual: true })]} />);
-    expect(screen.getByText(/\(82%\)/)).toBeTruthy();
+  it("mostra sempre o percentual, antes e depois", () => {
+    render(<PainelChanceAcerto linhas={[linha({ resultado: "acertou" })]} />);
+    expect(screen.getAllByText("82%").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Antes · chance prevista/)).toBeTruthy();
+    expect(screen.getByText(/Depois · resultado/)).toBeTruthy();
+    expect(screen.getByText("✅ Acertou")).toBeTruthy();
+    expect(screen.getByText("100%")).toBeTruthy(); // real
   });
 
   it("ordena da menor para a maior chance e marca sem historico", () => {
@@ -61,7 +57,7 @@ describe("PainelChanceAcerto", () => {
         ]}
       />
     );
-    const nomes = screen.getAllByRole("listitem").map((li) => li.textContent);
+    const nomes = screen.getAllByRole("row").slice(1).map((tr) => tr.textContent);
     expect(nomes[0]).toMatch(/^Bia/);
     expect(nomes[0]).toMatch(/sem histórico/);
     expect(nomes[1]).not.toMatch(/sem histórico/);
@@ -69,7 +65,7 @@ describe("PainelChanceAcerto", () => {
 
   it("v2 experimental aparece com selo em validacao", () => {
     render(<SeloOrigem origem="v2-experimental" />);
-    expect(screen.getByText(/v2 em validação/)).toBeTruthy();
+    expect(screen.getByText(/modelo v2 \(em validação\)/)).toBeTruthy();
   });
 
   it("destaca diferenca grande entre previsto e real", () => {
@@ -81,7 +77,7 @@ describe("PainelChanceAcerto", () => {
         ]}
       />
     );
-    expect(screen.getByText(/diferença grande/)).toBeTruthy();
+    expect(screen.getByText(/O modelo errou por 85 pontos/)).toBeTruthy();
   });
 });
 
@@ -130,13 +126,12 @@ describe("antes e depois (previa + foto)", () => {
     expect(juntarChance(null, null)).toBeNull();
   });
 
-  it("painel mostra o selo de previa e 'ainda nao comecou'", () => {
+  it("painel mostra a previa em % e 'ainda nao comecou'", () => {
     render(<PainelChanceAcerto linhas={juntarChance([foto], [previaAna, previaBia])} />);
 
-    expect(screen.getByText("prévia")).toBeTruthy();
-    expect(screen.getByText("ainda não começou")).toBeTruthy();
-    expect(screen.getByText("✅ acertou")).toBeTruthy();
-    expect(screen.getByText(/Antes de começar: prévia/)).toBeTruthy();
+    expect(screen.getByText("30%")).toBeTruthy();
+    expect(screen.getByText("⏳ Ainda não começou")).toBeTruthy();
+    expect(screen.getByText("✅ Acertou")).toBeTruthy();
   });
 
   it("perguntas so da previa saem na ordem do quiz, sem repetir as respondidas", () => {

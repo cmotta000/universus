@@ -38,8 +38,8 @@ begin
   values (v_dono, 'C3', 'Dificil', 'Topico CA') returning id into v_p3;
   insert into public.quiz_perguntas (quiz_id, pergunta_id, ordem) values
     (v_quiz, v_p1, 0), (v_quiz, v_p2, 1), (v_quiz, v_p3, 2);
-  insert into public.salas (quiz_id, host_id, codigo, turma_id, modo, ordem_adaptativa, total_perguntas)
-  values (v_quiz, v_dono, upper(substr(md5(random()::text), 1, 6)), v_turma, 'assincrono', false, 3)
+  insert into public.salas (quiz_id, host_id, codigo, turma_id, modo, ordem_adaptativa, total_perguntas, chance_acerto_fonte)
+  values (v_quiz, v_dono, upper(substr(md5(random()::text), 1, 6)), v_turma, 'assincrono', false, 3, 'v1')
   returning id into v_sala;
   insert into public.sala_compartilhamentos (sala_id, professor_id, compartilhado_por)
   values (v_sala, v_comp, v_dono);

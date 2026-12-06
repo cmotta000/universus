@@ -20,6 +20,13 @@
 -- =====================================================================
 
 
+-- Pedido do professor: ver a chance do modelo (v2 em sombra) por padrão,
+-- não a v1. Continua com o selo "em validação" até a promoção (ADR 0005),
+-- e o dono pode voltar para a v1 na tela (definir_fonte_chance).
+alter table public.salas alter column chance_acerto_fonte set default 'v2_experimental';
+update public.salas set chance_acerto_fonte = 'v2_experimental' where chance_acerto_fonte = 'v1';
+
+
 -- Mesma conta de private.candidatos_ordem (20261121150000), mas a partir
 -- de (sala, aluno). Mantenha as duas iguais.
 create or replace function private.candidatos_previa(p_sala_id uuid, p_player_id uuid)

@@ -238,7 +238,7 @@ function DetalheSalaProfessorPage() {
     lista.push(linha);
     chancePorPergunta.set(linha.pergunta_id, lista);
   }
-  const origemChance = chance?.[0]?.origem ?? "v1";
+  const origemChance = chance?.[0]?.origem ?? "v2-experimental";
   // Perguntas que ninguem respondeu ainda: so a previa fala delas.
   const perguntasSemResposta = perguntasSoNaPrevia(previas, perguntas);
 
@@ -495,10 +495,18 @@ function DetalheSalaProfessorPage() {
         resposta correta.
       </p>
 
-      <div className="d-flex flex-wrap align-items-center gap-3 mb-3">
-        <span className="small text-light" title={AVISO_CHANCE}>
-          Chance de acerto por aluno: <SeloOrigem origem={origemChance} />
-        </span>
+      <div className="card border-0 mb-3" style={PAINEL}>
+        <div className="card-body py-3">
+          <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <span className="text-white fw-bold">Chance de acerto por aluno</span>
+            <SeloOrigem origem={origemChance} />
+          </div>
+          <p className="text-light mb-2" style={{ fontSize: ".9rem" }}>
+            <strong className="text-white">Antes:</strong> a chance (em %) de cada aluno acertar,
+            calculada antes de ele responder, com o histórico dele no tópico.{" "}
+            <strong className="text-white">Depois:</strong> o que ele realmente fez. Em cada
+            pergunta, a chance prevista da turma aparece ao lado do acerto real. {AVISO_CHANCE}
+          </p>
         {ehDono && (
           <SeletorFonteChance
             origem={origemChance}
@@ -506,6 +514,7 @@ function DetalheSalaProfessorPage() {
             desabilitado={salvandoConfig}
           />
         )}
+        </div>
       </div>
 
       {perguntas.length === 0 && perguntasSemResposta.length === 0 ? (
