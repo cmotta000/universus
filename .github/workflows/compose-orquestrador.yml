@@ -165,11 +165,13 @@ jobs:
 
   # Imagem do front para a VPS: o `web` do stack acima aponta para o Kong
   # local (127.0.0.1:54321) e so serve para teste. Esta e construida com
-  # a URL e a anon key do Supabase de PRODUCAO - as unicas variaveis que
+  # a URL e a anon key da API de PRODUCAO - as unicas variaveis que
   # podem entrar no bundle (o repositorio no Docker Hub e publico).
   # Configure em Settings > Secrets and variables > Actions > Variables:
-  #   VITE_SUPABASE_URL       https://<ref>.supabase.co
-  #   VITE_SUPABASE_ANON_KEY  anon/publishable key (publica por desenho)
+  #   VITE_SUPABASE_URL       https://<dominio da VPS>  (ADR 0009; antes
+  #                           https://<ref>.supabase.co)
+  #   VITE_SUPABASE_ANON_KEY  ANON_KEY gerada na VPS (setup-env.py
+  #                           --mostrar-anon; publica por desenho)
   # NUNCA service_role, sb_secret_ ou GEMINI_API_KEY aqui.
   web-producao:
     name: Front de producao (Docker Hub)
@@ -188,8 +190,9 @@ jobs:
             exit 1
           fi
           case "$VITE_SUPABASE_URL" in
-            https://*.supabase.co) ;;
-            *) echo "::error::VITE_SUPABASE_URL deve ser https://<ref>.supabase.co"; exit 1 ;;
+            https://localhost*|https://127.*|https://*:54321*) echo "::error::VITE_SUPABASE_URL aponta para uma API local"; exit 1 ;;
+            https://?*) ;;
+            *) echo "::error::VITE_SUPABASE_URL deve ser https://<dominio da VPS>"; exit 1 ;;
           esac
           case "$VITE_SUPABASE_ANON_KEY" in
             sb_secret_*) echo "::error::Isso e uma chave SECRETA. Use a anon/publishable."; exit 1 ;;
@@ -216,5 +219,61 @@ jobs:
           {
             echo "### Front de producao publicado"
             echo "\`luismotta19/universus-web-producao:latest\` e \`:sha-${{ github.sha }}\`"
-            echo "Na VPS: \`DOMINIO=<seu-dominio> UNIVERSUS_TAG=sha-${{ github.sha }} scripts/deploy-vps.sh\`"
+            echo "Na VPS: \`UNIVERSUS_TAG=sha-${{ github.sha }} scripts/deploy-vps.sh\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Entrega na VPS: so no push da main, depois da imagem publicada.
+  # Se a Variable VPS_HOST nao existir, o job e pulado (nada quebra).
+  # Secrets: VPS_SSH_KEY (chave privada so de deploy), VPS_KNOWN_HOSTS
+  # (saida de ssh-keyscan da VPS). Variables: VPS_HOST, VPS_USER, DOMINIO.
+  # ADR 0009: a VPS roda a stack inteira (compose.yaml + compose.vps.yaml).
+  # Vai so o que ela monta: compose, docker/ (kong, caddy, scripts de
+  # migrate/backup), supabase/migrations e supabase/functions. Sem src/,
+  # ml/ ou segredos; o .env.docker so existe na VPS.
+  # As migrations pendentes rodam la (servico migrate, com backup antes).
+  deploy-vps:
+    name: Entrega na VPS
+    needs: web-producao
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VPS_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: producao
+    concurrency: { group: deploy-vps, cancel-in-progress: false }
+    env:
+      VPS: ${{ vars.VPS_USER }}@${{ vars.VPS_HOST }}
+      DOMINIO: ${{ vars.DOMINIO }}
+      TAG: sha-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chave SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$VPS_SSH_KEY" ] || [ -z "$VPS_KNOWN_HOSTS" ] || [ -z "$DOMINIO" ]; then
+            echo "::error title=Faltam configuracoes::Defina os Secrets VPS_SSH_KEY e VPS_KNOWN_HOSTS e a Variable DOMINIO."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Copia a stack deste commit (sem codigo-fonte do front)
+        run: |
+          git archive --format=tar HEAD \
+              compose.yaml compose.vps.yaml \
+              docker/kong.yml docker/kong-entrypoint.sh docker/caddy docker/scripts docker/backup \
+              supabase/migrations supabase/functions \
+              scripts/deploy-vps.sh scripts/smoke-vps.sh scripts/migrar-dados-nuvem.sh \
+            | ssh -i ~/.ssh/deploy -o BatchMode=yes "$VPS" \
+                'mkdir -p ~/universus && rm -rf ~/universus/supabase/migrations ~/universus/supabase/functions && tar -x -C ~/universus'
+      - name: Backup, migrations, stack e smoke
+        run: |
+          ssh -i ~/.ssh/deploy -o BatchMode=yes "$VPS" \
+            "cd ~/universus && chmod +x scripts/*.sh docker/scripts/*.sh && UNIVERSUS_TAG='$TAG' BACKUP_CONFIG=/etc/universus/backup.env scripts/deploy-vps.sh"
+      - name: Resumo
+        run: |
+          {
+            echo "### Entregue na VPS"
+            echo "https://$DOMINIO com \`luismotta19/universus-web-producao:$TAG\`"
+            echo "Voltar o front: \`UNIVERSUS_TAG=sha-<commit-anterior> scripts/deploy-vps.sh\` na VPS (migrations nao voltam: restaure o backup)"
           } >> "$GITHUB_STEP_SUMMARY"

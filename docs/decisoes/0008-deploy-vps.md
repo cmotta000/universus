@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposto (2026-12-05).
+Substituído pela [ADR 0009](0009-producao-self-hosted-vps.md) (2026-12-05): a VPS passa a rodar a stack inteira.
 
 ## Data
 
