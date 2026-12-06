@@ -3,8 +3,8 @@
 import { readFileSync } from "node:fs";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { PainelChanceAcerto, SeloOrigem } from "./ChanceAcerto";
-import { juntarChance, perguntasSoNaPrevia, previstoVsReal } from "../../lib/chanceAcerto";
+import { ComparativoAlunos, PainelChanceAcerto, SeloOrigem } from "./ChanceAcerto";
+import { juntarChance, mediaChance, perguntasSoNaPrevia, previstoVsReal, resumoPorAluno } from "../../lib/chanceAcerto";
 
 afterEach(cleanup);
 
@@ -144,5 +144,30 @@ describe("antes e depois (previa + foto)", () => {
 
     expect(perguntasSoNaPrevia(previas, [{ pergunta_id: "p1" }]).map((p) => p.enunciado))
       .toEqual(["Segunda", "Terceira"]);
+  });
+});
+
+describe("comparativo por aluno (antes x depois no quiz inteiro)", () => {
+  const linhas = [
+    linha({ aluno_id: "a1", nome: "Ana", pergunta_id: "p1", p_acerto: 0.4, resultado: "acertou" }),
+    linha({ aluno_id: "a1", nome: "Ana", pergunta_id: "p2", p_acerto: 0.6, resultado: "acertou" }),
+    linha({ aluno_id: "a2", nome: "Bia", pergunta_id: "p1", p_acerto: 0.7, resultado: "nao_iniciou", previa: true }),
+  ];
+
+  it("resume previsto e real por aluno, maior diferenca primeiro", () => {
+    const r = resumoPorAluno(linhas);
+    expect(r[0]).toMatchObject({ nome: "Ana", perguntas: 2, respondidas: 2, real: 1 });
+    expect(r[0].previsto).toBeCloseTo(0.5);
+    expect(r[1]).toMatchObject({ nome: "Bia", real: null, previa: true });
+    expect(mediaChance(linhas)).toBeCloseTo(0.5667, 3);
+    expect(mediaChance([])).toBeNull();
+  });
+
+  it("mostra a tabela com % antes, % depois e a diferenca", () => {
+    render(<ComparativoAlunos linhas={linhas} />);
+    expect(screen.getByText("50%")).toBeTruthy();
+    expect(screen.getByText("100%")).toBeTruthy();
+    expect(screen.getByText(/\+50 pontos · foi melhor que o previsto/)).toBeTruthy();
+    expect(screen.getByText("⏳ Ainda não começou")).toBeTruthy();
   });
 });
