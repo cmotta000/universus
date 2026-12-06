@@ -1,20 +1,36 @@
 # =====================================================================
-# Universus - proxy HTTPS da VPS (docker-compose.prod.yml)
+# Universus - proxy HTTPS da VPS (compose.yaml + compose.vps.yaml)
 #
-# Caddy emite e renova o certificado (Let's Encrypt) sozinho para o
-# dominio em DOMINIO e ja redireciona HTTP -> HTTPS. Exige: DNS do
-# dominio apontando para a VPS e portas 80 e 443 abertas.
-# O login Google e os links de e-mail do Supabase exigem HTTPS.
+# Um dominio so para o site e a API (sem CORS entre origens):
+#   /auth/v1 /rest/v1 /functions/v1 /storage/v1 /realtime/v1 /graphql/v1
+#                     -> kong:8000 (que confere a apikey)
+#   o resto           -> web:8080 (front estatico)
+#
+# Caddy emite e renova o certificado (Let's Encrypt) sozinho e ja
+# redireciona HTTP -> HTTPS. Exige DNS apontando para a VPS e as portas
+# 80/443 abertas. Com DOMINIO=localhost usa a CA interna (teste local).
 # =====================================================================
 
 {$DOMINIO} {
 	encode zstd gzip
 
 	header {
-		# So vale em HTTPS; o navegador passa a recusar HTTP no dominio.
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		-Server
 	}
 
-	reverse_proxy web:8080
+	@api path /auth/v1/* /rest/v1/* /functions/v1/* /storage/v1/* /realtime/v1/* /graphql/v1*
+	handle @api {
+		# Realtime usa WebSocket: o reverse_proxy do Caddy ja repassa.
+		reverse_proxy kong:8000 {
+			# Chamadas de IA (gerar-questoes) podem levar ate ~150 s.
+			transport http {
+				read_timeout 160s
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy web:8080
+	}
 }

@@ -13,4 +13,5 @@ Crie um novo ADR sempre que uma decisão alterar escopo, processo, arquitetura, 
 | [0005](0005-embaralhamento-dificuldade-questoes.md) | Ordem adaptativa das perguntas por dificuldade (por aluno); v2 com ML em sombra | Aprovado (v1); v2 em sombra. Substitui parcialmente o 0001 |
 | [0006](0006-compartilhamento-quiz-professores.md) | Compartilhamento de quiz (usar/duplicar) e de sala (leitura) entre professores | Aprovado |
 | [0007](0007-chance-de-acerto-professor.md) | Chance de acerto exibida ao professor: registro primeiro, exibição v1 por padrão, v2 atrás de flag | Proposto |
-| [0008](0008-deploy-vps.md) | Deploy na VPS: só o front (imagem de produção sem root) + Caddy com HTTPS; ML e Supabase fora da VPS | Proposto |
+| [0008](0008-deploy-vps.md) | Deploy na VPS: só o front (imagem de produção sem root) + Caddy com HTTPS; ML e Supabase fora da VPS | Substituído pelo 0009 |
+| [0009](0009-producao-self-hosted-vps.md) | Produção self-hosted na VPS: a stack Docker inteira (Supabase + front + Caddy), dados migrados da nuvem, backup diário fora da VPS | Proposto |
