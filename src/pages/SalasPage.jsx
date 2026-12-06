@@ -21,6 +21,8 @@ import {
   salasCompartilhadasComigo,
 } from "../lib/compartilhamento";
 import { corAproveitamento, rotuloTema } from "../components/ui/formato";
+import { probabilidadeAcertoPrevia } from "../lib/professor";
+import { formatarChance, mediaChance } from "../lib/chanceAcerto";
 import {
   daquiADias,
   descreverJanela,
@@ -56,6 +58,9 @@ function SalasPage() {
   const [copiado, setCopiado] = useState("");
   // ADR 0006: salas de outros professores que este acompanha (leitura).
   const [salasRecebidas, setSalasRecebidas] = useState([]);
+  // ADR 0007: chance prevista da turma em cada quiz no ar, desde a criacao
+  // (sala_id -> { media, alunos } | null). Complemento: falha nao derruba.
+  const [chancePrevista, setChancePrevista] = useState({});
 
   const ativoRef = useRef(true);
   const timerCopia = useRef(null);
@@ -131,6 +136,30 @@ function SalasPage() {
     };
   }, [perfilId, carregarAbertos]);
 
+  // Chance prevista de cada quiz no ar (previa calculada agora).
+  useEffect(() => {
+    if (abertos.length === 0) return undefined;
+
+    let ativo = true;
+
+    Promise.all(
+      abertos.map((sala) =>
+        probabilidadeAcertoPrevia(sala.sala_id)
+          .then((linhas) => [sala.sala_id, {
+            media: mediaChance(linhas),
+            alunos: new Set(linhas.map((l) => l.aluno_id)).size,
+          }])
+          .catch(() => [sala.sala_id, null])
+      )
+    ).then((pares) => {
+      if (ativo) setChancePrevista(Object.fromEntries(pares));
+    });
+
+    return () => {
+      ativo = false;
+    };
+  }, [abertos]);
+
   // Carrega as turmas do professor.
   useEffect(() => {
     if (!perfilId) return undefined;
@@ -164,6 +193,7 @@ function SalasPage() {
     setPublicado({
       codigo: sala.codigo,
       titulo: quiz.title,
+      salaId: sala.id,
     });
 
     setFormQuiz(null);
@@ -258,6 +288,17 @@ function SalasPage() {
               <span className="aberto-codigo">
                 {publicado.codigo}
               </span>
+
+              {publicado.salaId && (
+                <div className="mt-2">
+                  <Link
+                    to={`/dashboard/resultados/turma/${publicado.salaId}#chance`}
+                    className="btn btn-sm btn-warning fw-semibold"
+                  >
+                    🎯 Ver a chance de acerto de cada aluno
+                  </Link>
+                </div>
+              )}
             </div>
 
             <div className="d-flex flex-wrap gap-2">
@@ -406,6 +447,12 @@ function SalasPage() {
                         — de aproveitamento médio (ninguém entrou ainda)
                       </span>
                     )}
+
+                    {/* ADR 0007: chance prevista da turma, desde a criacao */}
+                    <ChancePrevistaSala
+                      salaId={sala.sala_id}
+                      chance={chancePrevista[sala.sala_id]}
+                    />
 
                     <div className="d-flex flex-wrap gap-2 ms-auto">
 
@@ -699,6 +746,33 @@ function SalasPage() {
 }
 
 // Formulario da janela do quiz aberto.
+// Selo "chance prevista" de um quiz no ar, com link para o detalhe.
+function ChancePrevistaSala({ salaId, chance }) {
+  if (chance === undefined) {
+    return <span className="aberto-meta">🎯 calculando a chance…</span>;
+  }
+
+  if (!chance || chance.media == null) {
+    return (
+      <span className="aberto-meta">
+        🎯 Chance prevista: aparece quando a turma tiver alunos
+      </span>
+    );
+  }
+
+  return (
+    <Link
+      to={`/dashboard/resultados/turma/${salaId}#chance`}
+      className="fw-bold text-decoration-none"
+      style={{ color: "#fbbf24" }}
+      title="Chance média de a turma acertar, calculada pelo modelo com o histórico de cada aluno. Clique para ver por aluno e comparar com o resultado."
+    >
+      🎯 Chance prevista da turma: {formatarChance(chance.media)} ({chance.alunos}{" "}
+      {chance.alunos === 1 ? "aluno" : "alunos"}) →
+    </Link>
+  );
+}
+
 function FormularioJanela({
   idPrefixo,
   abreEm = null,

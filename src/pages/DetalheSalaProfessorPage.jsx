@@ -4,12 +4,14 @@
 // a pergunta. E aqui que ele descobre qual questao derrubou a turma.
 
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import {
   definirFonteChance,
   detalheSalaProfessor,
+  probabilidadeAcertoPrevia,
   probabilidadeAcertoSala,
 } from "../lib/professor";
+import { juntarChance, perguntasSoNaPrevia } from "../lib/chanceAcerto";
 import {
   CRITERIOS_NOTA,
   definirCriterioNota,
@@ -23,6 +25,7 @@ import AvatarInicial from "../components/ui/AvatarInicial";
 import CartaoPergunta from "../components/resultados/CartaoPergunta";
 import {
   AVISO_CHANCE,
+  ComparativoAlunos,
   PainelChanceAcerto,
   SeletorFonteChance,
   SeloOrigem,
@@ -63,6 +66,7 @@ function ColunaTentativas({ aluno, maximo }) {
 
 function DetalheSalaProfessorPage() {
   const { salaId } = useParams();
+  const { hash } = useLocation();
 
   const [detalhe, setDetalhe] = useState(null);
   const [tentativas, setTentativas] = useState(null);
@@ -74,9 +78,12 @@ function DetalheSalaProfessorPage() {
   // recarregar placar e tentativas com os numeros novos.
   const [versao, setVersao] = useState(0);
   const [compartilhando, setCompartilhando] = useState(false);
-  // ADR 0007: chance de acerto (snapshot). null = falhou; carrega uma vez
-  // ao abrir a sala (e quando a versao sobe), nunca a cada resposta.
+  // ADR 0007: chance de acerto. "Depois" = foto do inicio da tentativa;
+  // "antes" = previa calculada agora para quem ainda nao comecou.
+  // null = falhou; carrega uma vez ao abrir a sala (e quando a versao
+  // sobe), nunca a cada resposta.
   const [chance, setChance] = useState(null);
+  const [previas, setPrevias] = useState(null);
   const [estadoChance, setEstadoChance] = useState("carregando");
 
   useEffect(() => {
@@ -88,18 +95,22 @@ function DetalheSalaProfessorPage() {
 
         // As tentativas sao complemento: se falharem, o placar ainda
         // aparece (so sem a coluna de tentativas).
-        const [dados, porAluno, chances] = await Promise.all([
+        const [dados, porAluno, fotos, previa] = await Promise.all([
           detalheSalaProfessor(salaId),
           tentativasDaSala(salaId).catch(() => null),
           // Complemento tambem: se falhar, so o painel mostra o aviso.
           probabilidadeAcertoSala(salaId).catch(() => null),
+          probabilidadeAcertoPrevia(salaId).catch(() => null),
         ]);
 
         if (!ativo) return;
 
+        const chances = juntarChance(fotos, previa);
+
         setDetalhe(dados);
         setTentativas(porAluno);
         setChance(chances);
+        setPrevias(previa);
         setEstadoChance(chances ? "ok" : "erro");
       } catch (err) {
         if (ativo) setErro(err.message);
@@ -161,6 +172,13 @@ function DetalheSalaProfessorPage() {
       setSalvandoConfig(false);
     }
   }
+
+  // Vindo de Salas com "#chance": rola ate o quadro da chance.
+  useEffect(() => {
+    if (!carregando && hash === "#chance") {
+      document.getElementById("chance")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [carregando, hash]);
 
   if (carregando) {
     return <p className="text-light">Carregando a partida...</p>;
@@ -230,6 +248,8 @@ function DetalheSalaProfessorPage() {
     chancePorPergunta.set(linha.pergunta_id, lista);
   }
   const origemChance = chance?.[0]?.origem ?? "v1";
+  // Perguntas que ninguem respondeu ainda: so a previa fala delas.
+  const perguntasSemResposta = perguntasSoNaPrevia(previas, perguntas);
 
   return (
     <div className="container-fluid">
@@ -484,10 +504,19 @@ function DetalheSalaProfessorPage() {
         resposta correta.
       </p>
 
-      <div className="d-flex flex-wrap align-items-center gap-3 mb-3">
-        <span className="small text-light" title={AVISO_CHANCE}>
-          Chance de acerto por aluno: <SeloOrigem origem={origemChance} />
-        </span>
+      <div id="chance" className="card border-0 mb-3" style={PAINEL}>
+        <div className="card-body py-3">
+          <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <span className="text-white fw-bold">Chance de acerto por aluno</span>
+            <SeloOrigem origem={origemChance} />
+          </div>
+          <p className="text-light mb-2" style={{ fontSize: ".9rem" }}>
+            <strong className="text-white">Antes:</strong> a chance (em %) de cada aluno acertar,
+            calculada antes de ele responder: parte da dificuldade da pergunta e sobe ou desce
+            conforme o acerto do aluno no tópico (quem acerta mais tem chance maior).{" "}
+            <strong className="text-white">Depois:</strong> o que ele realmente fez. Em cada
+            pergunta, a chance prevista da turma aparece ao lado do acerto real. {AVISO_CHANCE}
+          </p>
         {ehDono && (
           <SeletorFonteChance
             origem={origemChance}
@@ -495,9 +524,11 @@ function DetalheSalaProfessorPage() {
             desabilitado={salvandoConfig}
           />
         )}
+          <ComparativoAlunos estado={estadoChance} linhas={chance ?? []} />
+        </div>
       </div>
 
-      {perguntas.length === 0 ? (
+      {perguntas.length === 0 && perguntasSemResposta.length === 0 ? (
         <div className="card border-0" style={PAINEL}>
           <div className="card-body text-center py-4">
             <p className="text-light mb-0">
@@ -519,6 +550,21 @@ function DetalheSalaProfessorPage() {
                 linhas={chancePorPergunta.get(pergunta.pergunta_id) ?? []}
               />
             </CartaoPergunta>
+          ))}
+
+          {perguntasSemResposta.map((pergunta) => (
+            <div key={pergunta.pergunta_id} className="card border-0" style={PAINEL}>
+              <div className="card-body">
+                <span className="badge mb-1" style={{ background: "rgba(148,163,184,.25)", color: "#fff" }}>
+                  ainda sem respostas
+                </span>
+                <p className="text-white fw-semibold mb-0">{pergunta.enunciado}</p>
+                <PainelChanceAcerto
+                  estado={estadoChance}
+                  linhas={chancePorPergunta.get(pergunta.pergunta_id) ?? []}
+                />
+              </div>
+            </div>
           ))}
         </div>
       )}
