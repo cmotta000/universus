@@ -70,6 +70,21 @@ describe("RotaProtegida + PerfilProvider", () => {
     expect(campo.value).toBe("Frações");
   });
 
+  it("abre a pagina na volta do login Google (INITIAL_SESSION + SIGNED_IN juntos)", async () => {
+    montar();
+
+    // O supabase-js le a sessao da URL e emite os dois eventos no mesmo
+    // instante. O segundo cancelava o carregamento agendado pelo primeiro
+    // e a tela ficava em "Carregando..." ate recarregar.
+    act(() => {
+      auth.ouvinte("INITIAL_SESSION", sessao("u1"));
+      auth.ouvinte("SIGNED_IN", sessao("u1"));
+    });
+
+    expect(await screen.findByLabelText("titulo")).toBeTruthy();
+    expect(screen.queryByText("Carregando...")).toBeNull();
+  });
+
   it("carrega de novo quando o usuario muda", async () => {
     montar();
 
