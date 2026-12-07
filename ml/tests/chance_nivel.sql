@@ -149,13 +149,41 @@ begin
   -- Caso 6: definer + search_path fixo e sem execute para os clientes
   if exists (
     select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'private' and p.proname in ('chance_nivel', 'preencher_p_nivel')
+     where n.nspname = 'private' and p.proname in ('chance_nivel', 'preencher_p_nivel', 'acerto_rotulo', 'chance_exibida')
        and (p.proconfig is null or not exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%')
             or has_function_privilege('authenticated', p.oid, 'execute')
             or has_function_privilege('anon', p.oid, 'execute'))) then
     raise exception 'caso 6: funcoes privadas devem ter search_path fixo e nenhum execute para clientes';
   end if;
   raise notice 'ok caso 6: search_path fixo; sem execute para anon/authenticated';
+
+  -- Caso 7 (20261208130000): rotulo calibrado pelos dados reais. Caso REDES:
+  -- perguntas "Dificil" que a turma acerta muito. Antes, pergunta nova
+  -- Dificil = 20% fixo; agora parte do acerto real do rotulo.
+  declare
+    v_antes numeric := private.chance_nivel(private.prior_erro('Dificil'), 0.5);
+    v_cal   numeric;
+  begin
+    insert into public.perguntas (professor_id, enunciado, dificuldade, obs_n, obs_acertos)
+    select (select professor_id from public.perguntas where id = v_p1), 'Calib ' || i, 'Dificil', 50, 40
+      from generate_series(1, 4) i;   -- 200 respostas, 80% de acerto
+
+    v_cal := private.chance_exibida(private.prior_erro('Dificil'), 'Dificil', 0, 0.5);
+    if not (private.acerto_rotulo('Dificil') between 0.6 and 0.8) or v_cal < 0.5 or v_cal <= v_antes then
+      raise exception 'caso 7: Dificil com 80%% de acerto real deveria subir (rotulo %, antes %, depois %)',
+        private.acerto_rotulo('Dificil'), v_antes, v_cal;
+    end if;
+    -- pergunta com muitas respostas proprias quase nao muda
+    if abs(private.chance_exibida(0.3, 'Dificil', 200, 0.5) - private.chance_nivel(0.3, 0.5)) > 0.02 then
+      raise exception 'caso 7: pergunta com historico proprio nao deveria depender do rotulo';
+    end if;
+    -- a ordem continua com o prior fixo
+    if private.prior_erro('Dificil') <> 0.8 then
+      raise exception 'caso 7: prior_erro (ordem) nao pode mudar';
+    end if;
+    raise notice 'ok caso 7: Dificil calibrado % -> chance nova % (antes %); ordem intacta',
+      round(private.acerto_rotulo('Dificil'), 3), round(v_cal, 3), round(v_antes, 3);
+  end;
 end;
 $$;
 

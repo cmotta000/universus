@@ -24,8 +24,8 @@ function corDaChance(p) {
 
 export function SeloOrigem({ origem }) {
   const texto = {
-    "v2-experimental": "modelo v2 (em validação)",
-    v2: "modelo v2",
+    "v2-experimental": "modelo de ML (em validação)",
+    v2: "modelo de ML",
   }[origem] ?? "pelo nível de cada aluno";
 
   return (
@@ -211,7 +211,7 @@ export function SeletorFonteChance({ origem, onTrocar, desabilitado }) {
         disabled={desabilitado || origem === "v2"}
         onChange={(e) => onTrocar(e.target.checked ? "v2_experimental" : "v1")}
       />
-      Comparar com o modelo v2 (em validação; ainda não considera o nível do aluno)
+      Comparar com o modelo de ML (em validação)
     </label>
   );
 }
