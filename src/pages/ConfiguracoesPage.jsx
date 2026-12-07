@@ -8,6 +8,7 @@ import {
   normalizarAudioConfig,
   salvarUserSettings,
 } from "../lib/audioSettingsStorage";
+import { excluirMinhaConta } from "../lib/conta";
 import "../styles/configuracoes.css";
 
 function ConfiguracoesPage() {
@@ -42,6 +43,12 @@ function ConfiguracoesPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+
+  // Exclusao da conta: painel de confirmacao, texto digitado e andamento.
+  const [excluirAberto, setExcluirAberto] = useState(false);
+  const [confirmacao, setConfirmacao] = useState("");
+  const [excluindo, setExcluindo] = useState(false);
+  const [erroExclusao, setErroExclusao] = useState("");
 
   // =========================================================
   // CARREGAR DADOS DO USUÁRIO
@@ -338,6 +345,36 @@ function ConfiguracoesPage() {
     }
 
     window.location.href = "/";
+  }
+
+  // =========================================================
+  // EXCLUIR CONTA
+  // =========================================================
+
+  const PALAVRA_CONFIRMACAO = "EXCLUIR";
+
+  async function confirmarExclusao(e) {
+    e.preventDefault();
+
+    if (confirmacao.trim().toUpperCase() !== PALAVRA_CONFIRMACAO) return;
+
+    setExcluindo(true);
+    setErroExclusao("");
+
+    try {
+      await excluirMinhaConta();
+      window.location.href = "/";
+    } catch (error) {
+      console.error("Erro ao excluir conta:", error);
+      setErroExclusao(error.message);
+      setExcluindo(false);
+    }
+  }
+
+  function fecharExclusao() {
+    setExcluirAberto(false);
+    setConfirmacao("");
+    setErroExclusao("");
   }
 
   // =========================================================
@@ -957,7 +994,7 @@ function ConfiguracoesPage() {
               <h2>🚨 Zona de perigo</h2>
 
               <p>
-                Ações relacionadas à sua sessão.
+                Ações relacionadas à sua sessão e à sua conta.
               </p>
             </div>
 
@@ -984,6 +1021,102 @@ function ConfiguracoesPage() {
             </button>
 
           </div>
+
+          <div className="config-danger-content config-danger-content--grave">
+
+            <div>
+              <strong>
+                Excluir conta
+              </strong>
+
+              <span>
+                Apaga sua conta e todos os seus dados para sempre.
+                Não dá para desfazer.
+              </span>
+            </div>
+
+            {!excluirAberto && (
+              <button
+                type="button"
+                className="config-logout-button config-delete-button"
+                onClick={() => setExcluirAberto(true)}
+              >
+                🗑️ Excluir conta
+              </button>
+            )}
+
+          </div>
+
+          {excluirAberto && (
+            <form
+              className="config-delete-panel"
+              onSubmit={confirmarExclusao}
+              aria-labelledby="titulo-excluir-conta"
+            >
+              <h3 id="titulo-excluir-conta">
+                Tem certeza? Isto apaga para sempre:
+              </h3>
+
+              <ul>
+                {perfil?.role === "professor" ? (
+                  <>
+                    <li>seus quizzes, perguntas e o banco de questões;</li>
+                    <li>suas turmas e as salas que você abriu, com os resultados dos alunos;</li>
+                    <li>os compartilhamentos que você fez e recebeu.</li>
+                  </>
+                ) : (
+                  <>
+                    <li>seu XP, nível, conquistas e posição no ranking;</li>
+                    <li>seu histórico de partidas e respostas;</li>
+                    <li>seu personagem e sua participação nas turmas.</li>
+                  </>
+                )}
+                <li>seu login e suas configurações.</li>
+              </ul>
+
+              <label htmlFor="confirmar-exclusao">
+                Para confirmar, digite <strong>{PALAVRA_CONFIRMACAO}</strong>:
+              </label>
+
+              <input
+                id="confirmar-exclusao"
+                className="config-delete-input"
+                value={confirmacao}
+                onChange={(e) => setConfirmacao(e.target.value)}
+                autoComplete="off"
+                autoFocus
+                disabled={excluindo}
+              />
+
+              {erroExclusao && (
+                <div className="config-message error" role="alert">
+                  {erroExclusao}
+                </div>
+              )}
+
+              <div className="config-delete-actions">
+                <button
+                  type="button"
+                  className="config-delete-cancel"
+                  onClick={fecharExclusao}
+                  disabled={excluindo}
+                >
+                  Cancelar
+                </button>
+
+                <button
+                  type="submit"
+                  className="config-delete-confirm"
+                  disabled={
+                    excluindo ||
+                    confirmacao.trim().toUpperCase() !== PALAVRA_CONFIRMACAO
+                  }
+                >
+                  {excluindo ? "Excluindo..." : "Excluir minha conta"}
+                </button>
+              </div>
+            </form>
+          )}
 
         </section>
 
