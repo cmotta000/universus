@@ -51,6 +51,10 @@ echo "== migrations pendentes"
 
 echo "== stack"
 "${COMPOSE[@]}" up -d --wait --wait-timeout 300 --remove-orphans
+# O codigo das Edge Functions vem por volume: o container so le a versao
+# nova ao ser recriado (e, se a pasta tiver sido trocada, a montagem antiga
+# fica vazia e as funcoes respondem 503).
+"${COMPOSE[@]}" up -d --wait --wait-timeout 120 --force-recreate functions
 "${COMPOSE[@]}" ps
 
 # O primeiro certificado pode levar alguns segundos para sair.
