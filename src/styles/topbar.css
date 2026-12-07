@@ -110,6 +110,37 @@
   flex-shrink: 0;
 }
 
+.topbar-audio-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-glass);
+  border: 1px solid var(--border-normal);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background var(--transition-fast),
+              border-color var(--transition-fast),
+              color var(--transition-fast),
+              box-shadow var(--transition-fast);
+}
+
+.topbar-audio-btn:hover {
+  background: var(--bg-glass-hover);
+  border-color: var(--border-primary);
+  color: var(--text-primary);
+}
+
+.topbar-audio-btn.playing {
+  color: #e9ddff;
+  border-color: var(--border-primary);
+  background: rgba(124, 58, 237, 0.22);
+  box-shadow: 0 0 14px var(--color-primary-glow);
+}
+
 /* ---- CTA Button ------------------------------------------ */
 .enter-room-btn {
   display: inline-flex;
