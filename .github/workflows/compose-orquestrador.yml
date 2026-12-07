@@ -172,7 +172,7 @@ jobs:
   #                           https://<ref>.supabase.co)
   #   VITE_SUPABASE_ANON_KEY  ANON_KEY gerada na VPS (setup-env.py
   #                           --mostrar-anon; publica por desenho)
-  # NUNCA service_role, sb_secret_ ou GEMINI_API_KEY aqui.
+  # NUNCA service_role, sb_secret_ ou ANTHROPIC_API_KEY aqui.
   web-producao:
     name: Front de producao (Docker Hub)
     needs: stack

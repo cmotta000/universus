@@ -71,7 +71,7 @@ quem acessa a API é o navegador. Os containers usam esse endereço interno
 entre si.
 
 `ANON_KEY` é pública e o banco aplica RLS a suas requisições. A chave
-`SERVICE_ROLE_KEY`, `JWT_SECRET`, as senhas e `GEMINI_API_KEY` ficam no
+`SERVICE_ROLE_KEY`, `JWT_SECRET`, as senhas e `ANTHROPIC_API_KEY` ficam no
 servidor. Não coloque esses segredos em variáveis `VITE_*`, commits,
 prints ou descrições de tasks. `docker compose config` sem `--quiet`
 expande o ambiente e pode exibi-los.
@@ -79,7 +79,7 @@ expande o ambiente e pode exibi-los.
 O cadastro local aceita e-mail/senha, com confirmação de e-mail desligada
 por padrão (`ENABLE_EMAIL_AUTOCONFIRM=true`). Os e-mails enviados ficam no
 Mailpit. Para gerar e classificar questões, acrescente sua
-`GEMINI_API_KEY` ao `.env.docker` e recrie o serviço:
+`ANTHROPIC_API_KEY` ao `.env.docker` e recrie o serviço:
 
 ```bash
 docker compose --env-file .env.docker up -d --force-recreate functions

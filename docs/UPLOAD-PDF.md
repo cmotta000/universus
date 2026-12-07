@@ -25,7 +25,7 @@ qual resultado o professor quer.
 |---|---|---|
 | O arquivo é | uma prova, lista de exercícios, simulado | material de estudo: apostila, slide, resumo, capítulo |
 | Quem escreve as perguntas | ninguém — elas já existem, só são lidas | a IA, a partir do conteúdo |
-| Onde processa | leitura no navegador do professor (pdf.js), classificação na Edge Function | Edge Function do Supabase → API do Google Gemini |
+| Onde processa | leitura no navegador do professor (pdf.js), classificação na Edge Function | Edge Function do Supabase → API da Anthropic (Claude Haiku 5.5) |
 | **O PDF** sai da máquina | **não** | **sim** |
 | **O texto das questões** sai da máquina | **sim** — vai para classificação | sim |
 | Precisa de internet | só para classificar (falha não impede a importação) | sim |
@@ -332,9 +332,9 @@ quebraria um `instanceof` caladamente.
 | *"A função 'classificar-questoes' não está publicada no Supabase"* | front | idem, para a função de classificação — vira **aviso**, não erro |
 | *"Não foi possível chamar a função... verifique se ela está publicada"* | front | Preflight CORS falhou: função ausente ou usuário offline |
 | *"Sem permissão para chamar a função"* | front | 401/403 — sessão expirada |
-| *"GEMINI_API_KEY não configurada"* | Edge Function | Falta o secret em *Project Settings → Edge Functions → Secrets* |
+| *"ANTHROPIC_API_KEY não configurada no servidor."* | Edge Function | Falta a chave no `.env.docker` da VPS (ou em `supabase/.env.local` no ambiente local) |
 | *"PDF maior que 10 MB"* | Edge Function | 413 — front burlado |
-| *"O conteúdo do PDF não pôde ser processado"* | Edge Function | 422 — Gemini bloqueou (`blockReason` ou `finishReason: SAFETY`) |
+| *"O conteúdo do PDF não pôde ser processado"* | Edge Function | 422 — o Claude recusou o conteúdo (`stop_reason: "refusal"`) |
 | *"Não foi possível gerar questões a partir deste PDF"* | Edge Function | 422 — o modelo respondeu, mas nada passou na validação |
 | *"A IA não retornou questões"* | Edge Function | 502 — resposta sem bloco de texto |
 | *"A IA passou de 90 segundos sem responder..."* | Edge Function | 504 — timeout interno (§4.4) |
@@ -436,37 +436,29 @@ com as perguntas divergentes primeiro — são as únicas que pedem ação.
 
 Os dois modos precisam de configuração agora, porque os dois classificam.
 
-> **Estado em 2026-11-09:** as duas funções voltaram para o **Google Gemini**,
-> o único provedor de IA do projeto. A migração para a Anthropic (`f7918ad`)
-> nunca chegou à produção e foi revertida no código. O secret `GEMINI_API_KEY`
-> já existe no projeto.
+> **Estado em 2026-12-07:** as duas funções usam a **API da Anthropic**
+> (Claude Haiku 5.5), pelo SDK oficial `@anthropic-ai/sdk`
+> (`supabase/functions/_shared/claude.ts`). O PDF vai inteiro como bloco
+> `document`, e a resposta sai em JSON Schema (structured outputs).
 
-1. Chave em <https://aistudio.google.com/apikey>
-2. Supabase → *Project Settings → Edge Functions → Secrets* → `GEMINI_API_KEY`
-   (já configurado)
-3. Publicar as duas funções:
+1. Chave em <https://platform.claude.com/settings/keys>
+2. Produção (VPS): `ANTHROPIC_API_KEY=...` em `~/universus/.env.docker`, e
+   recrie o serviço: `docker compose --env-file .env.docker -f compose.yaml -f compose.vps.yaml up -d --force-recreate functions`
+3. Aplicar as migrations `20260816152809` a `20260816153020` (dificuldade por pergunta).
 
-```bash
-supabase functions deploy gerar-questoes
-supabase functions deploy classificar-questoes
-```
+No **ambiente local** a chave fica em `supabase/.env.local` (ignorado pelo
+git) e o `npm run db:start` a injeta nas duas funcoes — ver o bloco
+`[edge_runtime.secrets]` em `supabase/config.toml`. Sem a chave, so a geracao
+por IA para; o resto do app continua funcionando.
 
-4. Aplicar as migrations `20260816152809` a `20260816153020` (dificuldade por pergunta).
-
-No **ambiente local** a chave nao passa pelo painel:
-coloque-a em `supabase/.env.local` (ignorado pelo git) e o `npm run db:start` a
-injeta nas duas funcoes — ver o bloco `[edge_runtime.secrets]` em
-`supabase/config.toml`. Sem a chave, so a geracao por IA para; o resto do app
-continua funcionando.
-
-Modelo em uso: `gemini-3.6-flash` (padrão em `supabase/functions/_shared/gemini.ts`).
-Para trocar sem novo deploy, crie o secret `GEMINI_MODELO` com outro nome da
-[lista de modelos](https://ai.google.dev/gemini-api/docs/models) — útil quando o
-Google aposenta um modelo para chaves novas. `gerar-questoes` roda com
-`thinkingLevel: "medium"` (redigir questão nova); `classificar-questoes` com
-`"low"` — classificar com uma rubrica pronta é trabalho bem mais raso. As duas
-chamam a API REST direto (`fetch`), sem SDK, com `AbortSignal.timeout` e sem
-retry automático.
+Modelo em uso: `claude-haiku-5-5` (padrão em `supabase/functions/_shared/claude.ts`).
+Para trocar sem mexer no código, defina `AI_MODEL` (por exemplo
+`claude-sonnet-5-5`) no `.env.docker` e recrie o serviço `functions`.
+`gerar-questoes` roda com `effort: "medium"` (redigir questão nova);
+`classificar-questoes` com `"low"` — classificar com uma rubrica pronta é
+trabalho bem mais raso. As duas registram no log os tokens de entrada e saída
+e o custo estimado de cada chamada (nunca o conteúdo do PDF), com timeout e
+sem retry automático.
 
 **Se `classificar-questoes` não estiver publicada**, o modo importar continua
 funcionando: as questões entram herdando os valores do quiz e um aviso amarelo

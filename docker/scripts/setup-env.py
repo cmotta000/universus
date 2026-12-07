@@ -71,7 +71,7 @@ def main():
         "SERVICE_ROLE_KEY": jwt(secret, "service_role", issued_at),
         "SECRET_KEY_BASE": random_string(64),
         "PG_META_CRYPTO_KEY": random_string(32),
-        "GEMINI_API_KEY": "",
+        "ANTHROPIC_API_KEY": "",
     }
     if args.dominio:
         url = f"https://{args.dominio}"
