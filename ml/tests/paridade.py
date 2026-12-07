@@ -28,7 +28,7 @@ import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from treinar_modelo_ordem import FEATURES, montar_exemplos  # noqa: E402
+from treinar_modelo_ordem import FEATURES, FEATURES_V3, montar_exemplos  # noqa: E402
 
 TOL = 1e-6
 NS = uuid.UUID("6f1d2a7e-0007-4c0a-9a7e-000000000007")
@@ -38,6 +38,13 @@ COEF = {
         "facilidade_pergunta": 0.83, "habilidade_geral": 0.77, "desvio_topico": 0.37,
         "log_n_pergunta": -0.26, "log_n_topico": 0.06, "facilidade_rotulo": 0.07,
     },
+}
+# v3 (20261208120000): o modelo em sombra deste teste, para o snapshot
+# exercitar private.prever_ml -> prever_acerto_v3 com o Elo atualizado
+# resposta a resposta por private.gravar_resposta.
+COEF3 = {
+    "intercepto": 0.21,
+    "w": {**COEF["w"], "elo": 0.55, "recencia": 0.12, "facilidade_topico": -0.3},
 }
 
 # Perguntas do quiz: (chave, rotulo, subcategoria). P4 sem topico.
@@ -76,20 +83,25 @@ def esperado():
          "rotulo": rotulo[q], "acertou": ac, "pulou": pu}
         for s, a, resp in SESSOES for q, ac, pu in resp
     ]
-    X, _, p_v1, _, _ = montar_exemplos(eventos)
+    X, _, p_v1, _, _ = montar_exemplos(eventos, v3=True)
     validos = [e for e in eventos if not e["pulou"]]
     out = []
     for e, feats, pv1 in zip(validos, X, p_v1):
-        z = COEF["intercepto"] + sum(COEF["w"][f] * x for f, x in zip(FEATURES, feats))
-        out.append((e["sessao"], e["questao"], float(pv1), sigmoide(z)))
+        z2 = COEF["intercepto"] + sum(COEF["w"][f] * x for f, x in zip(FEATURES, feats))
+        z3 = COEF3["intercepto"] + sum(COEF3["w"][f] * x for f, x in zip(FEATURES_V3, feats))
+        out.append((e["sessao"], e["questao"], float(pv1), sigmoide(z2), sigmoide(z3)))
     return out
 
 
 def sql(linhas):
     coef = str(COEF).replace("'", '"')
+    coef3 = str(COEF3).replace("'", '"')
     p = []
     w = p.append
     w("begin;")
+    # O acerto do topico (v3) e global: os outros testes ja gravaram respostas
+    # nesses topicos. O replay do Python comeca do zero; aqui tambem (rollback no fim).
+    w("delete from public.topico_estatistica;")
     w(f"insert into auth.users (id, email, raw_user_meta_data) values ('{u('PROF')}', 'prof-par-{u('PROF')}@teste.local', "
       "'{\"nome\":\"Prof Par\",\"tipo\":\"professor\"}');")
     for a in sorted({a for _, a, _ in SESSOES}):
@@ -106,9 +118,9 @@ def sql(linhas):
         w(f"insert into public.quiz_perguntas (quiz_id, pergunta_id, ordem) values ('{u('Q')}', '{u(k)}', {i});")
     w("update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';")
     w(f"insert into public.modelo_ordem (id, versao, modo, coeficientes) values ('{u('M')}', 'teste-paridade-' || gen_random_uuid(), "
-      f"'sombra', '{coef}');")
-    w("create temp table obtido (sessao text, pergunta_id uuid, p_v1 numeric, p_v2 numeric) on commit drop;")
-    w("create temp table esperado (sessao text, pergunta_id uuid, p_v1 numeric, p_v2 numeric) on commit drop;")
+      f"'sombra', '{coef3}');")
+    w("create temp table obtido (sessao text, pergunta_id uuid, p_v1 numeric, p_v2 numeric, p_v3 numeric) on commit drop;")
+    w("create temp table esperado (sessao text, pergunta_id uuid, p_v1 numeric, p_v2 numeric, p_v3 numeric) on commit drop;")
 
     for s, a, resp in SESSOES:
         sala, jog = u("SALA" + s), u("JOG" + s)
@@ -118,15 +130,17 @@ def sql(linhas):
         w(f"insert into public.sala_jogadores (id, sala_id, player_id, nome) values ('{jog}', '{sala}', '{u(a)}', '{a}');")
         # Foto do inicio da tentativa, sem arredondar.
         w(f"insert into obtido select '{s}', c.pergunta_id, 1 - c.d_efetiva, private.prever_acerto("
-          f"(select coeficientes from public.modelo_ordem where id = '{u('M')}'), c.d_pergunta, c.dificuldade, c.obs_n, "
+          f"'{coef}'::jsonb, c.d_pergunta, c.dificuldade, c.obs_n, "
+          f"c.geral, c.taxa_topico, c.tent_topico), private.prever_acerto_v3("
+          f"'{coef3}'::jsonb, '{u(a)}', '{sala}', c.pergunta_id, c.d_pergunta, c.dificuldade, c.obs_n, "
           f"c.geral, c.taxa_topico, c.tent_topico) from private.candidatos_ordem('{jog}') c;")
         w(f"select private.garantir_ordem_perguntas('{jog}', 1);")
         for i, (q, ac, pu) in enumerate(resp):
             w(f"select private.gravar_resposta(sj, '{u(q)}', {i}, null, {'true' if ac else 'false'}, 0, 0, "
               f"{'true' if pu else 'false'}) from public.sala_jogadores sj where sj.id = '{jog}';")
 
-    for s, q, pv1, pv2 in linhas:
-        w(f"insert into esperado values ('{s}', '{u(q)}', {pv1!r}, {pv2!r});")
+    for s, q, pv1, pv2, pv3 in linhas:
+        w(f"insert into esperado values ('{s}', '{u(q)}', {pv1!r}, {pv2!r}, {pv3!r});")
 
     w(f"""do $$
 declare
@@ -135,7 +149,7 @@ declare
 begin
   select count(*) into v_n from esperado;
   if v_n <> {len(linhas)} then raise exception 'paridade: esperava {len(linhas)} linhas do Python, vieram %', v_n; end if;
-  for r in select e.*, o.p_v1 as o_v1, o.p_v2 as o_v2 from esperado e
+  for r in select e.*, o.p_v1 as o_v1, o.p_v2 as o_v2, o.p_v3 as o_v3 from esperado e
              left join obtido o on o.sessao = e.sessao and o.pergunta_id = e.pergunta_id loop
     if r.o_v1 is null then raise exception 'paridade: sessao % pergunta % sem previsao no SQL', r.sessao, r.pergunta_id; end if;
     if abs(r.o_v1 - r.p_v1) > {TOL} then
@@ -144,8 +158,11 @@ begin
     if abs(r.o_v2 - r.p_v2) > {TOL} then
       raise exception 'paridade v2: sessao % pergunta %: python % x sql %', r.sessao, r.pergunta_id, r.p_v2, r.o_v2;
     end if;
+    if abs(r.o_v3 - r.p_v3) > {TOL} then
+      raise exception 'paridade v3: sessao % pergunta %: python % x sql %', r.sessao, r.pergunta_id, r.p_v3, r.o_v3;
+    end if;
   end loop;
-  raise notice 'ok caso 1: % probabilidades v1 e v2 iguais (tolerancia {TOL})', v_n;
+  raise notice 'ok caso 1: % probabilidades v1, v2 e v3 iguais (tolerancia {TOL})', v_n;
 
 end;
 $$;""")
@@ -159,14 +176,14 @@ begin
     from ({casos}) m
     join obtido o on o.sessao = m.sessao
     join public.sala_ordem_sombra s on s.jogador_id = m.jog and s.tentativa = 1 and s.pergunta_id = o.pergunta_id
-   where abs(s.p_ml - round(o.p_v2, 5)) > 1e-9 or abs(s.p_stat - round(o.p_v1, 5)) > 1e-9;
+   where abs(s.p_ml - round(o.p_v3, 5)) > 1e-9 or abs(s.p_stat - round(o.p_v1, 5)) > 1e-9;
   if v_n <> 0 then raise exception 'paridade: % snapshots diferem da conta', v_n; end if;
   select count(*) into v_n
     from ({casos}) m join public.sala_ordem_sombra s on s.jogador_id = m.jog;
   if v_n <> {len(SESSOES) * len(PERGUNTAS)} then
     raise exception 'paridade: esperava {len(SESSOES) * len(PERGUNTAS)} snapshots, vieram %', v_n;
   end if;
-  raise notice 'ok caso 2: snapshot gravado = conta do SQL (5 casas) em todas as tentativas';
+  raise notice 'ok caso 2: snapshot gravado (modelo v3 em sombra) = conta do SQL (5 casas) em todas as tentativas';
 end;
 $$;""")
     w("rollback;")
