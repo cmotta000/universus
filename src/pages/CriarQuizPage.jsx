@@ -5,6 +5,10 @@ import { Link } from "react-router-dom";
 import UploadPdf from "../components/UploadPdf";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
+import {
+  carregarQuizParaEdicao,
+  salvarEdicaoQuiz,
+} from "../lib/quizEdicao";
 import { MATERIAS, catalogoCategorias } from "../lib/ranking";
 import {
   subcategoriasDaCategoria,
@@ -155,13 +159,37 @@ function gravarRascunho(chave, quiz, perguntas) {
   }
 }
 
-function CriarQuizPage() {
+// Completa as alternativas vindas do banco ate o teto do formulario: o
+// formulario sempre mostra 5 campos e descarta os vazios ao salvar.
+function paraFormulario(pergunta) {
+  return {
+    ...perguntaEmBranco(),
+    ...pergunta,
+    alternativas: Array.from(
+      { length: MAX_ALTERNATIVAS },
+      (_, i) => pergunta.alternativas?.[i] ?? ""
+    ),
+  };
+}
+
+// `quizId` presente = modo edicao (rota /dashboard/jogos/:quizId/editar).
+// Sem ele, e a criacao de sempre, com rascunho no navegador.
+function CriarQuizPage({ quizId = null }) {
+  const editando = Boolean(quizId);
   const { usuario } = usePerfil();
-  const chave = chaveRascunho(usuario?.id);
+  // Na edicao nao ha rascunho local: a fonte da verdade e o banco, e um
+  // rascunho velho por cima de um quiz salvo confundiria mais que ajudaria.
+  const chave = editando ? null : chaveRascunho(usuario?.id);
 
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState(null);
   const [salvando, setSalvando] = useState(false);
+
+  // Estado so da edicao.
+  const [carregandoEdicao, setCarregandoEdicao] = useState(editando);
+  const [erroCarga, setErroCarga] = useState("");
+  const [travado, setTravado] = useState(false);
+  const [infoEdicao, setInfoEdicao] = useState(null);
 
   // Lido uma vez, na montagem: a RotaProtegida so monta esta pagina com o
   // usuario ja carregado.
@@ -214,6 +242,36 @@ function CriarQuizPage() {
       window.removeEventListener("pagehide", salvarAgora);
     };
   }, []);
+
+  // Edicao: busca o quiz no banco. Chamado na montagem e depois de salvar,
+  // para as perguntas novas ganharem o id e um segundo "Salvar" nao tentar
+  // inseri-las de novo.
+  const aplicarCarga = useCallback((dados) => {
+    setQuiz(dados.quiz);
+    setPerguntas(
+      dados.perguntas.length > 0
+        ? dados.perguntas.map(paraFormulario)
+        : [perguntaEmBranco()]
+    );
+    setTravado(dados.travado);
+    setInfoEdicao({ codigo: dados.codigo, jogadores: dados.jogadores });
+    setErroCarga("");
+  }, []);
+
+  useEffect(() => {
+    if (!quizId) return;
+
+    let ativo = true;
+
+    carregarQuizParaEdicao(quizId)
+      .then((dados) => ativo && aplicarCarga(dados))
+      .catch((err) => ativo && setErroCarga(err.message))
+      .finally(() => ativo && setCarregandoEdicao(false));
+
+    return () => {
+      ativo = false;
+    };
+  }, [quizId, aplicarCarga]);
 
   const mostrarMensagens = useCallback(() => {
     topoRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -333,6 +391,9 @@ function CriarQuizPage() {
       }
 
       prontas.push({
+        // Na edicao, o id diz ao banco que a pergunta ja existe (atualiza
+        // em vez de criar outra). Na criacao fica de fora.
+        ...(item.id ? { id: item.id } : {}),
         pergunta: item.pergunta.trim(),
         alternativas,
         correta,
@@ -429,6 +490,36 @@ function CriarQuizPage() {
       return;
     }
 
+    if (editando) {
+      try {
+        setSalvando(true);
+
+        await salvarEdicaoQuiz(
+          quizId,
+          quiz,
+          prontas,
+          AbortSignal.timeout(TEMPO_LIMITE_SALVAR_MS)
+        );
+
+        // Recarrega para as perguntas novas ganharem id (e para refletir a
+        // trava, caso um aluno tenha entrado enquanto o professor editava).
+        aplicarCarga(await carregarQuizParaEdicao(quizId));
+
+        setSucesso({
+          editado: true,
+          titulo: quiz.titulo.trim(),
+          codigo: infoEdicao?.codigo ?? "-",
+          perguntas: prontas.length,
+        });
+      } catch (err) {
+        setErro(err.message);
+      } finally {
+        setSalvando(false);
+      }
+
+      return;
+    }
+
     try {
       setSalvando(true);
 
@@ -485,6 +576,36 @@ function CriarQuizPage() {
     }
   }
 
+  if (editando && carregandoEdicao) {
+    return (
+      <div className="loading-screen">
+        <div className="spinner" />
+        <p>Carregando o quiz...</p>
+      </div>
+    );
+  }
+
+  if (editando && erroCarga) {
+    return (
+      <div className="u-panel u-empty-state">
+        <div className="u-empty-state-icon">⚠️</div>
+        <h4>Não foi possível abrir este quiz</h4>
+        <p>{erroCarga}</p>
+        <Link
+          to="/dashboard/jogos"
+          className="btn-universus btn-universus-primary mt-2"
+        >
+          <i className="fas fa-arrow-left" />
+          Voltar para Meus Jogos
+        </Link>
+      </div>
+    );
+  }
+
+  // Com aluno ja tendo jogado, so texto muda: estrutura, gabarito e
+  // classificacao ficam desabilitados (o banco recusaria de todo jeito).
+  const bloqueado = editando && travado;
+
   return (
     <div
       className="container-fluid"
@@ -501,13 +622,69 @@ function CriarQuizPage() {
             }}
           >
             <div ref={topoRef} style={{ scrollMarginTop: "90px" }}>
-              <h2 className="fw-bold mb-1 text-white">
-                🚀 Criar Quiz
-              </h2>
+              <div className="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-5">
+                <div>
+                  <h2 className="fw-bold mb-1 text-white">
+                    {editando ? "✏️ Editar Quiz" : "🚀 Criar Quiz"}
+                  </h2>
 
-              <p className="text-light mb-5">
-                Configure seu quiz e adicione as perguntas.
-              </p>
+                  <p className="text-light mb-0">
+                    {editando ? (
+                      <>
+                        Código de acesso{" "}
+                        <strong className="text-gold">
+                          {infoEdicao?.codigo}
+                        </strong>{" "}
+                        — continua o mesmo depois de salvar.
+                      </>
+                    ) : (
+                      "Configure seu quiz e adicione as perguntas."
+                    )}
+                  </p>
+                </div>
+
+                <div className="d-flex flex-wrap gap-2">
+                  {editando && (
+                    <Link
+                      to="/dashboard/jogos"
+                      className="btn-universus btn-universus-glass btn-universus-sm"
+                    >
+                      <i className="fas fa-arrow-left" />
+                      Meus Jogos
+                    </Link>
+                  )}
+
+                  <Link
+                    to="/dashboard/criar-quiz/guia"
+                    className="btn-universus btn-universus-glass btn-universus-sm"
+                  >
+                    <i className="fas fa-book-open" />
+                    Guia: como criar um quiz
+                  </Link>
+                </div>
+              </div>
+
+              {bloqueado && (
+                <div className="alert alert-warning" role="status">
+                  <strong>🔒 Edição limitada.</strong>{" "}
+                  {infoEdicao?.jogadores > 0
+                    ? `${infoEdicao.jogadores} ${
+                        infoEdicao.jogadores === 1
+                          ? "aluno já jogou"
+                          : "alunos já jogaram"
+                      } este quiz`
+                    : "Este quiz já tem partidas registradas"}
+                  . Para não alterar notas, ranking e relatórios de quem já
+                  respondeu, só dá para mudar <strong>título</strong>,{" "}
+                  <strong>descrição</strong>, <strong>visibilidade</strong> e
+                  corrigir o <strong>texto</strong> das perguntas e
+                  alternativas. Para mudar gabarito ou perguntas, crie um quiz
+                  novo.{" "}
+                  <Link to="/dashboard/criar-quiz/guia#editar" className="alert-link">
+                    Entenda a regra
+                  </Link>
+                </div>
+              )}
 
               {erro && (
                 <div className="alert alert-danger" role="alert">
@@ -515,7 +692,20 @@ function CriarQuizPage() {
                 </div>
               )}
 
-              {sucesso && (
+              {sucesso?.editado && (
+                <div className="alert alert-success" role="status">
+                  <strong>✅ Alterações salvas!</strong>{" "}
+                  {sucesso.titulo && <>“{sucesso.titulo}”, </>}
+                  {sucesso.perguntas}{" "}
+                  {sucesso.perguntas === 1 ? "pergunta" : "perguntas"}. O código{" "}
+                  <strong>{sucesso.codigo}</strong> não mudou.{" "}
+                  <Link to="/dashboard/jogos" className="alert-link">
+                    Voltar para Meus Jogos
+                  </Link>
+                </div>
+              )}
+
+              {sucesso && !sucesso.editado && (
                 <div className="alert alert-success" role="status">
                   <strong>✅ Quiz salvo!</strong>{" "}
                   {sucesso.titulo && <>“{sucesso.titulo}”, </>}
@@ -592,6 +782,7 @@ function CriarQuizPage() {
                         zIndex: 9999,
                       }}
                       value={quiz.categoria}
+                      disabled={bloqueado}
                       onChange={(e) =>
                         // Trocar a matéria limpa a subcategoria: senão sobra
                         // um par impossível, tipo "História · Potenciação".
@@ -630,7 +821,7 @@ function CriarQuizPage() {
                           ? "Ex.: Potenciação"
                           : "Escolha a categoria primeiro"
                       }
-                      disabled={!quiz.categoria}
+                      disabled={!quiz.categoria || bloqueado}
                       value={quiz.subcategoria}
                       onChange={(e) =>
                         setQuiz({
@@ -684,6 +875,7 @@ function CriarQuizPage() {
                         zIndex: 9999,
                       }}
                       value={quiz.dificuldade}
+                      disabled={bloqueado}
                       onChange={(e) =>
                         setQuiz({
                           ...quiz,
@@ -709,6 +901,7 @@ function CriarQuizPage() {
                         zIndex: 9999,
                       }}
                       value={quiz.tempo}
+                      disabled={bloqueado}
                       onChange={(e) =>
                         setQuiz({
                           ...quiz,
@@ -753,6 +946,7 @@ function CriarQuizPage() {
                   </div>
                 </div>
 
+                {!bloqueado && (
                 <UploadPdf
                   dificuldade={quiz.dificuldade}
                   categoria={quiz.categoria}
@@ -767,6 +961,7 @@ function CriarQuizPage() {
                       : LIMITE_PERGUNTAS - perguntas.length
                   }
                 />
+                )}
 
                 {perguntas.map((item, indice) => (
                   <div
@@ -801,7 +996,7 @@ function CriarQuizPage() {
                             </span>
                           )}
 
-                          {perguntas.length > 1 && (
+                          {perguntas.length > 1 && !bloqueado && (
                             <button
                               type="button"
                               className="btn btn-sm btn-outline-danger"
@@ -842,6 +1037,7 @@ function CriarQuizPage() {
                                 : "Subcategoria da pergunta (opcional)"
                             }
                             value={item.subcategoria}
+                            disabled={bloqueado}
                             onChange={(e) =>
                               atualizarCampoDaPergunta(
                                 indice,
@@ -858,6 +1054,7 @@ function CriarQuizPage() {
                             style={{ position: "relative", zIndex: 9999 }}
                             aria-label={`Dificuldade da pergunta ${indice + 1}`}
                             value={item.dificuldade}
+                            disabled={bloqueado}
                             onChange={(e) =>
                               atualizarCampoDaPergunta(
                                 indice,
@@ -903,6 +1100,7 @@ function CriarQuizPage() {
                                 type="radio"
                                 name={`correta-${indice}`}
                                 checked={item.correta === i}
+                                disabled={bloqueado}
                                 onChange={() =>
                                   definirCorreta(indice, i)
                                 }
@@ -922,6 +1120,9 @@ function CriarQuizPage() {
                               i >= 2 ? " (opcional)" : ""
                             }`}
                             value={alt}
+                            // Travado: o numero de alternativas nao muda,
+                            // entao campo vazio continua vazio.
+                            disabled={bloqueado && !alt.trim() && item.correta !== i}
                             onChange={(e) =>
                               atualizarAlternativa(
                                 indice,
@@ -936,6 +1137,7 @@ function CriarQuizPage() {
                   </div>
                 ))}
 
+                {!bloqueado && (
                 <div className="mb-4">
                   <button
                     type="button"
@@ -947,6 +1149,7 @@ function CriarQuizPage() {
                     {perguntas.length}/{LIMITE_PERGUNTAS})
                   </button>
                 </div>
+                )}
 
                 <div className="text-end">
                   <button
@@ -954,7 +1157,11 @@ function CriarQuizPage() {
                     className="btn-universus btn-universus-primary btn-universus-lg"
                     disabled={salvando}
                   >
-                    {salvando ? "Salvando..." : "🚀 Salvar Quiz"}
+                    {salvando
+                      ? "Salvando..."
+                      : editando
+                        ? "💾 Salvar alterações"
+                        : "🚀 Salvar Quiz"}
                   </button>
                 </div>
               </form>

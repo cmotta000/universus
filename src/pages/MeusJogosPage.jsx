@@ -168,6 +168,15 @@ function MeusJogosPage() {
           </p>
         </div>
 
+        <div className="d-flex flex-wrap gap-2">
+        <Link
+          to="/dashboard/criar-quiz/guia"
+          className="btn-universus btn-universus-glass btn-universus-lg"
+        >
+          <i className="fas fa-book-open" />
+          Guia
+        </Link>
+
         <Link
           to="/dashboard/criar-quiz"
           className="btn-universus btn-universus-primary btn-universus-lg"
@@ -175,6 +184,7 @@ function MeusJogosPage() {
           <i className="fas fa-plus" />
           Criar Quiz
         </Link>
+        </div>
       </div>
 
       {erro && <div className="alert alert-danger">{erro}</div>}
@@ -259,6 +269,15 @@ function MeusJogosPage() {
                   </div>
 
                   <div className="u-quiz-actions">
+                    <Link
+                      to={`/dashboard/jogos/${quiz.id}/editar`}
+                      className="btn-universus btn-universus-primary btn-universus-sm"
+                      aria-label={`Editar quiz ${quiz.title}`}
+                    >
+                      <i className="fas fa-pen" />
+                      Editar
+                    </Link>
+
                     <button
                       type="button"
                       className={`btn-universus btn-universus-sm btn-universus-glass ${

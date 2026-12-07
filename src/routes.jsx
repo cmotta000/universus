@@ -15,6 +15,8 @@ import AuthCallback from "./pages/AuthCallback";
 import HomePage from "./pages/HomePage";
 import MeusJogosPage from "./pages/MeusJogosPage";
 import CriarQuizPage from "./pages/CriarQuizPage";
+import EditarQuizPage from "./pages/EditarQuizPage";
+import GuiaCriarQuizPage from "./pages/GuiaCriarQuizPage";
 import PesquisaPage from "./pages/PesquisaPage";
 import ResultadosPage from "./pages/ResultadosPage";
 import DetalhePartidaPage from "./pages/DetalhePartidaPage";
@@ -89,7 +91,28 @@ export const router = createBrowserRouter([
         path: "criar-quiz",
         element: (
           <RotaProtegida papel="professor">
-            <CriarQuizPage />
+            <CriarQuizPage key="novo" />
+          </RotaProtegida>
+        ),
+      },
+
+      // Guia do professor: os tres jeitos de montar um quiz e as regras
+      // de importar PDF x gerar com IA.
+      {
+        path: "criar-quiz/guia",
+        element: (
+          <RotaProtegida papel="professor">
+            <GuiaCriarQuizPage />
+          </RotaProtegida>
+        ),
+      },
+
+      // Editar quiz ja criado (mesmo formulario da criacao).
+      {
+        path: "jogos/:quizId/editar",
+        element: (
+          <RotaProtegida papel="professor">
+            <EditarQuizPage />
           </RotaProtegida>
         ),
       },

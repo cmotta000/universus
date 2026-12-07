@@ -51,9 +51,14 @@ function Sidebar({ aberta = false, aoFechar }) {
                 <span>Meus Jogos</span>
               </NavLink>
 
-              <NavLink to="/dashboard/criar-quiz" className="sidebar-link" onClick={handleNavegar}>
+              <NavLink to="/dashboard/criar-quiz" end className="sidebar-link" onClick={handleNavegar}>
                 <i className="fas fa-plus-circle"></i>
                 <span>Criar Quiz</span>
+              </NavLink>
+
+              <NavLink to="/dashboard/criar-quiz/guia" className="sidebar-link" onClick={handleNavegar}>
+                <i className="fas fa-book-open"></i>
+                <span>Guia do Professor</span>
               </NavLink>
             </>
           )}

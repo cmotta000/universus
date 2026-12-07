@@ -15,6 +15,7 @@
 // Os dois caminhos entregam o mesmo formato para o formulário do quiz.
 
 import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   extrairQuestoesDoPdf,
   validarPdf as validarPdfLocal,
@@ -208,7 +209,13 @@ function UploadPdf({
         <h4 className="mb-1 text-white">📄 Perguntas a partir de um PDF</h4>
 
         <p className="text-light mb-3">
-          Escolha o que o seu arquivo é:
+          Escolha o que o seu arquivo é.{" "}
+          <Link
+            to="/dashboard/criar-quiz/guia#qual-usar"
+            style={{ color: "#C4B5FD" }}
+          >
+            Não sabe qual? Veja a diferença
+          </Link>
         </p>
 
         <div className="d-flex flex-wrap gap-2 mb-4">
