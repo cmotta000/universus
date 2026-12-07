@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Avatar from "./Avatar";
+import { useAudioSettings } from "../hooks/useAudioSettings";
 import "../styles/topbar.css";
 
 function Topbar({ onLogout, perfil, onToggleSidebar }) {
   const navigate = useNavigate();
+  const { audioSettings, isPlaying, toggleMusicPreview } = useAudioSettings();
 
   const [open, setOpen] = useState(false);
   const [busca, setBusca] = useState("");
@@ -70,6 +72,35 @@ function Topbar({ onLogout, perfil, onToggleSidebar }) {
       </div>
 
       <div className="topbar-right">
+        <button
+          type="button"
+          className={`topbar-audio-btn ${
+            isPlaying && audioSettings.sound_enabled && audioSettings.music_enabled
+              ? "playing"
+              : ""
+          }`}
+          onClick={toggleMusicPreview}
+          title={
+            isPlaying && audioSettings.sound_enabled && audioSettings.music_enabled
+              ? "Pausar música ambiente"
+              : "Tocar música ambiente (Universo & Estudos)"
+          }
+          aria-label={
+            isPlaying && audioSettings.sound_enabled && audioSettings.music_enabled
+              ? "Pausar música ambiente"
+              : "Tocar música ambiente"
+          }
+        >
+          <i
+            className={`fas ${
+              isPlaying && audioSettings.sound_enabled && audioSettings.music_enabled
+                ? "fa-music"
+                : "fa-volume-xmark"
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+
         {ehProfessor ? (
           <Link to="/dashboard/criar-quiz" className="enter-room-btn" title="Criar Quiz">
             <i className="fas fa-plus" />
