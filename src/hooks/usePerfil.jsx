@@ -64,17 +64,27 @@ export function PerfilProvider({ children }) {
 
   useEffect(() => {
     let ativo = true;
-    let temporizador;
+    let temporizador = null;
+
+    function agendarCarga(user) {
+      if (temporizador) clearTimeout(temporizador);
+
+      // Executa a consulta fora do callback de autenticação.
+      temporizador = setTimeout(() => {
+        temporizador = null;
+        if (ativo) carregarPerfil(user);
+      }, 0);
+    }
 
     const { data: listener } =
       supabase.auth.onAuthStateChange((event, session) => {
         const user = session?.user ?? null;
 
-        if (temporizador) {
-          clearTimeout(temporizador);
-        }
-
         if (!user) {
+          if (temporizador) {
+            clearTimeout(temporizador);
+            temporizador = null;
+          }
           idAtual.current = null;
           requisicaoAtual.current++;
           setUsuario(null);
@@ -89,13 +99,16 @@ export function PerfilProvider({ children }) {
         // `carregando`, a RotaProtegida trocava a pagina por "Carregando..."
         // e o formulario em edicao (Criar Quiz) era desmontado e perdido.
         // Agora so atualiza a sessao, sem tela de carregamento.
+        //
+        // Importante: aqui NAO se cancela a carga pendente. Na volta do
+        // login Google o supabase-js emite INITIAL_SESSION e SIGNED_IN no
+        // mesmo instante; cancelar no segundo evento deixava a tela presa
+        // em "Carregando..." ate recarregar a pagina.
         if (user.id === idAtual.current) {
           setUsuario(user);
 
-          if (event === "USER_UPDATED") {
-            temporizador = setTimeout(() => {
-              if (ativo) carregarPerfil(user);
-            }, 0);
+          if (event === "USER_UPDATED" && !temporizador) {
+            agendarCarga(user);
           }
 
           return;
@@ -107,13 +120,7 @@ export function PerfilProvider({ children }) {
         setPerfil(null);
         setErro("");
         setCarregando(true);
-
-        // Executa a consulta fora do callback de autenticação.
-        temporizador = setTimeout(() => {
-          if (ativo) {
-            carregarPerfil(user);
-          }
-        }, 0);
+        agendarCarga(user);
       });
 
     return () => {
