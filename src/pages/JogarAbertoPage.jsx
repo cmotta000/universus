@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { usePerfil } from "../hooks/usePerfil";
+import { useAudioSettings } from "../hooks/useAudioSettings";
 import BarraTempo from "../components/partida/BarraTempo";
 import CartaoAlternativa from "../components/partida/CartaoAlternativa";
 import CartasAjuda from "../components/partida/CartasAjuda";
@@ -74,6 +75,7 @@ function embaralharCartas() {
 function JogarAbertoPage() {
   const { codigo } = useParams();
   const { perfil } = usePerfil();
+  const { playSfx } = useAudioSettings();
 
   const [salaId, setSalaId] = useState(null);
   const [dados, setDados] = useState(null);
@@ -280,6 +282,7 @@ function JogarAbertoPage() {
       setCongelamentoIniciadoEm(agora.toISOString());
       setCongelamentoAte(fim.toISOString());
       setPoderUsado(true);
+      playSfx("powerup");
       
     } catch (err) {
       console.error("ERRO REAL DO SUPABASE:", err);
@@ -315,6 +318,7 @@ function JogarAbertoPage() {
         eliminadas: retorno?.eliminadas ?? [],
       });
       setCartasUsadas(true);
+      playSfx("powerup");
     } catch (err) {
       if (!ativoRef.current) return;
 
@@ -352,6 +356,11 @@ function JogarAbertoPage() {
             total: retorno.xp_total,
             nivel: retorno.nivel,
           });
+          playSfx("finish");
+        } else if (retorno.acertou) {
+          playSfx("correct");
+        } else {
+          playSfx("wrong");
         }
       } catch (err) {
         if (!ativoRef.current) return;
@@ -370,7 +379,7 @@ function JogarAbertoPage() {
         if (ativoRef.current) setOcupado(false);
       }
     },
-    [salaId, escolhida, ocupado, perguntaIndex, carregarPergunta]
+    [salaId, escolhida, ocupado, perguntaIndex, carregarPergunta, playSfx]
   );
 
   // O relogio de verdade e o do banco (pergunta_iniciada_em); a barra so
