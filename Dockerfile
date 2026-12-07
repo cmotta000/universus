@@ -53,7 +53,7 @@ CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
 #
 # A anon key ficar dentro do bundle e por desenho: ela e publica, e
 # quem protege os dados e o RLS do Postgres. O que NUNCA pode entrar
-# aqui e a service_role key ou a GEMINI_API_KEY - essas vivem no
+# aqui e a service_role key ou a ANTHROPIC_API_KEY - essas vivem no
 # servidor, nas edge functions.
 # ---------------------------------------------------------------------
 FROM node:24-alpine AS build

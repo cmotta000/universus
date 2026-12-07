@@ -75,9 +75,9 @@ else
   else ok "bundle sem service_role"; fi
   # Valores de chave, nao o nome: o supabase-js tem a string literal
   # `sb_secret_` (checagem de prefixo) no proprio codigo.
-  if grep -qE 'sb_secret_[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{35}' <<<"$bundle"; then
-    falha "bundle sem chave secreta" "chave sb_secret_/Google (Gemini) no JS"
-  else ok "bundle sem chave secreta (sb_secret_..., AIza... do Gemini)"; fi
+  if grep -qE 'sb_secret_[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{20,}' <<<"$bundle"; then
+    falha "bundle sem chave secreta" "chave sb_secret_/Anthropic (sk-ant-) no JS"
+  else ok "bundle sem chave secreta (sb_secret_..., sk-ant-... da Anthropic)"; fi
   # ADR 0009: a API e o proprio dominio (Caddy -> kong).
   if grep -qF "$URL" <<<"$bundle"; then ok "bundle aponta para a API em $URL"
   elif grep -qE 'https://[a-z0-9]+\.supabase\.co' <<<"$bundle"; then falha "bundle aponta para a API em $URL" "ainda aponta para o Supabase em nuvem (Variables VITE_* do GitHub)"

@@ -7,8 +7,9 @@
 // do fetch, e o professor nao saberia que o problema foi o tamanho do
 // PDF - justamente a unica coisa que ele consegue resolver sozinho.
 //
-// A chamada ao Gemini (_shared/gemini.ts) usa AbortSignal.timeout, que
-// aborta com um DOMException de nome "TimeoutError". A checagem e por
+// A chamada ao Claude (_shared/claude.ts) converte o timeout do SDK num
+// erro de nome "TimeoutError" (o mesmo nome do DOMException que um
+// AbortSignal.timeout geraria). A checagem e por
 // nome, e nao por classe, para cobrir tambem o "AbortError" de um abort
 // manual e qualquer variacao futura que contenha "Timeout".
 //

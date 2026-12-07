@@ -484,10 +484,10 @@ def testar() -> bool:
                              corpo={"questoes": [{"pergunta": "Quanto e 2+2?",
                                                   "alternativas": ["3", "4", "5", "6"]}]})
             texto = corpo.decode("utf-8", "replace")
-            sem_chave = "GEMINI_API_KEY" in texto
+            sem_chave = "ANTHROPIC_API_KEY" in texto
             executou = st == 200 or sem_chave
             checa("functions/executa", executou,
-                  "sem GEMINI_API_KEY (ok, IA desligada)" if sem_chave else f"HTTP {st} {texto[:60]}")
+                  "sem ANTHROPIC_API_KEY (ok, IA desligada)" if sem_chave else f"HTTP {st} {texto[:60]}")
 
         # realtime: o handshake WebSocket atravessa o Kong (101 = aceito)
         st = websocket_status(f"/realtime/v1/websocket?apikey={anon}&vsn=1.0.0")
