@@ -1,22 +1,9 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import { CHAVE_RETORNO_LOGIN, obterDestinoSeguro } from "../lib/retornoLogin";
 import LogoUniversus from "../components/LogoUniversus";
 import "../styles/auth.css";
-
-const CHAVE_RETORNO = "universus_retorno_login";
-
-function obterDestinoSeguro(destino) {
-  if (
-    typeof destino === "string" &&
-    destino.startsWith("/dashboard/") &&
-    !destino.startsWith("//")
-  ) {
-    return destino;
-  }
-
-  return "/dashboard";
-}
 
 function AuthCallback() {
   const navigate = useNavigate();
@@ -34,7 +21,7 @@ function AuthCallback() {
         if (error) throw error;
 
         if (!session) {
-          sessionStorage.removeItem(CHAVE_RETORNO);
+          sessionStorage.removeItem(CHAVE_RETORNO_LOGIN);
 
           if (ativo) {
             navigate("/", { replace: true });
@@ -44,10 +31,10 @@ function AuthCallback() {
         }
 
         const destino = obterDestinoSeguro(
-          sessionStorage.getItem(CHAVE_RETORNO)
+          sessionStorage.getItem(CHAVE_RETORNO_LOGIN)
         );
 
-        sessionStorage.removeItem(CHAVE_RETORNO);
+        sessionStorage.removeItem(CHAVE_RETORNO_LOGIN);
 
         if (ativo) {
           navigate(destino, { replace: true });
@@ -55,7 +42,7 @@ function AuthCallback() {
       } catch (err) {
         console.error("Erro ao finalizar autenticação:", err);
 
-        sessionStorage.removeItem(CHAVE_RETORNO);
+        sessionStorage.removeItem(CHAVE_RETORNO_LOGIN);
 
         if (ativo) {
           navigate("/", { replace: true });

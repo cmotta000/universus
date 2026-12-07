@@ -6,6 +6,7 @@ import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
+import { CHAVE_RETORNO_LOGIN } from "../lib/retornoLogin";
 
 import "../styles/layout.css";
 import "../styles/forms.css";
@@ -20,15 +21,22 @@ function Layout() {
   const [rotaMenu, setRotaMenu] = useState(null);
   const sidebarAberta = rotaMenu === location.pathname;
 
-  // Sem sessão não existe dado nenhum para mostrar: volta para o login.
+  // Sem sessão não existe dado nenhum para mostrar: volta para o login,
+  // guardando a rota original (ex.: link do QR Code) para retornar depois.
   useEffect(() => {
     if (!carregando && !usuario) {
-      navigate("/", { replace: true });
+      const destino = `${location.pathname}${location.search ?? ""}${location.hash ?? ""}`;
+      if (destino && destino !== "/dashboard") {
+        sessionStorage.setItem(CHAVE_RETORNO_LOGIN, destino);
+      }
+      navigate("/", { state: { from: location }, replace: true });
     }
-  }, [carregando, usuario, navigate]);
+  }, [carregando, usuario, navigate, location]);
 
   async function handleLogout() {
     try {
+      sessionStorage.removeItem(CHAVE_RETORNO_LOGIN);
+
       const { error } = await supabase.auth.signOut();
 
       if (error) throw error;
