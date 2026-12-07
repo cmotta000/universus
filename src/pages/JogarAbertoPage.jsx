@@ -892,7 +892,7 @@ function JogarAbertoPage() {
       {finalizado && (
         <div className="row justify-content-center">
           <div className="col-lg-8">
-            <div className="partida-painel-forte p-5 text-center">
+            <div className="partida-painel-forte p-3 p-sm-4 p-md-5 text-center">
               <div style={{ fontSize: "3.5rem", lineHeight: 1 }} aria-hidden="true">
                 🎉
               </div>
@@ -908,35 +908,30 @@ function JogarAbertoPage() {
                 {rotuloTema(sala?.categoria, sala?.subcategoria)}
               </p>
 
-              <div className="row g-3 text-center mb-4">
-                <div className="col-4">
-                  <div className="partida-painel p-3">
-                    <div className="partida-numerao" style={{ color: "#7C3AED" }}>
-                      {jogador?.pontos ?? 0}
-                    </div>
-
-                    <p className="text-light small mb-0 mt-2">pontos</p>
+              {/* O numero acompanha a largura do quadro (container query em
+                  quizAberto.css): com fonte fixa, "10/10" e "🔥 12" vazavam
+                  para o quadro vizinho no celular e com a barra lateral. */}
+              <div className="aberto-resultado-stats mb-4">
+                <div className="partida-painel aberto-resultado-stat">
+                  <div className="aberto-resultado-numero" style={{ color: "#7C3AED" }}>
+                    {jogador?.pontos ?? 0}
                   </div>
+                  <p className="text-light small mb-0">pontos</p>
                 </div>
 
-                <div className="col-4">
-                  <div className="partida-painel p-3">
-                    <div className="partida-numerao" style={{ color: "#10B981" }}>
-                      {jogador?.acertos ?? 0}/{total}
-                    </div>
-
-                    <p className="text-light small mb-0 mt-2">acertos</p>
+                <div className="partida-painel aberto-resultado-stat">
+                  <div className="aberto-resultado-numero" style={{ color: "#10B981" }}>
+                    {jogador?.acertos ?? 0}/{total}
                   </div>
+                  <p className="text-light small mb-0">acertos</p>
                 </div>
 
-                <div className="col-4">
-                  <div className="partida-painel p-3">
-                    <div className="partida-numerao" style={{ color: "#F59E0B" }}>
-                      🔥 {jogador?.melhor_streak ?? 0}
-                    </div>
-
-                    <p className="text-light small mb-0 mt-2">melhor sequência</p>
+                <div className="partida-painel aberto-resultado-stat">
+                  <div className="aberto-resultado-numero" style={{ color: "#F59E0B" }}>
+                    <span className="aberto-resultado-emoji" aria-hidden="true">🔥</span>
+                    {jogador?.melhor_streak ?? 0}
                   </div>
+                  <p className="text-light small mb-0">melhor sequência</p>
                 </div>
               </div>
 
