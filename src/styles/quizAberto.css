@@ -161,3 +161,53 @@
         transform: none;
     }
 }
+
+/* ---------- Resultado final do aluno (JogarAbertoPage) ----------
+   Tres quadros lado a lado; o numero escala com a largura do quadro
+   e nunca passa dele. Em tela muito estreita viram uma coluna. */
+.aberto-resultado-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.aberto-resultado-stat {
+    container-type: inline-size;
+    min-width: 0;
+    padding: 0.9rem 0.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+}
+
+.aberto-resultado-numero {
+    font-size: clamp(1.25rem, 24cqi, 3rem);
+    font-weight: 900;
+    line-height: 1.05;
+    letter-spacing: -0.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.aberto-resultado-emoji {
+    font-size: 0.7em;
+    margin-right: 0.15em;
+    vertical-align: 0.1em;
+}
+
+.aberto-resultado-stat p {
+    font-size: clamp(0.7rem, 13cqi, 0.875rem);
+    line-height: 1.2;
+    overflow-wrap: break-word;
+}
+
+@media (max-width: 340px) {
+    .aberto-resultado-stats {
+        grid-template-columns: 1fr;
+    }
+}
