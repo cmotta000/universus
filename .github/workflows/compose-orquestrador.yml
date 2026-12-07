@@ -243,6 +243,13 @@ jobs:
       VPS: ${{ vars.VPS_USER }}@${{ vars.VPS_HOST }}
       DOMINIO: ${{ vars.DOMINIO }}
       TAG: sha-${{ github.sha }}
+      # Opcoes de toda chamada ssh deste job. Em 2026-12-07 a entrega do
+      # PR #126 morreu com "connect to host ... port 22: Connection timed
+      # out": a conexao nem chegou ao sshd da VPS (nada no journal nem no
+      # UFW), entao a perda foi na rede entre o runner e o provedor.
+      # ConnectionAttempts repete a conexao; ServerAlive derruba sessao
+      # travada em vez de esperar os 20 min do job.
+      SSH_OPCOES: -o BatchMode=yes -o ConnectTimeout=30 -o ConnectionAttempts=3 -o ServerAliveInterval=30 -o ServerAliveCountMax=6
     steps:
       - uses: actions/checkout@v4
       - name: Chave SSH
@@ -257,6 +264,22 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Espera o SSH da VPS responder
+        # So testa a conexao (comando `true`), sem mexer em nada: repetir
+        # aqui e seguro. Os passos seguintes nao sao repetidos de proposito
+        # (um deploy interrompido no meio nao e idempotente).
+        run: |
+          for tentativa in 1 2 3 4 5 6; do
+            if ssh -i ~/.ssh/deploy $SSH_OPCOES "$VPS" true; then
+              echo "SSH ok na tentativa $tentativa"
+              exit 0
+            fi
+            espera=$((tentativa * 20))
+            echo "::warning::SSH da VPS nao respondeu (tentativa $tentativa/6); nova tentativa em ${espera}s"
+            sleep "$espera"
+          done
+          echo "::error title=VPS inacessivel::O SSH nao respondeu em 6 tentativas. Nada foi alterado na VPS. Rode de novo a execucao do commit MAIS RECENTE da main (rodar uma antiga volta o front de versao)."
+          exit 1
       - name: Copia a stack deste commit (sem codigo-fonte do front)
         run: |
           git archive --format=tar HEAD \
@@ -264,14 +287,14 @@ jobs:
               docker/kong.yml docker/kong-entrypoint.sh docker/caddy docker/scripts docker/backup \
               supabase/migrations supabase/functions \
               scripts/deploy-vps.sh scripts/smoke-vps.sh scripts/migrar-dados-nuvem.sh \
-            | ssh -i ~/.ssh/deploy -o BatchMode=yes "$VPS" \
+            | ssh -i ~/.ssh/deploy $SSH_OPCOES "$VPS" \
                 'mkdir -p ~/universus/supabase/migrations ~/universus/supabase/functions && find ~/universus/supabase/migrations ~/universus/supabase/functions -mindepth 1 -delete && tar -x -C ~/universus'
           # Esvazia as pastas em vez de apagar: supabase/functions e montada
           # no container functions; com rm -rf o container ficava preso a
           # pasta antiga (vazia) e as Edge Functions davam 503 (2026-12-06).
       - name: Backup, migrations, stack e smoke
         run: |
-          ssh -i ~/.ssh/deploy -o BatchMode=yes "$VPS" \
+          ssh -i ~/.ssh/deploy $SSH_OPCOES "$VPS" \
             "cd ~/universus && chmod +x scripts/*.sh docker/scripts/*.sh && UNIVERSUS_TAG='$TAG' BACKUP_CONFIG=/etc/universus/backup.env scripts/deploy-vps.sh"
       - name: Resumo
         run: |
