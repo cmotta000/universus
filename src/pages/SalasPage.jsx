@@ -347,7 +347,7 @@ function SalasPage() {
         <h2 className="h4 mb-1">Quizzes no ar</h2>
 
         <p className="text-light small mb-3">
-          Publicados para os alunos jogarem no próprio ritmo até o prazo acabar.
+          Quizzes publicados para os alunos acessarem e responderem no próprio ritmo, respeitando o período de disponibilidade.
         </p>
 
         {erroAbertos && (
@@ -564,11 +564,10 @@ function SalasPage() {
       )}
 
       {/* ---------------- MEUS QUIZZES ---------------- */}
-      <h2 className="h4 mb-1">Meus quizzes</h2>
+      <h2 className="h4 mb-1">Quizzes disponíveis para publicação</h2>
 
       <p className="text-light small mb-3">
-        Todo quiz publicado fica dentro de uma turma — é o que mantém os
-        resultados separados e dá ao aluno um lugar com todos os seus quizzes.
+        Selecione um quiz criado por você ou compartilhado com você e publique-o para uma das suas turmas.
       </p>
 
       <div className="partida-painel p-3 mb-4">
@@ -915,10 +914,13 @@ function CartaoQrCode({ codigo, link, copiado, aoCopiar, chavePrefixo }) {
     if (!svg) return;
 
     const xml = new XMLSerializer().serializeToString(svg);
-    const svgBlob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+    const svgBlob = new Blob([xml], {
+      type: "image/svg+xml;charset=utf-8",
+    });
     const urlObjeto = URL.createObjectURL(svgBlob);
 
     const imagem = new Image();
+
     imagem.onload = () => {
       const tamanho = 600;
       const canvas = document.createElement("canvas");
@@ -937,6 +939,7 @@ function CartaoQrCode({ codigo, link, copiado, aoCopiar, chavePrefixo }) {
       linkDownload.href = canvas.toDataURL("image/png");
       linkDownload.click();
     };
+
     imagem.src = urlObjeto;
   }
 
@@ -945,13 +948,14 @@ function CartaoQrCode({ codigo, link, copiado, aoCopiar, chavePrefixo }) {
 
   return (
     <div
-      className="mt-3 p-3 d-flex flex-wrap align-items-center gap-4"
+      className="mt-3 p-4 d-flex flex-column align-items-center text-center gap-4 w-100"
       style={{
         background: "rgba(255, 255, 255, 0.04)",
         border: "1px solid rgba(255, 255, 255, 0.10)",
         borderRadius: "16px",
       }}
     >
+      {/* QR Code centralizado */}
       <div
         ref={containerRef}
         className="p-3 text-center"
@@ -959,32 +963,51 @@ function CartaoQrCode({ codigo, link, copiado, aoCopiar, chavePrefixo }) {
           background: "#fff",
           borderRadius: "14px",
           width: "fit-content",
+          maxWidth: "100%",
+          marginLeft: "auto",
+          marginRight: "auto",
         }}
       >
         <QRCodeSVG
           value={link}
-          size={190}
+          size={320}
           level="H"
           includeMargin
+          style={{
+            display: "block",
+            maxWidth: "100%",
+            height: "auto",
+          }}
         />
 
-        <p className="text-dark small fw-bold mb-0 mt-2">
+        <p className="text-dark fw-bold mb-0 mt-3">
           Escaneie para entrar no quiz
         </p>
 
-        <p className="text-dark small mb-0">
+        <p className="text-dark mb-0">
           Código: <strong>{codigo}</strong>
         </p>
       </div>
 
-      <div className="d-flex flex-column gap-2 flex-grow-1" style={{ minWidth: "220px" }}>
+      {/* Informações e botões centralizados */}
+      <div
+        className="d-flex flex-column align-items-center text-center gap-2 w-100"
+        style={{ minWidth: 0 }}
+      >
         <p className="text-light small mb-1">
-          Os alunos entram direto em <strong>universusapp.com.br</strong> ao apontar a câmera para o QR Code:
+          Os alunos entram direto em{" "}
+          <strong>universusapp.com.br</strong> ao apontar a câmera para o QR
+          Code:
         </p>
 
-        <p className="aberto-link mb-2">{link}</p>
+        <p
+          className="aberto-link mb-2"
+          style={{ overflowWrap: "anywhere" }}
+        >
+          {link}
+        </p>
 
-        <div className="d-flex flex-wrap gap-2">
+        <div className="d-flex flex-wrap justify-content-center gap-2">
           <button
             type="button"
             className="btn-universus btn-universus-primary btn-universus-sm"
