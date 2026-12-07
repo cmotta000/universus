@@ -506,6 +506,7 @@ function JogarAbertoPage() {
   }));
 
   const perdeuOTempo = vencidaNaAbertura && !resultado;
+  const questaoPulada = Boolean(resultado?.pulou || escolhida === "questao-pulada");
 
   // Depois de um F5 o estado local zera; o que o banco guardou vale se a
   // pergunta na tela for a mesma em que as cartas foram usadas.
@@ -674,8 +675,8 @@ function JogarAbertoPage() {
             </div>
 
             <div className="partida-painel-forte p-4 mb-4">
-              <div className="d-flex align-items-center gap-3">
-                <div className="flex-grow-1">
+              <div className="d-flex flex-wrap align-items-center gap-3">
+                <div className="flex-grow-1" style={{ minWidth: "160px" }}>
                   <BarraTempo
                     key={pergunta.pergunta_id}
                     iniciadaEm={pergunta.iniciada_em}
@@ -692,15 +693,7 @@ function JogarAbertoPage() {
                   type="button"
                   onClick={ativarCongelamento}
                   disabled={poderUsado || congelando || Boolean(escolhida) || ocupado || perdeuOTempo}
-                  className="btn btn-sm d-flex align-items-center justify-content-center"
-                  style={{
-                    backgroundColor: poderUsado ? "transparent" : "#3B82F6",
-                    color: poderUsado ? "#6B7280" : "#FFF",
-                    border: poderUsado ? "1px solid #4B5563" : "none",
-                    fontWeight: "bold",
-                    minWidth: "120px",
-                    height: "38px"
-                  }}
+                  className="partida-ajuda-botao partida-ajuda-congelar"
                 >
                   {congelando ? "⏳..." : poderUsado ? "❄️ Usado" : "❄️ Congelar"}
                 </button>
@@ -808,7 +801,11 @@ function JogarAbertoPage() {
                 className="partida-painel p-4 mt-4 partida-pontos-ganhos"
                 style={{
                   border: `1px solid ${
-                    resultado.correta ? "rgba(16,185,129,.5)" : "rgba(239,68,68,.4)"
+                    resultado.correta
+                      ? "rgba(16,185,129,.5)"
+                      : questaoPulada
+                        ? "rgba(245,158,11,.5)"
+                        : "rgba(239,68,68,.4)"
                   }`,
                 }}
               >
@@ -819,7 +816,9 @@ function JogarAbertoPage() {
                         ? "🎯 Acertou!"
                         : escolhida === "tempo-esgotado"
                           ? "⏰ Tempo esgotado"
-                          : "❌ Não foi dessa vez"}
+                          : questaoPulada
+                            ? "⏭️ Vamos para a próxima!"
+                            : "❌ Não foi dessa vez"}
                     </h3>
 
                     {resultado.correta && (
@@ -860,12 +859,12 @@ function JogarAbertoPage() {
 
             {/* Ações secundárias quando a pergunta está aberta */}
             {!resultado && (
-              <div className="d-flex justify-content-between align-items-center mt-4">
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4">
                 <div>
                   {!perdeuOTempo && !jogador?.pulo_usado && (
                     <button
                       type="button"
-                      className="btn btn-sm btn-warning text-dark fw-bold"
+                      className="partida-ajuda-botao partida-ajuda-pular"
                       disabled={ocupado}
                       onClick={pular}
                     >

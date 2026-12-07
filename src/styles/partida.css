@@ -274,11 +274,13 @@
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
 }
 
-/* ---------- Cartas de ajuda (Show do Milhão) ---------- */
+/* ---------- Cartas e ajudas da partida (Show do Milhão) ---------- */
 
+.partida-ajuda-botao,
 .partida-cartas-botao {
     min-width: 130px;
     height: 44px;
+    padding: 0 18px;
     border: 1px solid rgba(246, 194, 62, 0.4);
     border-radius: var(--radius-md, 12px);
     background: linear-gradient(135deg, rgba(246, 194, 62, 0.2), rgba(124, 58, 237, 0.3));
@@ -289,21 +291,46 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
+    white-space: nowrap;
     cursor: pointer;
     box-shadow: 0 4px 14px rgba(246, 194, 62, 0.2);
     transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
 
+.partida-ajuda-botao:hover:not(:disabled),
 .partida-cartas-botao:hover:not(:disabled) {
     transform: translateY(-2px);
     box-shadow: 0 8px 22px rgba(246, 194, 62, 0.35);
     filter: brightness(1.1);
 }
 
+.partida-ajuda-botao:disabled,
 .partida-cartas-botao:disabled {
     opacity: 0.45;
     cursor: not-allowed;
     transform: none;
+}
+
+.partida-ajuda-congelar {
+    border-color: rgba(56, 189, 248, 0.45);
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(59, 130, 246, 0.32));
+    color: #BAE6FD;
+    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.2);
+}
+
+.partida-ajuda-congelar:hover:not(:disabled) {
+    box-shadow: 0 8px 22px rgba(56, 189, 248, 0.36);
+}
+
+.partida-ajuda-pular {
+    border-color: rgba(251, 191, 36, 0.45);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(234, 88, 12, 0.28));
+    color: #FDE68A;
+    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.2);
+}
+
+.partida-ajuda-pular:hover:not(:disabled) {
+    box-shadow: 0 8px 22px rgba(245, 158, 11, 0.36);
 }
 
 .partida-carta {
