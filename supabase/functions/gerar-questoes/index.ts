@@ -1,8 +1,8 @@
 // supabase/functions/gerar-questoes/index.ts
 //
 // Recebe um PDF (base64) e devolve questões de múltipla escolha geradas pela
-// API do Gemini. A chave fica como secret no Supabase, nunca no front-end:
-//   supabase secrets set GEMINI_API_KEY=...
+// IA (Claude por padrao; ver _shared/ia.ts). A chave fica como secret no Supabase, nunca no front-end:
+//   ANTHROPIC_API_KEY=... (ver _shared/claude.ts)
 
 import {
   CAMPO_DIFICULDADE,
@@ -12,7 +12,7 @@ import {
   normalizarSubcategoria,
   RUBRICA,
 } from "../_shared/dificuldade.ts";
-import { gerarJson, RecusaGemini } from "../_shared/gemini.ts";
+import { chaveIA, ehRecusa, gerarJson } from "../_shared/ia.ts";
 import { ehTimeout } from "../_shared/tempo.ts";
 
 const CORS = {
@@ -32,7 +32,7 @@ const MAX_BYTES = 10 * 1024 * 1024; // 10 MB de PDF
 // resposta - e o professor via so "a operacao passou do tempo limite",
 // sem saber se foi o PDF, a rede ou a chave. Com os 90 s aqui, a funcao
 // ainda tem 30 s de folga para responder com uma explicacao de verdade.
-// Sem retry automatico (ver _shared/gemini.ts): 429 e 5xx chegam na hora
+// Sem retry automatico (ver _shared/claude.ts): 429 e 5xx chegam na hora
 // ao professor, em vez de ele esperar varias tentativas pela mesma
 // noticia.
 const TEMPO_LIMITE_MS = 90_000;
@@ -103,14 +103,13 @@ Deno.serve(async (req) => {
     return json({ erro: "Método não permitido." }, 405);
   }
 
-  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  const credencial = chaveIA();
 
-  if (!apiKey) {
-    return json(
-      { erro: "GEMINI_API_KEY não configurada no projeto Supabase." },
-      500,
-    );
+  if ("erro" in credencial) {
+    return json({ erro: credencial.erro }, 500);
   }
+
+  const apiKey = credencial.chave;
 
   let corpo;
 
@@ -224,7 +223,7 @@ Deno.serve(async (req) => {
   } catch (err) {
     console.error("Erro ao gerar questões:", err);
 
-    if (err instanceof RecusaGemini) {
+    if (ehRecusa(err)) {
       return json(
         { erro: "O conteúdo do PDF não pôde ser processado." },
         422,

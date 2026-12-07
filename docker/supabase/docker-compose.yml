@@ -152,7 +152,7 @@ services:
       dockerfile: docker/supabase/edge/Dockerfile
     env_file:
       - config/env/edge_runtime.env
-      # Opcional: GEMINI_API_KEY=... para as functions de IA funcionarem.
+      # Opcional: ANTHROPIC_API_KEY=... para as functions de IA funcionarem.
       - path: config/env/segredos.env
         required: false
     depends_on:

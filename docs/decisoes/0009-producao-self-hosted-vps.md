@@ -35,7 +35,7 @@ Proposto (2026-12-05). Substitui a [ADR 0008](0008-deploy-vps.md).
    | `proxy` (Caddy 2.11) | HTTPS Let's Encrypt, HTTP → HTTPS, HSTS | 80/443 |
    | `web` | Front (`universus-web-producao:sha-<commit>`), read-only | só na rede interna |
    | `kong` | Gateway com `key-auth` e ACL (`docker/kong.yml`) | 127.0.0.1:54321 |
-   | `auth` `rest` `realtime` `storage` `functions` | Supabase self-hosted (Gemini na `functions`) | rede interna |
+   | `auth` `rest` `realtime` `storage` `functions` | Supabase self-hosted (IA/Claude na `functions`) | rede interna |
    | `db` + `migrate` | Postgres 17 com volume e migrations pendentes | rede interna |
    | `meta` `studio` (perfil `tools`) | Administração | 127.0.0.1:54323, por túnel SSH |
    | `inbucket` | SMTP de captura até haver SMTP real | 127.0.0.1:54324 |
@@ -53,7 +53,7 @@ Proposto (2026-12-05). Substitui a [ADR 0008](0008-deploy-vps.md).
    `.env.docker` com `chmod 600`. Ele contém JWT_SECRET, ANON_KEY,
    SERVICE_ROLE_KEY, POSTGRES_PASSWORD, SECRET_KEY_BASE,
    PG_META_CRYPTO_KEY e a chave AES do Realtime, nenhuma delas chave de
-   demonstração. GEMINI_API_KEY, Google OAuth e SMTP são preenchidos à
+   demonstração. ANTHROPIC_API_KEY, Google OAuth e SMTP são preenchidos à
    mão nesse arquivo. A única coisa que sai da VPS é a ANON_KEY (pública),
    que vai para a Variable `VITE_SUPABASE_ANON_KEY`:
    `setup-env.py --mostrar-anon`.
@@ -104,7 +104,7 @@ Proposto (2026-12-05). Substitui a [ADR 0008](0008-deploy-vps.md).
 3. **Na VPS**, em `~/universus`, com o primeiro `git archive` copiado ou um
    clone:
    - `python3 docker/scripts/setup-env.py --dominio <dominio>`;
-   - preencher GEMINI_API_KEY (e, quando houver, SMTP/Google) no
+   - preencher ANTHROPIC_API_KEY (e, quando houver, SMTP/Google) no
      `.env.docker`.
 4. **GitHub:**
    - Variables `VITE_SUPABASE_URL=https://<dominio>`,

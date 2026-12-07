@@ -151,7 +151,7 @@ def main():
                 raise RuntimeError(f"{function} preflight lacks CORS headers")
             status, raw, _ = request(url, "POST", sessions[0], {})
             expect(status, {400, 500}, f"{function} invalid input")
-            if status == 500 and "GEMINI_API_KEY" not in json.loads(raw).get("erro", ""):
+            if status == 500 and "ANTHROPIC_API_KEY" not in json.loads(raw).get("erro", ""):
                 raise RuntimeError(f"{function} returned an unexpected configuration error")
         print("PASS Edge Functions JWT, CORS and safe invalid input (no paid API calls)")
     finally:

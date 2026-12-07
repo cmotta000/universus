@@ -184,6 +184,10 @@ retentado — o que é melhor: você recebe a notícia em 2 segundos em vez de e
 
 ### 4.3 A migração para a Anthropic existe no git, mas nunca foi publicada
 
+> **Atualização 2026-12-07:** a IA das duas funções passou a ser o **Claude
+> Haiku 5.5** (API da Anthropic, `_shared/claude.ts`, variável
+> `ANTHROPIC_API_KEY`). O histórico abaixo fica como registro.
+
 > **Atualização 2026-11-09 — decidido: o projeto fica no Gemini.** O código
 > das duas funções voltou para a API do Google Gemini (`_shared/gemini.ts`,
 > modelo `gemini-3.6-flash`, secret `GEMINI_API_KEY`, que já existe). Os campos
