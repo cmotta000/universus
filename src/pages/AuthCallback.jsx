@@ -2,11 +2,14 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { CHAVE_RETORNO_LOGIN, obterDestinoSeguro } from "../lib/retornoLogin";
+import { aplicarTipoCadastroPendente } from "../lib/papelCadastro";
+import { usePerfil } from "../hooks/usePerfil";
 import LogoUniversus from "../components/LogoUniversus";
 import "../styles/auth.css";
 
 function AuthCallback() {
   const navigate = useNavigate();
+  const { carregarPerfilDe } = usePerfil();
 
   useEffect(() => {
     let ativo = true;
@@ -28,6 +31,12 @@ function AuthCallback() {
           }
 
           return;
+        }
+
+        // Cadastro pelo Google: aplica o tipo escolhido (professor/aluno)
+        // e recarrega o perfil, que o login ja tinha lido como aluno.
+        if (await aplicarTipoCadastroPendente()) {
+          await carregarPerfilDe(session.user);
         }
 
         const destino = obterDestinoSeguro(
@@ -55,7 +64,7 @@ function AuthCallback() {
     return () => {
       ativo = false;
     };
-  }, [navigate]);
+  }, [navigate, carregarPerfilDe]);
 
   return (
     <div className="auth-page">

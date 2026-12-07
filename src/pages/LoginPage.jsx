@@ -7,6 +7,7 @@ import {
   caminhoDaLocalizacao,
   obterDestinoSeguro,
 } from "../lib/retornoLogin";
+import { descartarTipoCadastro } from "../lib/papelCadastro";
 import LogoUniversus from "../components/LogoUniversus";
 import "../styles/auth.css";
 
@@ -69,6 +70,7 @@ function LoginPage() {
       setErro("");
 
       sessionStorage.setItem(CHAVE_RETORNO_LOGIN, destino);
+      descartarTipoCadastro();
 
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",

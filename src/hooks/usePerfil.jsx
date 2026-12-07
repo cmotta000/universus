@@ -145,9 +145,13 @@ export function PerfilProvider({ children }) {
       carregando,
       erro,
       recarregar,
+      // Estavel (sem dependencias): recarrega o perfil de um usuario
+      // especifico. O /auth/callback usa logo depois de corrigir o papel,
+      // quando o `usuario` do estado ainda pode nao ter chegado.
+      carregarPerfilDe: carregarPerfil,
       setPerfil,
     }),
-    [usuario, perfil, carregando, erro, recarregar]
+    [usuario, perfil, carregando, erro, recarregar, carregarPerfil]
   );
 
   return (

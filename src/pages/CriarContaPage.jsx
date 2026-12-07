@@ -13,6 +13,7 @@ import {
   caminhoDaLocalizacao,
   obterDestinoSeguro,
 } from "../lib/retornoLogin";
+import { guardarTipoCadastro } from "../lib/papelCadastro";
 import LogoUniversus from "../components/LogoUniversus";
 import "../styles/auth.css";
 
@@ -92,6 +93,8 @@ function CriarContaPage() {
       setErro("");
 
       sessionStorage.setItem(CHAVE_RETORNO_LOGIN, destino);
+      // O Google nao leva o tipo escolhido: o callback aplica na volta.
+      guardarTipoCadastro(tipo);
 
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
