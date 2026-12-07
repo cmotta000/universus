@@ -65,7 +65,7 @@ describe("PainelChanceAcerto", () => {
 
   it("v2 experimental aparece com selo em validacao", () => {
     render(<SeloOrigem origem="v2-experimental" />);
-    expect(screen.getByText(/modelo v2 \(em validação\)/)).toBeTruthy();
+    expect(screen.getByText(/modelo de ML \(em validação\)/)).toBeTruthy();
   });
 
   it("destaca diferenca grande entre previsto e real", () => {
