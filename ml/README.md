@@ -180,3 +180,38 @@ python -I ml/preparar_dataset_publico.py; python -I ml/comparar_modelos.py; pyth
 - A ordem influencia a chance de acerto (cansaço, aquecimento, reforço); por isso o modelo fica em sombra antes de ordenar.
 - O modelo muda só a ordem das perguntas, não quais perguntas o aluno recebe.
 - Sem dificuldade declarada, toda pergunta do público parte de "Médio", o que tira da v1 uma das suas bases.
+
+## 8. Modelo v3: Elo + recência + tópico (migration `20261208120000`)
+
+A v3 mantém as 6 features da v2 e soma três. Todas são calculadas na foto do início da tentativa, como as outras:
+
+| Feature | O que mede | Estado no banco |
+| --- | --- | --- |
+| `elo` | θ do aluno − β da pergunta (Elo/Rasch online, passo `K = 0,4 / (1 + 0,2·n)`; β começa no rótulo) | `aluno_modelo.elo_theta`, `perguntas.elo_beta` |
+| `recencia` | logit da média móvel exponencial dos acertos do aluno (α = 0,3); sem resposta, a média da turma | `aluno_modelo.recencia` |
+| `facilidade_topico` | logit do acerto de todos no tópico, suavizado para 0,5 (k = 5) | `topico_estatistica` |
+
+- **Onde atualiza:** `private.gravar_resposta` chama `private.atualizar_estado_v3` em toda resposta válida (pulo não conta). Se ela falhar, vira WARNING e o jogo segue. A migration refaz o estado a partir do histórico, na ordem do replay.
+- **Onde lê:** `private.prever_ml` escolhe a conta pelo modelo: coeficientes com `w.elo` usam `prever_acerto_v3`; os outros seguem em `prever_acerto` (v2), sem mudança. A sombra e a prévia da chance passam por ela.
+- **Paridade:** `ml/tests/paridade.py` confere v1, v2 e v3 contra o banco (tolerância 1e-6), e o snapshot da sombra com um modelo v3.
+- **Parâmetros:** escolhidos em `ml/experimento_features.py`, numa fatia de validação separada do teste. O relatório sai em `ml/saida/modelo_v3_publico.md`.
+
+```bash
+python -I ml/experimento_features.py                                    # escolhe ELO_A/ELO_B/alfa e compara v2 x v3
+python -I ml/treinar_modelo_ordem.py --csv docs/adr/005-dados-teste/dados  # treina a v3 (padrão); --modelo v2 treina a antiga
+python -I ml/treinar_modelo_ordem.py --csv <export>.csv --fonte db        # export do banco
+```
+
+### Resultados no ASSISTments (teste = últimas 30% tentativas, 38.300 respostas, 882 alunos)
+
+| Modelo | AUC | Brier | Log loss |
+| --- | --- | --- | --- |
+| v1 | 0,6452 | 0,2137 | 0,6170 |
+| v2 (6 features) | 0,7228 | 0,1881 | 0,5584 |
+| **v3 (9 features)** | **0,7347** | **0,1855** | **0,5518** |
+
+IC 95% de v3 − v2 (bootstrap de 500 reamostrando alunos): Brier [−0,0036; −0,0017], log loss [−0,0088; −0,0045]. O intervalo inteiro fica do lado do ganho. Por faixa de histórico, a v3 ganha em AUC em todas e em Brier em quase todas; a exceção é 6 a 20 respostas, onde perde por pouco (0,1932 contra 0,1920).
+
+No sintético (`docs/adr/005-dados-teste`), a v3 também ganha da v2 por pouco: AUC 0,7571 contra 0,7564, Brier 0,1865 contra 0,1871 e log loss 0,5501 contra 0,5523.
+
+**O que não muda:** a v3 também entra em sombra. A ordem que o aluno vê continua na v1, e a promoção segue os critérios da ADR 0005.

@@ -200,6 +200,24 @@ Reavaliar quando houver dados reais: se, no `--db`, um modelo de árvores ganhar
 7. **Primeiro treino real** quando houver ≥ 500 respostas válidas (consulta em `ml/README.md`, passo 1). Depois disso, **retreinar todo mês** com `python -I ml/treinar_modelo_ordem.py --db`. Se o corte temporal confirmar o ganho, publicar a nova versão em sombra. Na mesma rodada, refazer a comparação com Random Forest acima.
 8. **Promover** quando os critérios acima forem atingidos: uma nova migration faz `private.candidatos_ordem` ordenar por `p_ml`, com `modo = 'ativo'` e a v1 como fallback se o modelo falhar. Registrar a promoção nesta ADR.
 
+## v3 — Elo, recência e tópico (2026-12-07, em sombra)
+
+**Decisão:** somar três features à regressão logística da v2:
+- `elo`: θ do aluno − β da pergunta, com Elo online;
+- `recencia`: média móvel exponencial dos acertos;
+- `facilidade_topico`: acerto de todos no tópico.
+
+O modelo continua uma regressão logística com coeficientes em `public.modelo_ordem`. O estado novo é mantido por `private.gravar_resposta` (migration `20261208120000`). Nenhuma assinatura usada pelo front muda. A v2 continua funcionando para coeficientes sem `w.elo`.
+
+**Evidência:** no ASSISTments, com os parâmetros escolhidos numa fatia de validação separada do teste, a v3 passa a v2:
+- AUC: 0,7347 contra 0,7228;
+- Brier: 0,1855 contra 0,1881;
+- log loss: 0,5518 contra 0,5584.
+
+O IC 95% (bootstrap por aluno) não cruza o zero. Detalhes em `ml/README.md`, seção 8.
+
+**Limite:** com 106 respostas reais, ainda não dá para medir no Universus. A v3 entra em sombra no lugar da v2 e segue os mesmos critérios de promoção.
+
 ## Links relacionados
 
 - [ADR 0001](0001-dificuldade-sem-machine-learning.md), [ADR 0004](0004-remover-modo-ao-vivo.md)
