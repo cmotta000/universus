@@ -3,7 +3,7 @@
 # main/index.ts e o servico principal que a Supabase CLI usa: recebe a
 # requisicao do Kong, confere o JWT e despacha para a function certa,
 # lendo os caminhos de SUPABASE_INTERNAL_FUNCTIONS_CONFIG (relativos ao
-# WORKDIR). As chaves (GEMINI_API_KEY, JWT) entram pelo env do compose,
+# WORKDIR). As chaves (ANTHROPIC_API_KEY, JWT) entram pelo env do compose,
 # nunca na imagem.
 #
 # Build (contexto = raiz do repositorio):

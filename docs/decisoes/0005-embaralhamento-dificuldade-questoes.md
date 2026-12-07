@@ -15,7 +15,7 @@ Aprovado. Substitui parcialmente o ADR 0001 (apenas a parte "a ordem das pergunt
 
 ## Contexto
 
-O ADR 0001 deu a cada pergunta uma dificuldade (declarada pelo professor ou sugerida pelo Gemini no import de PDF) e uma dificuldade **observada** (taxa de erro). Mas a ordem em que as perguntas aparecem continua sendo a mesma para todos os alunos: a que o professor montou. Um aluno fraco em Geometria enfrenta a questão difícil logo de cara; um aluno forte perde tempo com as triviais primeiro.
+O ADR 0001 deu a cada pergunta uma dificuldade (declarada pelo professor ou sugerida pela IA no import de PDF) e uma dificuldade **observada** (taxa de erro). Mas a ordem em que as perguntas aparecem continua sendo a mesma para todos os alunos: a que o professor montou. Um aluno fraco em Geometria enfrenta a questão difícil logo de cara; um aluno forte perde tempo com as triviais primeiro.
 
 Como só existe o quiz aberto assíncrono (ADR 0004), cada aluno joga sozinho e no próprio ritmo. Isso permite personalizar a ordem sem quebrar nenhuma sincronização entre jogadores.
 

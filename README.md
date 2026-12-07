@@ -168,8 +168,8 @@ teste automatizado estão no
 | 3D / visual | Three.js, React Three Fiber, Drei |
 | Back-end | Supabase (Postgres, Auth, Storage, Edge Functions) |
 | Leitura de PDF | pdf.js (`pdfjs-dist`) |
-| Geração de questões | Edge Function `gerar-questoes` (API do Google Gemini) |
-| Classificação de questões | Edge Function `classificar-questoes` (API do Google Gemini) |
+| Geração de questões | Edge Function `gerar-questoes` (API da Anthropic (Claude Haiku 5.5)) |
+| Classificação de questões | Edge Function `classificar-questoes` (API da Anthropic (Claude Haiku 5.5)) |
 | Ambiente de desenvolvimento | Vite + Supabase CLI |
 | Lint | ESLint 10 |
 
@@ -262,8 +262,7 @@ npx supabase functions deploy gerar-questoes
 npx supabase functions deploy classificar-questoes
 ```
 
-As duas functions precisam da variável `GEMINI_API_KEY` — nos secrets do
-Supabase para o remoto, em `supabase/.env.local` para o ambiente local.
+As duas functions precisam da variável `ANTHROPIC_API_KEY` — no `.env.docker` da VPS em produção, em `supabase/.env.local` para o ambiente local.
 Detalhes em [docs/UPLOAD-PDF.md](docs/UPLOAD-PDF.md).
 
 ### Backend com Docker
@@ -300,7 +299,7 @@ npm run preview   # confere o build localmente antes de publicar
 #### Deploy na VPS (Docker)
 
 A VPS roda **a stack Docker inteira**: Postgres, Auth, REST, Realtime,
-Storage, Edge Functions (Gemini), Kong, o front e o Caddy com HTTPS. É o
+Storage, Edge Functions (Claude), Kong, o front e o Caddy com HTTPS. É o
 mesmo `compose.yaml` que a CI testa, mais o overlay `compose.vps.yaml`
 ([ADR 0009](docs/decisoes/0009-producao-self-hosted-vps.md)). Num domínio
 só, `/auth/v1`, `/rest/v1`, `/functions/v1` etc. vão para o Kong e o resto
@@ -327,7 +326,7 @@ No CD (push na main), o job `deploy-vps` copia por SSH só os arquivos que a
 stack monta e roda o `deploy-vps.sh`. Só `VITE_SUPABASE_URL`
 (`https://<dominio>`) e `VITE_SUPABASE_ANON_KEY` (a ANON_KEY da VPS) entram
 na imagem do front. Elas vêm das *Variables* do GitHub. `SERVICE_ROLE_KEY`,
-`JWT_SECRET`, as senhas e `GEMINI_API_KEY` ficam só no `.env.docker` da VPS.
+`JWT_SECRET`, as senhas e `ANTHROPIC_API_KEY` ficam só no `.env.docker` da VPS.
 
 Login Google: no Google Cloud Console, adicione o redirect
 `https://<dominio>/auth/v1/callback`. No `.env.docker`, preencha

@@ -11,7 +11,7 @@
 //   - o modo importar nao pode ficar preso ao caminho de codigo do PDF.
 //
 // A chave e a mesma de gerar-questoes:
-//   supabase secrets set GEMINI_API_KEY=...
+//   ANTHROPIC_API_KEY=... (ver _shared/claude.ts)
 
 import {
   CAMPO_DIFICULDADE,
@@ -21,7 +21,7 @@ import {
   normalizarSubcategoria,
   RUBRICA,
 } from "../_shared/dificuldade.ts";
-import { gerarJson, RecusaGemini } from "../_shared/gemini.ts";
+import { chaveIA, ehRecusa, gerarJson } from "../_shared/ia.ts";
 import { ehTimeout } from "../_shared/tempo.ts";
 
 const CORS = {
@@ -102,14 +102,13 @@ Deno.serve(async (req) => {
     return json({ erro: "Metodo nao permitido." }, 405);
   }
 
-  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  const credencial = chaveIA();
 
-  if (!apiKey) {
-    return json(
-      { erro: "GEMINI_API_KEY não configurada no projeto Supabase." },
-      500,
-    );
+  if ("erro" in credencial) {
+    return json({ erro: credencial.erro }, 500);
   }
+
+  const apiKey = credencial.chave;
 
   let corpo;
 
@@ -187,7 +186,7 @@ Deno.serve(async (req) => {
   } catch (err) {
     console.error("Erro ao classificar questões:", err);
 
-    if (err instanceof RecusaGemini) {
+    if (ehRecusa(err)) {
       return json({ erro: "O conteúdo das questões não pôde ser processado." }, 422);
     }
 

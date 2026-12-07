@@ -2,7 +2,7 @@
 """Gera os dados de teste da ADR 005 (UNIVERSUS).
 
 Saidas (relativas a --out, padrao: pasta pai deste script):
-  pdfs/*.pdf                  3 PDFs de questoes (para testar o import via Gemini)
+  pdfs/*.pdf                  3 PDFs de questoes (para testar o import via IA)
   dados/gabarito_questoes.csv verdade-terreno: resposta correta, dificuldade declarada x latente
   dados/alunos.csv            verdade-terreno: proficiencia latente por aluno x subcategoria
   dados/respostas_simuladas.csv  respostas simuladas (modelo IRT 3PL simplificado)
@@ -22,7 +22,7 @@ from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer
 # BANCO DE QUESTOES
 # (id, materia, subcategoria, enunciado, [A,B,C,D], idx_correta, explicacao,
 #  dificuldade_declarada, dificuldade_latente, observacao)
-# declarada = o que um professor/Gemini provavelmente rotularia
+# declarada = o que um professor/IA provavelmente rotularia
 # latente   = a dificuldade "real" usada para simular os alunos
 # ---------------------------------------------------------------------------
 TEXTO_INTERP = ("A biblioteca da escola ficava no ultimo andar e, durante anos, ninguem subia "

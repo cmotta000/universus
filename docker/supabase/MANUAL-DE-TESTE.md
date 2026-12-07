@@ -68,7 +68,7 @@ Opcionais, em `docker\supabase\config\env\` (fora do git):
 | Arquivo | Para quê | Conteúdo |
 |---|---|---|
 | `auth-google.env` | login com Google | ver comentário no `docker-compose.yml`, serviço `auth` |
-| `segredos.env` | funções de IA | `GEMINI_API_KEY=...` |
+| `segredos.env` | funções de IA | `ANTHROPIC_API_KEY=...` |
 
 ---
 
@@ -207,7 +207,7 @@ Invoke-RestMethod -Method Post "$API/functions/v1/classificar-questoes" `
 ```
 
 **Esperado:**
-- **sem** `segredos.env`: erro `GEMINI_API_KEY não configurada` — prova que o
+- **sem** `segredos.env`: erro `ANTHROPIC_API_KEY não configurada` — prova que o
   Kong validou o JWT e a função rodou;
 - **com** `segredos.env`: `classificacoes` com `dificuldade` e `subcategoria`.
 
@@ -265,7 +265,7 @@ npm run db:start                                               # volta para a CL
 | Storage 6.1 dá 401/403 | `$SRV` vazio | refaça o passo 4 na mesma janela |
 | Google: `provider is not enabled` | sem `auth-google.env` | crie o arquivo e `up -d auth` |
 | Google: `redirect_uri_mismatch` | URI não cadastrada no client | Google Cloud → client → adicionar `http://127.0.0.1:54321/auth/v1/callback` (pode levar minutos para valer) |
-| Função: `GEMINI_API_KEY não configurada` | falta `segredos.env` | crie e `up -d edge_runtime` |
+| Função: `ANTHROPIC_API_KEY não configurada` | falta `segredos.env` | crie e `up -d edge_runtime` |
 
 Logs de qualquer serviço:
 

@@ -4,8 +4,8 @@
 
 | Arquivo | Para quê |
 |---|---|
-| `pdfs/simulado_matematica.pdf`, `simulado_portugues.pdf`, `simulado_historia_brasil.pdf` | 36 questões (3 matérias × 3 subcategorias × 4 questões), 4 alternativas, gabarito comentado no fim. Use para testar o import via Gemini. Em Português, as questões 9–12 compartilham um texto-base (caso difícil de propósito). |
-| `dados/gabarito_questoes.csv` | Verdade-terreno: resposta correta, subcategoria, **dificuldade declarada** (o que um professor/Gemini rotularia) × **dificuldade latente** (a real). 7 questões foram desalinhadas de propósito. |
+| `pdfs/simulado_matematica.pdf`, `simulado_portugues.pdf`, `simulado_historia_brasil.pdf` | 36 questões (3 matérias × 3 subcategorias × 4 questões), 4 alternativas, gabarito comentado no fim. Use para testar o import via IA. Em Português, as questões 9–12 compartilham um texto-base (caso difícil de propósito). |
+| `dados/gabarito_questoes.csv` | Verdade-terreno: resposta correta, subcategoria, **dificuldade declarada** (o que um professor/IA rotularia) × **dificuldade latente** (a real). 7 questões foram desalinhadas de propósito. |
 | `dados/alunos.csv` | 60 alunos fictícios em 5 perfis, com proficiência latente por subcategoria. 10 têm um **ponto fraco injetado** (ex.: forte em exatas, mas fraco em Geometria). |
 | `dados/respostas_simuladas.csv` | 6.480 respostas (cada aluno joga cada quiz 3×, ao longo de 6 semanas), com tempo, estouro de tempo (limite 30 s) e data. Em `M12` e `P08` a dificuldade **cai na semana 4** (professor revisou o conteúdo) para testar "tempo real". |
 | `scripts/gerar.py` | Regenera tudo (`--seed` muda os alunos). |
@@ -54,7 +54,7 @@ Regras:
 - Nenhuma função exposta ao aluno pode retornar alternativas.correta (siga o padrão de pergunta_da_sala).
 - Não invente nomes de colunas: use o schema real e mostre o que encontrou.
 
-FASE 0 — Exploração: leia supabase/migrations, os RPCs criar_quiz_completo, encerrar_partida e pergunta_da_sala, JogarPage.jsx, o hook useSala, SalaHostPage.jsx e a Edge Function gerar-questoes. Responda: (a) colunas reais de perguntas, respostas_aluno, sala_respostas e sala_jogadores; (b) o que já existe de dificuldade e subcategoria e onde; (c) existe modo de jogo individual, ou só sala ao vivo sincronizada?; (d) onde cada resposta é gravada hoje (ponto de gancho para atualizar contadores); (e) como o Gemini atribui dificuldade/subcategoria no import. Entregue um plano das fases 1–4 e as perguntas em aberto.
+FASE 0 — Exploração: leia supabase/migrations, os RPCs criar_quiz_completo, encerrar_partida e pergunta_da_sala, JogarPage.jsx, o hook useSala, SalaHostPage.jsx e a Edge Function gerar-questoes. Responda: (a) colunas reais de perguntas, respostas_aluno, sala_respostas e sala_jogadores; (b) o que já existe de dificuldade e subcategoria e onde; (c) existe modo de jogo individual, ou só sala ao vivo sincronizada?; (d) onde cada resposta é gravada hoje (ponto de gancho para atualizar contadores); (e) como a IA atribui dificuldade/subcategoria no import. Entregue um plano das fases 1–4 e as perguntas em aberto.
 
 FASE 1 — Migration: colunas novas em perguntas (subcategoria se não existir; dificuldade_observada; contadores de acertos e tentativas), tabela aluno_proficiencia (aluno, subcategoria, acertos, tentativas, atualizado_em) com RLS (aluno lê só a própria linha), índices. Retrocompatível com perguntas existentes.
 
@@ -81,14 +81,14 @@ Commits pequenos, um por fase. Comece pela Fase 0.
 # ADR 005 — Seleção de perguntas por dificuldade e proficiência
 
 ## Contexto
-A dificuldade hoje é declarada (pelo professor ou pelo Gemini no import de PDF) e pode divergir da dificuldade real.
+A dificuldade hoje é declarada (pelo professor ou pela IA no import de PDF) e pode divergir da dificuldade real.
 
 ## Decisão
 - Cada pergunta passa a ter dificuldade declarada, subcategoria e dificuldade observada (taxa de erro suavizada, atualizada a cada resposta).
 - A proficiência do aluno por subcategoria é guardada em tabela própria.
 - Uma função de seleção ordena as perguntas do modo individual pela dificuldade efetiva, sem expor a resposta correta.
 - Versão 1 é estatística; ML só entra quando houver volume de dados suficiente.
-- Import de PDF não muda: o Gemini continua sugerindo dificuldade e subcategoria iniciais.
+- Import de PDF não muda: a IA continua sugerindo dificuldade e subcategoria iniciais.
 
 ## Consequências
 - Rótulos errados passam a ser corrigidos pelos dados.
