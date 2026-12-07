@@ -265,7 +265,10 @@ jobs:
               supabase/migrations supabase/functions \
               scripts/deploy-vps.sh scripts/smoke-vps.sh scripts/migrar-dados-nuvem.sh \
             | ssh -i ~/.ssh/deploy -o BatchMode=yes "$VPS" \
-                'mkdir -p ~/universus && rm -rf ~/universus/supabase/migrations ~/universus/supabase/functions && tar -x -C ~/universus'
+                'mkdir -p ~/universus/supabase/migrations ~/universus/supabase/functions && find ~/universus/supabase/migrations ~/universus/supabase/functions -mindepth 1 -delete && tar -x -C ~/universus'
+          # Esvazia as pastas em vez de apagar: supabase/functions e montada
+          # no container functions; com rm -rf o container ficava preso a
+          # pasta antiga (vazia) e as Edge Functions davam 503 (2026-12-06).
       - name: Backup, migrations, stack e smoke
         run: |
           ssh -i ~/.ssh/deploy -o BatchMode=yes "$VPS" \
