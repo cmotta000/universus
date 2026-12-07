@@ -11,8 +11,8 @@ Runbook do modelo que prevê a chance de o aluno acertar cada pergunta. O porqu�
 | Item | Valor |
 | --- | --- |
 | Produção | Stack self-hosted na VPS ([ADR 0009](../docs/decisoes/0009-producao-self-hosted-vps.md)), https://universusapp.com.br. Os dados do Supabase em nuvem (`otxvqphwtuldkrglfwxh`) foram migrados em 2026-12-06; a nuvem não recebe mais tráfego |
-| Migrations | Todas aplicadas na VPS: 49, até `20261207130000_user_settings` |
-| Modelo em sombra | `v2-csv-202612051725`, publicado em 2026-12-06 ([revisão](revisoes/modelo_v2-csv-202612051725.md)). O `v2-sintetico-s8-a1000-20261111`, que veio da nuvem, ficou `desligado`: não tem `conta_features` e reprovava na paridade |
+| Migrations | Todas aplicadas na VPS: 50, até `20261208120000_modelo_v3_elo` (2026-12-07, pelo CD) |
+| Modelo em sombra | `v3-csv-202612070111` (seção 8), publicado em 2026-12-07 01:35 UTC. Smoke: 75 previsões em 5 alunos reais, todas entre 0,30 e 0,80. O `v2-csv-202612051725` ficou `desligado`; para voltar, inverta os dois `modo` numa transação |
 | Respostas reais em 2026-12-06 | 106 válidas (113 com pulos), 6 jogadores, a última em 2026-11-24. Faltam cerca de 394 para o primeiro treino real |
 
 **Na VPS**, as consultas das seções 1 e 4 rodam com `docker compose --env-file .env.docker -f compose.yaml -f compose.vps.yaml exec -T -e PGOPTIONS='-c default_transaction_read_only=on' db psql -U postgres -f -`, em vez do SQL editor da nuvem.
