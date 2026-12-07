@@ -1,9 +1,9 @@
 // src/pages/EntrarSalaPage.jsx
 //
-// Lado do aluno: digita o código que o professor passou e cai direto na
-// primeira pergunta.
+// Lado do aluno: digita o código que o professor passou (ou chega direto
+// via QR Code em ?codigo=...) e cai na primeira pergunta.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { entrarSala } from "../lib/salaAberta";
 
@@ -13,19 +13,44 @@ function EntrarSalaPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const [codigo, setCodigo] = useState(
-    (searchParams.get("codigo") ?? "").toUpperCase()
-  );
-  const [entrando, setEntrando] = useState(false);
+  const codigoUrl = (searchParams.get("codigo") ?? "").trim().toUpperCase();
+
+  const [codigo, setCodigo] = useState(codigoUrl);
+  const [entrando, setEntrando] = useState(() => codigoUrl.length >= 4);
   const [erro, setErro] = useState("");
+  const codigoTentadoRef = useRef("");
 
-  // Se o código veio pela URL, entra direto.
+  // Se o código veio pela URL (ex.: leitura de QR Code), entra direto.
   useEffect(() => {
-    const daUrl = searchParams.get("codigo");
+    if (codigoUrl.length < 4 || codigoTentadoRef.current === codigoUrl) {
+      return undefined;
+    }
 
-    if (daUrl) entrar(daUrl);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    codigoTentadoRef.current = codigoUrl;
+    let ativo = true;
+
+    async function entrarPelaUrl() {
+      try {
+        await entrarSala(codigoUrl);
+
+        if (ativo) {
+          navigate(`/dashboard/quiz-aberto/${codigoUrl}`, { replace: true });
+        }
+      } catch (err) {
+        if (ativo) {
+          setCodigo(codigoUrl);
+          setErro(err.message);
+          setEntrando(false);
+        }
+      }
+    }
+
+    entrarPelaUrl();
+
+    return () => {
+      ativo = false;
+    };
+  }, [codigoUrl, navigate]);
 
   async function entrar(valor) {
     const limpo = (valor ?? "").trim().toUpperCase();

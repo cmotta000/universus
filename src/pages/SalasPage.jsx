@@ -23,6 +23,7 @@ import {
 import { corAproveitamento, rotuloTema } from "../components/ui/formato";
 import { probabilidadeAcertoPrevia } from "../lib/professor";
 import { formatarChance, mediaChance } from "../lib/chanceAcerto";
+import { linkEntradaSala } from "../lib/retornoLogin";
 import {
   daquiADias,
   descreverJanela,
@@ -257,9 +258,8 @@ function SalasPage() {
     }
   }
 
-  // Link utilizado tanto para copiar quanto para gerar o QR Code.
-  const linkDoCodigo = (codigo) =>
-    `${window.location.origin}/dashboard/entrar-sala?codigo=${codigo}`;
+  // Link oficial do site (https://universusapp.com.br) para copiar e gerar o QR Code.
+  const linkDoCodigo = linkEntradaSala;
 
   return (
     <div className="container-fluid aberto-secao">
@@ -332,29 +332,13 @@ function SalasPage() {
           </div>
 
           {/* QR Code do quiz recém-publicado */}
-          <div
-            className="mt-3 p-3 text-center"
-            style={{
-              background: "#fff",
-              borderRadius: "12px",
-              width: "fit-content",
-            }}
-          >
-            <QRCodeSVG
-              value={linkDoCodigo(publicado.codigo)}
-              size={180}
-              level="H"
-              includeMargin
-            />
-
-            <p className="text-dark small fw-bold mb-0 mt-2">
-              Escaneie para entrar no quiz
-            </p>
-          </div>
-
-          <p className="aberto-link mb-0 mt-2">
-            {linkDoCodigo(publicado.codigo)}
-          </p>
+          <CartaoQrCode
+            codigo={publicado.codigo}
+            link={linkDoCodigo(publicado.codigo)}
+            copiado={copiado}
+            aoCopiar={copiar}
+            chavePrefixo="pub"
+          />
         </div>
       )}
 
@@ -515,29 +499,13 @@ function SalasPage() {
 
                   {/* QR Code das salas existentes */}
                   {qrVisivel === sala.sala_id && (
-                    <div
-                      className="mt-3 p-3 text-center"
-                      style={{
-                        background: "#fff",
-                        borderRadius: "12px",
-                        width: "fit-content",
-                      }}
-                    >
-                      <QRCodeSVG
-                        value={linkDoCodigo(sala.codigo)}
-                        size={180}
-                        level="H"
-                        includeMargin
-                      />
-
-                      <p className="text-dark small fw-bold mb-0 mt-2">
-                        Escaneie para entrar no quiz
-                      </p>
-
-                      <p className="text-dark small mb-0">
-                        Código: {sala.codigo}
-                      </p>
-                    </div>
+                    <CartaoQrCode
+                      codigo={sala.codigo}
+                      link={linkDoCodigo(sala.codigo)}
+                      copiado={copiado}
+                      aoCopiar={copiar}
+                      chavePrefixo={`sala-${sala.sala_id}`}
+                    />
                   )}
 
                   {formSala === sala.sala_id && (
@@ -936,6 +904,116 @@ function FormularioJanela({
         </button>
       </div>
     </form>
+  );
+}
+
+function CartaoQrCode({ codigo, link, copiado, aoCopiar, chavePrefixo }) {
+  const containerRef = useRef(null);
+
+  function baixarPng() {
+    const svg = containerRef.current?.querySelector("svg");
+    if (!svg) return;
+
+    const xml = new XMLSerializer().serializeToString(svg);
+    const svgBlob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+    const urlObjeto = URL.createObjectURL(svgBlob);
+
+    const imagem = new Image();
+    imagem.onload = () => {
+      const tamanho = 600;
+      const canvas = document.createElement("canvas");
+      canvas.width = tamanho;
+      canvas.height = tamanho;
+
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, tamanho, tamanho);
+      ctx.drawImage(imagem, 0, 0, tamanho, tamanho);
+
+      URL.revokeObjectURL(urlObjeto);
+
+      const linkDownload = document.createElement("a");
+      linkDownload.download = `universus-qrcode-${codigo}.png`;
+      linkDownload.href = canvas.toDataURL("image/png");
+      linkDownload.click();
+    };
+    imagem.src = urlObjeto;
+  }
+
+  const chaveLink = `${chavePrefixo}-link`;
+  const chaveCodigo = `${chavePrefixo}-codigo`;
+
+  return (
+    <div
+      className="mt-3 p-3 d-flex flex-wrap align-items-center gap-4"
+      style={{
+        background: "rgba(255, 255, 255, 0.04)",
+        border: "1px solid rgba(255, 255, 255, 0.10)",
+        borderRadius: "16px",
+      }}
+    >
+      <div
+        ref={containerRef}
+        className="p-3 text-center"
+        style={{
+          background: "#fff",
+          borderRadius: "14px",
+          width: "fit-content",
+        }}
+      >
+        <QRCodeSVG
+          value={link}
+          size={190}
+          level="H"
+          includeMargin
+        />
+
+        <p className="text-dark small fw-bold mb-0 mt-2">
+          Escaneie para entrar no quiz
+        </p>
+
+        <p className="text-dark small mb-0">
+          Código: <strong>{codigo}</strong>
+        </p>
+      </div>
+
+      <div className="d-flex flex-column gap-2 flex-grow-1" style={{ minWidth: "220px" }}>
+        <p className="text-light small mb-1">
+          Os alunos entram direto em <strong>universusapp.com.br</strong> ao apontar a câmera para o QR Code:
+        </p>
+
+        <p className="aberto-link mb-2">{link}</p>
+
+        <div className="d-flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn-universus btn-universus-primary btn-universus-sm"
+            onClick={baixarPng}
+          >
+            <i className="fas fa-download" />
+            Baixar QR Code (PNG)
+          </button>
+
+          <button
+            type="button"
+            className="btn-universus btn-universus-glass btn-universus-sm"
+            onClick={() => aoCopiar(link, chaveLink)}
+          >
+            <i className="fas fa-link" />
+            {copiado === chaveLink ? "Link copiado!" : "Copiar link"}
+          </button>
+
+          <button
+            type="button"
+            className="btn-universus btn-universus-glass btn-universus-sm"
+            onClick={() => aoCopiar(codigo, chaveCodigo)}
+          >
+            <i className="fas fa-copy" />
+            {copiado === chaveCodigo ? "Código copiado!" : "Copiar código"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

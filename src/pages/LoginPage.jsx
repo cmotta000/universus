@@ -2,31 +2,21 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import {
+  CHAVE_RETORNO_LOGIN,
+  caminhoDaLocalizacao,
+  obterDestinoSeguro,
+} from "../lib/retornoLogin";
 import LogoUniversus from "../components/LogoUniversus";
 import "../styles/auth.css";
-
-const CHAVE_RETORNO = "universus_retorno_login";
-
-function obterDestinoSeguro(destino) {
-  if (
-    typeof destino === "string" &&
-    destino.startsWith("/dashboard/") &&
-    !destino.startsWith("//")
-  ) {
-    return destino;
-  }
-
-  return "/dashboard";
-}
 
 function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
   const destino = obterDestinoSeguro(
-    location.state?.from
-      ? `${location.state.from.pathname}${location.state.from.search ?? ""}${location.state.from.hash ?? ""}`
-      : null
+    caminhoDaLocalizacao(location.state?.from) ??
+      sessionStorage.getItem(CHAVE_RETORNO_LOGIN)
   );
 
   const [email, setEmail] = useState("");
@@ -54,6 +44,7 @@ function LoginPage() {
 
       if (error) throw error;
 
+      sessionStorage.removeItem(CHAVE_RETORNO_LOGIN);
       navigate(destino, { replace: true });
     } catch (err) {
       switch (err.message) {
@@ -77,7 +68,7 @@ function LoginPage() {
     try {
       setErro("");
 
-      sessionStorage.setItem(CHAVE_RETORNO, destino);
+      sessionStorage.setItem(CHAVE_RETORNO_LOGIN, destino);
 
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
@@ -88,7 +79,7 @@ function LoginPage() {
 
       if (error) throw error;
     } catch (err) {
-      sessionStorage.removeItem(CHAVE_RETORNO);
+      sessionStorage.removeItem(CHAVE_RETORNO_LOGIN);
       setErro(err.message);
     }
   }
@@ -196,6 +187,7 @@ function LoginPage() {
         <div className="auth-links">
           <Link
             to="/criar-conta?tipo=aluno"
+            state={{ from: location.state?.from }}
             className="auth-link auth-link-purple"
           >
             <i className="fas fa-user-graduate" />
@@ -204,6 +196,7 @@ function LoginPage() {
 
           <Link
             to="/criar-conta?tipo=professor"
+            state={{ from: location.state?.from }}
             className="auth-link auth-link-gold"
           >
             <i className="fas fa-chalkboard-teacher" />

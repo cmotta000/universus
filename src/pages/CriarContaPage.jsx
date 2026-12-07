@@ -3,19 +3,30 @@
 import { useState } from "react";
 import {
   Link,
+  useLocation,
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import {
+  CHAVE_RETORNO_LOGIN,
+  caminhoDaLocalizacao,
+  obterDestinoSeguro,
+} from "../lib/retornoLogin";
 import LogoUniversus from "../components/LogoUniversus";
 import "../styles/auth.css";
 
 
 function CriarContaPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
 
   const tipo = searchParams.get("tipo") || "aluno";
+  const destino = obterDestinoSeguro(
+    caminhoDaLocalizacao(location.state?.from) ??
+      sessionStorage.getItem(CHAVE_RETORNO_LOGIN)
+  );
 
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
@@ -63,11 +74,12 @@ function CriarContaPage() {
 
       if (!data.session) {
         alert("Conta criada! Verifique seu e-mail para confirmar a conta.");
-        navigate("/");
+        navigate("/", { state: { from: location.state?.from } });
         return;
       }
 
-      navigate("/dashboard");
+      sessionStorage.removeItem(CHAVE_RETORNO_LOGIN);
+      navigate(destino, { replace: true });
     } catch (err) {
       setErro(err.message);
     } finally {
@@ -78,6 +90,8 @@ function CriarContaPage() {
   async function handleGoogleLogin() {
     try {
       setErro("");
+
+      sessionStorage.setItem(CHAVE_RETORNO_LOGIN, destino);
 
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
@@ -92,6 +106,7 @@ function CriarContaPage() {
 
       if (error) throw error;
     } catch (err) {
+      sessionStorage.removeItem(CHAVE_RETORNO_LOGIN);
       setErro(err.message);
     }
   }
@@ -222,7 +237,12 @@ function CriarContaPage() {
 
         <p className="auth-footer-text">Já possui uma conta?</p>
 
-        <Link to="/" className="auth-link auth-link-purple" style={{ justifyContent: "center" }}>
+        <Link
+          to="/"
+          state={{ from: location.state?.from }}
+          className="auth-link auth-link-purple"
+          style={{ justifyContent: "center" }}
+        >
           <i className="fas fa-sign-in-alt" />
           Fazer login
         </Link>
