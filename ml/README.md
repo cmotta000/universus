@@ -41,15 +41,26 @@ No SQL editor de produção, rode [`consultas/estado_producao.sql`](consultas/es
 
 ## 2. Retreinar com dados reais
 
+A produção está na VPS (ADR 0009) e o Postgres de lá não publica porta. Por isso o treino real usa um **export em CSV**, e não `--db`:
+
 ```bash
-export DATABASE_URL='postgresql://...pooler.supabase.com:5432/postgres'   # produção
-python -I ml/treinar_modelo_ordem.py --db
+# 1. Exporta as respostas da VPS (só leitura, ids pseudonimizados com md5)
+VPS=deploy@<ip-da-vps> ml/exportar_eventos_vps.sh
+#    -> ml/dados/producao/eventos_universus.csv (fora do git)
+
+# 2. Treina com o mesmo replay e as mesmas features do --db
+python -I ml/treinar_modelo_ordem.py --csv ml/dados/producao/eventos_universus.csv --fonte db
 ```
+
+- [`consultas/exportar_eventos.sql`](consultas/exportar_eventos.sql) é a mesma consulta de `eventos_db()` no treino. Mudou uma, mude a outra.
+- O script confere o cabeçalho e só troca o arquivo no fim. Ele imprime quantos eventos válidos vieram, que deve bater com a linha 1 de `estado_producao.sql`.
+- Use `SSH_CHAVE=~/.ssh/<chave>` se a chave da VPS não for a padrão.
+- Não use `DATABASE_URL` apontando para o supabase.com: aquele projeto foi aposentado e tem dados velhos. O `--db` continua servindo para o banco **local**.
 
 O script imprime AUC, Brier e log loss do modelo e da v1 no corte temporal (as 30% tentativas mais recentes). Ele grava em `ml/saida/` (fora do git):
 
-- `modelo_v2-db-<data>.json`: coeficientes e métricas;
-- `modelo_v2-db-<data>.sql`: o `insert` que põe o modelo em sombra.
+- `modelo_v3-db-<data>.json`: coeficientes e métricas;
+- `modelo_v3-db-<data>.sql`: o `insert` que põe o modelo em sombra.
 
 Critério para publicar: o modelo precisa ganhar da v1 em Brier **e** em log loss na linha `teste`. Se perder, não publique; anote o resultado na ADR.
 
