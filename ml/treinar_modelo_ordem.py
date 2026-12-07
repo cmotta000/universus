@@ -54,6 +54,15 @@ FEATURES = [
     "log_n_pergunta", "log_n_topico", "facilidade_rotulo",
 ]
 
+# v3 (migration 20261208120000): as 6 da v2 + 3 de private.prever_acerto_v3.
+#   elo                theta do aluno - beta da pergunta (Elo/Rasch online)
+#   recencia           logit da media movel exponencial dos acertos do aluno
+#   facilidade_topico  logit do acerto de todos no topico, suavizado para 0,5
+FEATURES_V3 = FEATURES + ["elo", "recencia", "facilidade_topico"]
+# Mesmos valores de private.ordem_k (SQL). K do Elo = ELO_A / (1 + ELO_B * n).
+ELO_A, ELO_B, ALFA_RECENCIA, K_TOPICO_Q = 0.4, 0.2, 0.3, 5  # escolhidos em ml/experimento_features.py
+CONTA_FEATURES_V3 = "20261208120000"
+
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SAIDA = os.path.join(AQUI, "saida")
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:54322/postgres")
@@ -73,6 +82,17 @@ def chave_topico(texto):
 def media_turma(acertos, respostas, k_turma=K_TURMA):
     """Espelho de private.media_turma: acerto da turma suavizado para 0,5."""
     return (acertos + k_turma * PRIOR_TURMA) / (respostas + k_turma)
+
+
+def sigmoide(z):
+    """Espelho de private.sigmoide (com o mesmo corte em +-30)."""
+    z = max(-30.0, min(30.0, z))
+    return 1 / (1 + math.exp(-z))
+
+
+def beta_inicial(rotulo):
+    """Dificuldade Elo de uma pergunta sem respostas: a do rotulo."""
+    return logit(PRIOR_ERRO.get(rotulo, 0.5))
 
 
 # ---------------------------------------------------------------------------
@@ -171,9 +191,16 @@ def eventos_db():
 # private.candidatos_ordem)
 # ---------------------------------------------------------------------------
 
-def montar_exemplos(eventos, k_pergunta=K_PERGUNTA, k_aluno=K_ALUNO, k_turma=K_TURMA):
+def montar_exemplos(eventos, k_pergunta=K_PERGUNTA, k_aluno=K_ALUNO, k_turma=K_TURMA,
+                    v3=False, elo_a=ELO_A, elo_b=ELO_B, alfa=ALFA_RECENCIA):
     """Os k padrao sao os do banco (private.ordem_k); outros valores so
-    servem para testar a suavizacao (ml/testar_suavizacao.py)."""
+    servem para testar a suavizacao (ml/testar_suavizacao.py).
+
+    v3=True acrescenta as 3 colunas de FEATURES_V3 (espelho dos contadores
+    que private.gravar_resposta mantem desde a 20261208120000)."""
+    theta, n_aluno, ema = defaultdict(float), defaultdict(int), {}
+    beta, n_q = {}, defaultdict(int)
+    top_a, top_n = defaultdict(int), defaultdict(int)
     obs_n, obs_a = defaultdict(float), defaultdict(float)
     prof = defaultdict(lambda: [0, 0])      # (aluno, topico) -> [acertos, tentativas]
     geral = defaultdict(lambda: [0, 0])     # aluno -> soma de prof (so topicos nao nulos)
@@ -210,6 +237,12 @@ def montar_exemplos(eventos, k_pergunta=K_PERGUNTA, k_aluno=K_ALUNO, k_turma=K_T
                     logit(1 - d_q), logit(g), logit(taxa) - logit(g),
                     math.log(1 + n), math.log(1 + pt), logit(1 - prior),
                 ]
+                if v3:
+                    # Aluno sem resposta: recencia = media da turma (cold start).
+                    rec = ema.get(aluno, media_turma(*turma[e["turma"]], k_turma))
+                    ft = ((top_a[topico] + K_TOPICO_Q * 0.5) / (top_n[topico] + K_TOPICO_Q)
+                          if topico else 0.5)
+                    feats += [theta[aluno] - beta.get(q, beta_inicial(rotulo[q])), logit(rec), logit(ft)]
                 foto[s][q] = (feats, 1 - d_ef)
 
         if e["pulou"]:
@@ -224,6 +257,18 @@ def montar_exemplos(eventos, k_pergunta=K_PERGUNTA, k_aluno=K_ALUNO, k_turma=K_T
         respondidas[aluno] += 1
 
         q = e["questao"]
+        if v3:
+            acerto = e["acertou"]
+            b = beta.get(q, beta_inicial(rotulo[q]))
+            erro = acerto - sigmoide(theta[aluno] - b)
+            theta[aluno] += elo_a / (1 + elo_b * n_aluno[aluno]) * erro
+            beta[q] = b - elo_a / (1 + elo_b * n_q[q]) * erro
+            n_aluno[aluno] += 1
+            n_q[q] += 1
+            ema[aluno] = acerto if aluno not in ema else (1 - alfa) * ema[aluno] + alfa * acerto
+            if e["topico"]:
+                top_a[e["topico"]] += acerto
+                top_n[e["topico"]] += 1
         obs_n[q] = obs_n[q] * LAMBDA + 1
         obs_a[q] = obs_a[q] * LAMBDA + e["acertou"]
         turma[e["turma"]][0] += e["acertou"]
@@ -254,10 +299,16 @@ def principal():
     fonte.add_argument("--db", action="store_true", help="le sala_respostas(+_tentativas) de DATABASE_URL")
     ap.add_argument("--publicar", action="store_true", help="aplica o modelo em sombra no banco LOCAL")
     ap.add_argument("--minimo", type=int, default=500, help="respostas minimas para treinar")
+    ap.add_argument("--modelo", choices=["v2", "v3"], default="v3",
+                    help="v3 = 9 features (exige a migration 20261208120000 no banco); v2 = as 6 antigas")
+    ap.add_argument("--fonte", help="rotulo da fonte na versao (padrao: csv, publico ou db); "
+                                    "use 'db' para um export do banco lido com --csv")
     args = ap.parse_args()
 
+    v3 = args.modelo == "v3"
+    nomes = FEATURES_V3 if v3 else FEATURES
     eventos = carregar_eventos(args.csv)
-    X, y, p_v1, sessao, _ = montar_exemplos(eventos)
+    X, y, p_v1, sessao, _ = montar_exemplos(eventos, v3=v3)
 
     if len(y) < args.minimo:
         sys.exit(f"So {len(y)} respostas (minimo {args.minimo}). Junte mais dados antes de treinar.")
@@ -270,8 +321,9 @@ def principal():
     metricas = {
         # Versao da conta de features (ultima migration que a mudou). O
         # relatorio de promocao exige que bata com a do banco (paridade).
-        "conta_features": CONTA_FEATURES,
-        "fonte": ("csv" if os.path.isdir(args.csv) else "publico") if args.csv else "db",
+        "conta_features": CONTA_FEATURES_V3 if v3 else CONTA_FEATURES,
+        "modelo": args.modelo,
+        "fonte": args.fonte or (("csv" if os.path.isdir(args.csv) else "publico") if args.csv else "db"),
         "respostas": int(len(y)),
         "treino": int(treino.sum()),
         "teste": int(teste.sum()),
@@ -284,10 +336,13 @@ def principal():
     metricas["modelo_tudo"] = medir(y, final.predict_proba(X)[:, 1])
     metricas["v1_tudo"] = medir(y, p_v1)
 
-    versao = f"v2-{metricas['fonte']}-{datetime.now(timezone.utc):%Y%m%d%H%M}"
+    if v3:
+        metricas["parametros"] = {"elo_a": ELO_A, "elo_b": ELO_B, "alfa_recencia": ALFA_RECENCIA,
+                                  "k_topico_q": K_TOPICO_Q}
+    versao = f"{args.modelo}-{metricas['fonte']}-{datetime.now(timezone.utc):%Y%m%d%H%M}"
     coef = {
         "intercepto": round(float(final.intercept_[0]), 6),
-        "w": {f: round(float(c), 6) for f, c in zip(FEATURES, final.coef_[0])},
+        "w": {f: round(float(c), 6) for f, c in zip(nomes, final.coef_[0])},
     }
 
     os.makedirs(SAIDA, exist_ok=True)
