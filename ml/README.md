@@ -212,6 +212,6 @@ python -I ml/treinar_modelo_ordem.py --csv <export>.csv --fonte db        # expo
 
 IC 95% de v3 − v2 (bootstrap de 500 reamostrando alunos): Brier [−0,0036; −0,0017], log loss [−0,0088; −0,0045]. O intervalo inteiro fica do lado do ganho. Por faixa de histórico, a v3 ganha em AUC em todas e em Brier em quase todas; a exceção é 6 a 20 respostas, onde perde por pouco (0,1932 contra 0,1920).
 
-No sintético (`docs/adr/005-dados-teste`), a v3 também ganha da v2 por pouco: AUC 0,7571 contra 0,7564, Brier 0,1865 contra 0,1871 e log loss 0,5501 contra 0,5523.
+No sintético (`docs/adr/005-dados-teste`), a v3 também ganha da v2 por pouco: AUC 0,7593 contra 0,7564, Brier 0,1865 contra 0,1871 e log loss 0,5492 contra 0,5523 (modelo `v3-csv-202612070111`, o candidato à sombra).
 
 **O que não muda:** a v3 também entra em sombra. A ordem que o aluno vê continua na v1, e a promoção segue os critérios da ADR 0005.
