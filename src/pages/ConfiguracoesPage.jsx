@@ -1,18 +1,42 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
+import { useAudioSettings } from "../hooks/useAudioSettings";
+import { COSMIC_TRACKS, DEFAULT_TRACK_ID, normalizarVolume, obterTrilhaValida } from "../lib/audioEngine";
+import {
+  carregarUserSettings,
+  lerAudioLocal,
+  normalizarAudioConfig,
+  salvarUserSettings,
+} from "../lib/audioSettingsStorage";
 import "../styles/configuracoes.css";
 
 function ConfiguracoesPage() {
-  const [perfil, setPerfil] = useState(null);
+  const {
+    audioSettings,
+    isPlaying,
+    isFallback: audioSemProvider,
+    updateAudioSettings,
+    toggleMusicPreview,
+    playSfx,
+  } = useAudioSettings();
 
-  const [config, setConfig] = useState({
-    sound_enabled: true,
-    animations_enabled: true,
-    confirm_exit: true,
-    theme: "dark",
-    notifications_enabled: true,
-    public_profile: true,
-    public_ranking: true,
+  const [perfil, setPerfil] = useState(null);
+  const volumeAnteriorRef = useRef(50);
+
+  const [config, setConfig] = useState(() => {
+    const audioLocal = lerAudioLocal(null);
+    return {
+      sound_enabled: audioLocal.sound_enabled,
+      sound_volume: audioLocal.sound_volume,
+      music_enabled: audioLocal.music_enabled,
+      music_track: audioLocal.music_track,
+      animations_enabled: true,
+      confirm_exit: true,
+      theme: "dark",
+      notifications_enabled: true,
+      public_profile: true,
+      public_ranking: true,
+    };
   });
 
   const [loading, setLoading] = useState(true);
@@ -70,21 +94,9 @@ function ConfiguracoesPage() {
         // BUSCAR CONFIGURAÇÕES
         // =====================================================
 
-        const { data: settingsData, error: settingsError } = await supabase
-          .from("user_settings")
-          .select(
-            `
-            sound_enabled,
-            animations_enabled,
-            confirm_exit,
-            theme,
-            notifications_enabled,
-            public_profile,
-            public_ranking
-            `
-          )
-          .eq("user_id", user.id)
-          .maybeSingle();
+        const audioLocal = lerAudioLocal(user.id);
+        const { data: settingsData, error: settingsError } =
+          await carregarUserSettings(supabase, user.id);
 
         if (settingsError) {
           console.error(
@@ -95,16 +107,36 @@ function ConfiguracoesPage() {
 
         // Se já existir configuração salva, usa os valores do banco
         if (settingsData) {
-          setConfig({
-            sound_enabled: settingsData.sound_enabled,
-            animations_enabled: settingsData.animations_enabled,
-            confirm_exit: settingsData.confirm_exit,
-            theme: settingsData.theme,
-            notifications_enabled:
-              settingsData.notifications_enabled,
-            public_profile: settingsData.public_profile,
-            public_ranking: settingsData.public_ranking,
+          const audioCombinado = normalizarAudioConfig({
+            ...audioLocal,
+            ...settingsData,
           });
+
+          if (audioCombinado.sound_volume > 0) {
+            volumeAnteriorRef.current = audioCombinado.sound_volume;
+          }
+
+          setConfig({
+            sound_enabled: audioCombinado.sound_enabled,
+            sound_volume: audioCombinado.sound_volume,
+            music_enabled: audioCombinado.music_enabled,
+            music_track: audioCombinado.music_track,
+            animations_enabled: settingsData.animations_enabled ?? true,
+            confirm_exit: settingsData.confirm_exit ?? true,
+            theme: settingsData.theme ?? "dark",
+            notifications_enabled:
+              settingsData.notifications_enabled ?? true,
+            public_profile: settingsData.public_profile ?? true,
+            public_ranking: settingsData.public_ranking ?? true,
+          });
+
+          updateAudioSettings(audioCombinado);
+        } else {
+          setConfig((anterior) => ({
+            ...anterior,
+            ...audioLocal,
+          }));
+          updateAudioSettings(audioLocal);
         }
       } catch (error) {
         console.error("Erro ao carregar dados:", error);
@@ -118,19 +150,99 @@ function ConfiguracoesPage() {
     }
 
     carregarDados();
-  }, []);
+  }, [updateAudioSettings]);
 
   // =========================================================
   // ALTERAR CONFIGURAÇÃO
   // =========================================================
 
   function alterarConfiguracao(campo, valor) {
+    let valorNormalizado = valor;
+
+    if (campo === "sound_volume") {
+      valorNormalizado = normalizarVolume(valor, 50);
+      if (valorNormalizado > 0) {
+        volumeAnteriorRef.current = valorNormalizado;
+      }
+    } else if (campo === "music_track") {
+      valorNormalizado = obterTrilhaValida(valor);
+    }
+
     setConfig((configAnterior) => ({
       ...configAnterior,
-      [campo]: valor,
+      [campo]: valorNormalizado,
     }));
 
+    if (
+      campo === "sound_enabled" ||
+      campo === "sound_volume" ||
+      campo === "music_enabled" ||
+      campo === "music_track"
+    ) {
+      updateAudioSettings({ [campo]: valorNormalizado });
+    }
+
     // Remove mensagem anterior quando o usuário altera algo
+    setMessage("");
+  }
+
+  const audioAtivo = audioSemProvider ? config : audioSettings;
+
+  function alternarMudoVolume() {
+    if (!audioAtivo.sound_enabled) {
+      const volumeRestaurado =
+        audioAtivo.sound_volume > 0
+          ? audioAtivo.sound_volume
+          : volumeAnteriorRef.current || 50;
+
+      setConfig((anterior) => ({
+        ...anterior,
+        sound_enabled: true,
+        sound_volume: volumeRestaurado,
+      }));
+      updateAudioSettings({
+        sound_enabled: true,
+        sound_volume: volumeRestaurado,
+      });
+      setMessage("");
+      return;
+    }
+
+    if (audioAtivo.sound_volume > 0) {
+      volumeAnteriorRef.current = audioAtivo.sound_volume;
+      alterarConfiguracao("sound_volume", 0);
+    } else {
+      alterarConfiguracao(
+        "sound_volume",
+        volumeAnteriorRef.current || 50
+      );
+    }
+  }
+
+  async function alternarReproducaoMusica() {
+    const querTocar = !(
+      isPlaying &&
+      audioAtivo.sound_enabled &&
+      audioAtivo.music_enabled
+    );
+
+    if (querTocar) {
+      const volumeAlvo =
+        audioAtivo.sound_volume > 0
+          ? audioAtivo.sound_volume
+          : volumeAnteriorRef.current || 50;
+
+      setConfig((anterior) => ({
+        ...anterior,
+        sound_enabled: true,
+        music_enabled: true,
+        sound_volume: volumeAlvo,
+      }));
+      await toggleMusicPreview();
+    } else {
+      alterarConfiguracao("music_enabled", false);
+    }
+
     setMessage("");
   }
 
@@ -158,31 +270,32 @@ function ConfiguracoesPage() {
         return;
       }
 
-      const { error } = await supabase
-        .from("user_settings")
-        .upsert(
-          {
-            user_id: user.id,
+      const configParaSalvar = audioSemProvider
+        ? config
+        : {
+            ...config,
+            sound_enabled: audioSettings.sound_enabled,
+            sound_volume: audioSettings.sound_volume,
+            music_enabled: audioSettings.music_enabled,
+            music_track: audioSettings.music_track,
+          };
 
-            sound_enabled: config.sound_enabled,
-            animations_enabled: config.animations_enabled,
-            confirm_exit: config.confirm_exit,
-            theme: config.theme,
-            notifications_enabled:
-              config.notifications_enabled,
-            public_profile: config.public_profile,
-            public_ranking: config.public_ranking,
-
-            updated_at: new Date().toISOString(),
-          },
-          {
-            onConflict: "user_id",
-          }
-        );
+      const { error } = await salvarUserSettings(
+        supabase,
+        user.id,
+        configParaSalvar
+      );
 
       if (error) {
         throw error;
       }
+
+      updateAudioSettings({
+        sound_enabled: config.sound_enabled,
+        sound_volume: config.sound_volume,
+        music_enabled: config.music_enabled,
+        music_track: config.music_track,
+      });
 
       setMessage("Configurações salvas com sucesso!");
     } catch (error) {
@@ -368,14 +481,14 @@ function ConfiguracoesPage() {
                 <strong>🔊 Sons</strong>
 
                 <span>
-                  Ativar efeitos sonoros durante os quizzes.
+                  Ativar efeitos sonoros e áudio durante os estudos e quizzes.
                 </span>
               </div>
 
               <label className="config-switch">
                 <input
                   type="checkbox"
-                  checked={config.sound_enabled}
+                  checked={audioAtivo.sound_enabled}
                   onChange={(e) =>
                     alterarConfiguracao(
                       "sound_enabled",
@@ -386,6 +499,173 @@ function ConfiguracoesPage() {
 
                 <span className="config-slider"></span>
               </label>
+            </div>
+
+            {/* VOLUME */}
+
+            <div
+              className={`config-option ${
+                !audioAtivo.sound_enabled ? "config-option-muted" : ""
+              }`}
+            >
+              <div>
+                <strong>🎚️ Volume</strong>
+
+                <span>
+                  Ajuste o volume dos efeitos sonoros e da música ambiente.
+                </span>
+              </div>
+
+              <div className="config-volume-control">
+                <button
+                  type="button"
+                  className="config-icon-btn"
+                  onClick={alternarMudoVolume}
+                  aria-label={
+                    !audioAtivo.sound_enabled || audioAtivo.sound_volume === 0
+                      ? "Ativar volume"
+                      : "Silenciar volume"
+                  }
+                  title={
+                    !audioAtivo.sound_enabled || audioAtivo.sound_volume === 0
+                      ? "Ativar som"
+                      : "Silenciar"
+                  }
+                >
+                  {!audioAtivo.sound_enabled || audioAtivo.sound_volume === 0
+                    ? "🔇"
+                    : audioAtivo.sound_volume < 35
+                      ? "🔈"
+                      : audioAtivo.sound_volume < 70
+                        ? "🔉"
+                        : "🔊"}
+                </button>
+
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  aria-label="Volume"
+                  className="config-range"
+                  value={audioAtivo.sound_volume}
+                  style={{
+                    "--volume-pct": `${
+                      audioAtivo.sound_enabled ? audioAtivo.sound_volume : 0
+                    }%`,
+                  }}
+                  onChange={(e) =>
+                    alterarConfiguracao(
+                      "sound_volume",
+                      Number(e.target.value)
+                    )
+                  }
+                />
+
+                <span className="config-volume-value">
+                  {audioAtivo.sound_enabled
+                    ? `${audioAtivo.sound_volume}%`
+                    : "Mudo"}
+                </span>
+
+                <button
+                  type="button"
+                  className="config-mini-btn"
+                  disabled={
+                    !audioAtivo.sound_enabled || audioAtivo.sound_volume === 0
+                  }
+                  onClick={() => playSfx("test")}
+                  title="Testar volume"
+                >
+                  Testar
+                </button>
+              </div>
+            </div>
+
+            {/* MÚSICA AMBIENTE (UNIVERSO E ESTUDOS) */}
+
+            <div
+              className={`config-option config-option-music ${
+                !audioAtivo.sound_enabled ? "config-option-muted" : ""
+              }`}
+            >
+              <div className="config-music-header">
+                <div>
+                  <strong>🎧 Música ambiente (Universo & Estudos)</strong>
+
+                  <span>
+                    Trilha instrumental cósmica original para foco e concentração
+                    — 100% livre de direitos autorais (sem copyright).
+                  </span>
+                </div>
+
+                <label className="config-switch">
+                  <input
+                    type="checkbox"
+                    aria-label="Ativar música ambiente"
+                    checked={audioAtivo.music_enabled}
+                    onChange={(e) =>
+                      alterarConfiguracao(
+                        "music_enabled",
+                        e.target.checked
+                      )
+                    }
+                  />
+
+                  <span className="config-slider"></span>
+                </label>
+              </div>
+
+              <div className="config-music-controls">
+                <select
+                  className="config-select config-music-select"
+                  aria-label="Trilha musical"
+                  value={audioAtivo.music_track || DEFAULT_TRACK_ID}
+                  onChange={(e) =>
+                    alterarConfiguracao("music_track", e.target.value)
+                  }
+                >
+                  {COSMIC_TRACKS.map((trilha) => (
+                    <option key={trilha.id} value={trilha.id}>
+                      🎵 {trilha.nome}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  className={`config-music-btn ${
+                    isPlaying &&
+                    audioAtivo.sound_enabled &&
+                    audioAtivo.music_enabled
+                      ? "playing"
+                      : ""
+                  }`}
+                  onClick={alternarReproducaoMusica}
+                >
+                  {isPlaying &&
+                  audioAtivo.sound_enabled &&
+                  audioAtivo.music_enabled
+                    ? "⏸ Pausar música"
+                    : "▶ Ouvir música"}
+                </button>
+              </div>
+
+              <div className="config-music-meta">
+                <span>
+                  {
+                    (
+                      COSMIC_TRACKS.find(
+                        (t) => t.id === audioAtivo.music_track
+                      ) || COSMIC_TRACKS[0]
+                    ).descricao
+                  }
+                </span>
+
+                <span className="config-copyright-badge">
+                  ✨ Sem copyright • Áudio procedural
+                </span>
+              </div>
             </div>
 
             {/* ANIMAÇÕES */}
@@ -464,7 +744,7 @@ function ConfiguracoesPage() {
           <div className="config-option">
 
             <div>
-              <strong>🌌 Tema</strong>
+              <strong>{config.theme === "light" ? "☀️" : "🌙"} Tema</strong>
 
               <span>
                 Escolha o tema visual da aplicação.
