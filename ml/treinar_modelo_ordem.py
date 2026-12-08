@@ -11,7 +11,9 @@ coeficientes ficam em public.modelo_ordem (migration
      do aluno por topico). Cada exemplo de treino usa so o que o banco
      sabia quando a tentativa comecou - igual a hora de servir;
   3. treina nas tentativas mais antigas (70%) e mede nas mais recentes
-     (30%), comparando com a previsao da v1 (estatistica);
+     (30%), comparando com a previsao da v1 (estatistica); mede tambem em
+     5 cortes temporais (cv: treina antes do corte, mede no bloco seguinte),
+     mais estavel que um corte so quando ha poucas centenas de respostas;
   4. reajusta em todos os dados e grava ml/saida/modelo_<versao>.json e
      .sql (o INSERT que poe o modelo em sombra).
 
@@ -19,6 +21,13 @@ Uso:
   python -I ml/treinar_modelo_ordem.py --csv docs/adr/005-dados-teste/dados
   python -I ml/treinar_modelo_ordem.py --db              # DATABASE_URL
   ... --publicar   # aplica o .sql no banco LOCAL (sombra)
+
+Poucos dados proprios: --apoio junta uma base publica ja no formato de
+eventos (ml/preparar_dataset_publico.py) com peso menor, e --C regulariza.
+Escolhidos em 08/12/2026 com 501 respostas reais (cv, 243 previsoes):
+  C=1 so db:                AUC 0.605  Brier 0.231  acerto 63,4%
+  C=0.1 + ASSISTments x0.5: AUC 0.640  Brier 0.229  acerto 66,7%
+  python ml/treinar_modelo_ordem.py --csv ml/dados/producao/eventos_universus.csv --fonte db       --apoio ml/dados/publico/assistments_2009_universus.csv
 
 Para producao, o .sql gerado passa por revisao do time; este script so
 publica em banco local.
@@ -288,7 +297,34 @@ def medir(y, p):
         "auc": round(float(roc_auc_score(y, p)), 4),
         "brier": round(float(brier_score_loss(y, p)), 4),
         "logloss": round(float(log_loss(y, p)), 4),
+        "acerto": round(float(np.mean((p >= 0.5) == (y == 1))), 4),
     }
+
+
+def ajustar(X, y, C, apoio=None, peso_apoio=0.0):
+    """Regressao logistica nos dados proprios + (opcional) base de apoio.
+    O peso TOTAL do apoio e peso_apoio vezes o dos dados proprios: com 0.5,
+    a base publica pesa metade, por maior que seja."""
+    w = np.ones(len(y))
+    if apoio is not None and peso_apoio > 0:
+        Xa, ya = apoio
+        X, y = np.vstack([X, Xa]), np.concatenate([y, ya])
+        w = np.concatenate([w, np.full(len(ya), peso_apoio * len(w) / len(ya))])
+    return LogisticRegression(C=C, max_iter=3000).fit(X, y, sample_weight=w)
+
+
+def validar_cortes(X, y, p_v1, sessao, ajuste, cortes=(0.5, 0.6, 0.7, 0.8, 0.9)):
+    """Treina antes de cada corte, preve o bloco seguinte e mede tudo junto."""
+    limites = np.quantile(sessao, list(cortes) + [1.0])
+    pm, pv, ys = [], [], []
+    for a, b in zip(limites[:-1], limites[1:]):
+        tr, te = sessao <= a, (sessao > a) & (sessao <= b)
+        if te.sum() == 0 or len(set(y[tr])) < 2:
+            continue
+        pm.append(ajuste(X[tr], y[tr]).predict_proba(X[te])[:, 1])
+        pv.append(p_v1[te]); ys.append(y[te])
+    ys = np.concatenate(ys)
+    return medir(ys, np.concatenate(pm)), medir(ys, np.concatenate(pv)), int(len(ys))
 
 
 def principal():
@@ -301,6 +337,13 @@ def principal():
     ap.add_argument("--minimo", type=int, default=500, help="respostas minimas para treinar")
     ap.add_argument("--modelo", choices=["v2", "v3"], default="v3",
                     help="v3 = 9 features (exige a migration 20261208120000 no banco); v2 = as 6 antigas")
+    ap.add_argument("--C", type=float, default=0.1,
+                    help="regularizacao da regressao (menor = mais forte); padrao 0.1")
+    ap.add_argument("--apoio", help="arquivo de eventos de uma base publica para juntar ao treino")
+    ap.add_argument("--peso-apoio", type=float, default=0.5,
+                    help="peso total do apoio em relacao aos dados proprios (padrao 0.5)")
+    ap.add_argument("--amostra-apoio", type=int, default=30000,
+                    help="respostas sorteadas do apoio (padrao 30000)")
     ap.add_argument("--fonte", help="rotulo da fonte na versao (padrao: csv, publico ou db); "
                                     "use 'db' para um export do banco lido com --csv")
     args = ap.parse_args()
@@ -313,11 +356,20 @@ def principal():
     if len(y) < args.minimo:
         sys.exit(f"So {len(y)} respostas (minimo {args.minimo}). Junte mais dados antes de treinar.")
 
+    apoio = None
+    if args.apoio:
+        Xa, ya, *_ = montar_exemplos(carregar_eventos(args.apoio), v3=v3)
+        idx = np.random.default_rng(0).choice(len(ya), size=min(args.amostra_apoio, len(ya)), replace=False)
+        apoio = (Xa[idx], ya[idx])
+
+    def ajuste(Xt, yt):
+        return ajustar(Xt, yt, args.C, apoio, args.peso_apoio)
+
     # Corte temporal: as 70% tentativas mais antigas treinam, o resto mede.
     corte = np.quantile(sessao, 0.7)
     treino, teste = sessao <= corte, sessao > corte
 
-    modelo = LogisticRegression(C=1.0, max_iter=2000).fit(X[treino], y[treino])
+    modelo = ajuste(X[treino], y[treino])
     metricas = {
         # Versao da conta de features (ultima migration que a mudou). O
         # relatorio de promocao exige que bata com a do banco (paridade).
@@ -329,10 +381,15 @@ def principal():
         "teste": int(teste.sum()),
         "modelo_teste": medir(y[teste], modelo.predict_proba(X[teste])[:, 1]),
         "v1_teste": medir(y[teste], p_v1[teste]),
+        "C": args.C,
+        "apoio": ({"arquivo": os.path.basename(args.apoio), "peso": args.peso_apoio,
+                   "respostas": int(len(apoio[1]))} if apoio else None),
     }
+    metricas["modelo_cv"], metricas["v1_cv"], metricas["cv_respostas"] = validar_cortes(
+        X, y, p_v1, sessao, ajuste)
 
     # Modelo publicado: reajustado em tudo (as metricas acima sao do corte).
-    final = LogisticRegression(C=1.0, max_iter=2000).fit(X, y)
+    final = ajuste(X, y)
     metricas["modelo_tudo"] = medir(y, final.predict_proba(X)[:, 1])
     metricas["v1_tudo"] = medir(y, p_v1)
 
@@ -360,10 +417,12 @@ def principal():
     open(base + ".sql", "w", encoding="utf-8").write(sql)
 
     print(f"versao {versao}: {metricas['respostas']} respostas ({metricas['treino']} treino / {metricas['teste']} teste)")
-    print(f"{'':14}{'AUC':>8}{'Brier':>8}{'LogLoss':>9}")
+    print(f"{'':14}{'AUC':>8}{'Brier':>8}{'LogLoss':>9}{'Acerto':>8}")
     for nome, m in (("modelo teste", metricas["modelo_teste"]), ("v1 teste", metricas["v1_teste"]),
+                    ("modelo cv", metricas["modelo_cv"]), ("v1 cv", metricas["v1_cv"]),
                     ("modelo tudo", metricas["modelo_tudo"]), ("v1 tudo", metricas["v1_tudo"])):
-        print(f"{nome:14}{m['auc']:>8.4f}{m['brier']:>8.4f}{m['logloss']:>9.4f}")
+        print(f"{nome:14}{m['auc']:>8.4f}{m['brier']:>8.4f}{m['logloss']:>9.4f}{m['acerto']:>8.3f}")
+    print(f"cv: {metricas['cv_respostas']} previsoes em 5 cortes temporais")
     print("coeficientes:", json.dumps(coef, ensure_ascii=False))
     print("arquivos:", base + ".json", base + ".sql")
 
