@@ -47,6 +47,10 @@ export async function carregarQuizParaEdicao(quizId) {
       pergunta: p.pergunta ?? "",
       alternativas: p.alternativas ?? [],
       correta: Number.isInteger(p.correta) ? p.correta : null,
+      // Migration 20261210120000: tipo e imagens ("" = sem imagem).
+      tipo: p.tipo === "vf" ? "vf" : "multipla",
+      imagemUrl: p.imagem_url ?? "",
+      imagensAlternativas: (p.imagens_alternativas ?? []).map((url) => url ?? ""),
       subcategoria:
         p.subcategoria && p.subcategoria !== subcategoriaQuiz
           ? p.subcategoria
