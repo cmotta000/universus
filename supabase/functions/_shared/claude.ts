@@ -12,7 +12,7 @@
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 
-// Parte de conteudo: texto ou arquivo (PDF) em base64.
+// Parte de conteudo: texto, PDF ou imagem (PNG/JPEG/GIF/WEBP) em base64.
 export type Parte =
   | { text: string }
   | { inlineData: { mimeType: string; data: string } };
@@ -61,7 +61,24 @@ function limparSchema(no: unknown): unknown {
 
 // Parte -> bloco de conteudo da Anthropic. O PDF vai inteiro, como bloco
 // "document" em base64.
+const MIMES_IMAGEM = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+type MimeImagem = (typeof MIMES_IMAGEM)[number];
+
+function ehPdf(parte: Parte): boolean {
+  return "inlineData" in parte && parte.inlineData.mimeType === "application/pdf";
+}
+
 function paraBloco(parte: Parte): Anthropic.ContentBlockParam {
+  if ("inlineData" in parte && (MIMES_IMAGEM as readonly string[]).includes(parte.inlineData.mimeType)) {
+    return {
+      type: "image",
+      source: {
+        type: "base64",
+        media_type: parte.inlineData.mimeType as MimeImagem,
+        data: parte.inlineData.data,
+      },
+    };
+  }
   if ("inlineData" in parte) {
     return {
       type: "document",
@@ -108,12 +125,13 @@ export async function gerarJson(opcoes: {
     resposta = await client.messages.create({
       model: modelo,
       max_tokens: opcoes.maxTokens,
-      // PDF antes do texto, como a documentacao recomenda.
+      // PDF antes de tudo, como a documentacao recomenda. O resto mantem a
+      // ordem de quem chamou: cada figura vem logo depois do seu rotulo.
       messages: [{
         role: "user",
         content: [
-          ...opcoes.partes.filter((p) => "inlineData" in p).map(paraBloco),
-          ...opcoes.partes.filter((p) => !("inlineData" in p)).map(paraBloco),
+          ...opcoes.partes.filter(ehPdf).map(paraBloco),
+          ...opcoes.partes.filter((p) => !ehPdf(p)).map(paraBloco),
         ],
       }],
       output_config: {

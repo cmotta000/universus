@@ -26,6 +26,8 @@ import {
 } from "../lib/gerarQuestoes";
 import { classificarQuestoes } from "../lib/classificarQuestoes";
 import { conferirAssinaturaPdf } from "../lib/arquivoPdf";
+import { extrairFigurasDoPdf } from "../lib/figurasPdf";
+import { enviarImagem } from "../lib/imagens";
 
 const MODOS = {
   importar: {
@@ -37,7 +39,8 @@ const MODOS = {
   },
   ia: {
     titulo: "Gerar com IA",
-    ajuda: "O arquivo é material de estudo; a IA escreve as perguntas.",
+    ajuda:
+      "O arquivo é material de estudo; a IA escreve as perguntas. Fotos, mapas e gráficos do PDF podem virar a imagem da pergunta.",
     limite: "até 10 MB",
     validar: validarPdfIa,
     botao: ["Gerar", "Gerando..."],
@@ -174,7 +177,17 @@ function UploadPdf({
         return;
       }
 
-      setEtapa("Enviando o PDF e criando as perguntas...");
+      // Figuras são um extra: se a leitura falhar (PDF estranho, navegador
+      // sem canvas), as perguntas saem do mesmo jeito, só sem imagem.
+      setEtapa("Procurando figuras no PDF...");
+
+      const figuras = await extrairFigurasDoPdf(arquivo).catch(() => []);
+
+      setEtapa(
+        figuras.length > 0
+          ? `Enviando o PDF e ${figuras.length} ${figuras.length === 1 ? "figura" : "figuras"} e criando as perguntas...`
+          : "Enviando o PDF e criando as perguntas..."
+      );
 
       const questoes = await gerarQuestoesDoPdf({
         arquivo,
@@ -183,9 +196,38 @@ function UploadPdf({
         dificuldade,
         categoria,
         subcategoriasSugeridas,
+        figuras,
       });
 
-      aplicar(questoes, "geradas pela IA");
+      // Só sobem as figuras que alguma questão usa, uma vez cada.
+      const usadas = [...new Set(questoes.map((q) => q.figura).filter(Boolean))];
+      const urls = {};
+      const falhas = [];
+
+      for (const [i, id] of usadas.entries()) {
+        setEtapa(`Anexando figuras às perguntas (${i + 1}/${usadas.length})...`);
+        const figura = figuras.find((f) => f.id === id);
+
+        try {
+          if (figura) urls[id] = await enviarImagem(figura.imagem);
+        } catch (err) {
+          falhas.push(`Figura da página ${figura?.pagina ?? "?"}: ${err.message}`);
+        }
+      }
+
+      if (falhas.length > 0) {
+        setAvisos([
+          ...falhas,
+          "As perguntas dessas figuras ficaram sem imagem; anexe pelo botão 📷 se quiser.",
+        ]);
+      }
+
+      aplicar(
+        questoes.map((q) => ({ ...q, imagemUrl: urls[q.figura] ?? "" })),
+        Object.keys(urls).length > 0
+          ? `geradas pela IA (${Object.keys(urls).length} com figura do PDF)`
+          : "geradas pela IA"
+      );
     } catch (err) {
       setErro(err.message);
     } finally {
