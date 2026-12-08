@@ -44,7 +44,7 @@ begin
   insert into public.sala_compartilhamentos (sala_id, professor_id, compartilhado_por)
   values (v_sala, v_comp, v_dono);
 
-  update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';
+  update public.modelo_ordem set modo = 'desligado' where modo in ('sombra', 'ativo');
   insert into public.modelo_ordem (versao, modo, coeficientes)
   values ('teste-chance-' || gen_random_uuid(), 'sombra',
           '{"intercepto": 0.3, "w": {"facilidade_pergunta": 0.8, "habilidade_geral": 0.7, "desvio_topico": 0.3,

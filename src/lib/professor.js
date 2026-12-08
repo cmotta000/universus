@@ -106,8 +106,7 @@ export async function probabilidadeAcertoPrevia(salaId, perguntaId = null) {
   );
 }
 
-// So o dono: "v1" (padrao) ou "v2_experimental". A v2 promovida e
-// configuracao no banco, nao passa por aqui.
+// So o dono: "v2" (modelo de ML ativo, padrao) ou "v1" (nivel do aluno).
 export function definirFonteChance(salaId, fonte) {
   return chamar("definir_fonte_chance", { p_sala_id: salaId, p_fonte: fonte });
 }

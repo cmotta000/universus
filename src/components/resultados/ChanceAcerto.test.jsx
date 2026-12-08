@@ -1,9 +1,9 @@
 // ADR 0007: estados do painel "Chance de acerto" e a garantia de que ele
 // nunca entra na visao do aluno.
 import { readFileSync } from "node:fs";
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { ComparativoAlunos, PainelChanceAcerto, SeloOrigem } from "./ChanceAcerto";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ComparativoAlunos, PainelChanceAcerto, SeletorFonteChance, SeloOrigem } from "./ChanceAcerto";
 import { juntarChance, mediaChance, perguntasSoNaPrevia, previstoVsReal, resumoPorAluno } from "../../lib/chanceAcerto";
 
 afterEach(cleanup);
@@ -169,5 +169,24 @@ describe("comparativo por aluno (antes x depois no quiz inteiro)", () => {
     expect(screen.getByText("100%")).toBeTruthy();
     expect(screen.getByText(/\+50 pontos · foi melhor que o previsto/)).toBeTruthy();
     expect(screen.getByText("⏳ Ainda não começou")).toBeTruthy();
+  });
+});
+
+describe("SeletorFonteChance (modelo ativo, 20261211140000)", () => {
+  it("com v2 vem marcado, liberado, e desmarcar volta para v1", () => {
+    const onTrocar = vi.fn();
+    render(<SeletorFonteChance origem="v2" onTrocar={onTrocar} />);
+    const caixa = screen.getByRole("checkbox", { name: /Chance pelo modelo de ML/ });
+    expect(caixa.checked).toBe(true);
+    expect(caixa.disabled).toBe(false);
+    fireEvent.click(caixa);
+    expect(onTrocar).toHaveBeenCalledWith("v1");
+  });
+
+  it("com v1, marcar escolhe o modelo (v2)", () => {
+    const onTrocar = vi.fn();
+    render(<SeletorFonteChance origem="v1" onTrocar={onTrocar} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Chance pelo modelo de ML/ }));
+    expect(onTrocar).toHaveBeenCalledWith("v2");
   });
 });

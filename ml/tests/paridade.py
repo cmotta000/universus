@@ -116,7 +116,7 @@ def sql(linhas):
         w(f"insert into public.perguntas (id, professor_id, enunciado, dificuldade, subcategoria) values "
           f"('{u(k)}', '{u('PROF')}', '{k}', '{r}', {sub});")
         w(f"insert into public.quiz_perguntas (quiz_id, pergunta_id, ordem) values ('{u('Q')}', '{u(k)}', {i});")
-    w("update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';")
+    w("update public.modelo_ordem set modo = 'desligado' where modo in ('sombra', 'ativo');")
     w(f"insert into public.modelo_ordem (id, versao, modo, coeficientes) values ('{u('M')}', 'teste-paridade-' || gen_random_uuid(), "
       f"'sombra', '{coef3}');")
     w("create temp table obtido (sessao text, pergunta_id uuid, p_v1 numeric, p_v2 numeric, p_v3 numeric) on commit drop;")
