@@ -31,9 +31,10 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-// O quiz aceita no maximo 10 perguntas, entao classificar mais do que
-// isso seria trabalho jogado fora.
-const MAX_QUESTOES = 10;
+// Mesmo teto da geracao com IA (gerar-questoes): um PDF de prova com 30
+// questoes entra inteiro. Antes eram 10, e da 11a em diante as questoes
+// ficavam sem classificacao.
+const MAX_QUESTOES = 30;
 
 // Enunciado longo nao ajuda a classificar e so gasta token. O corte e
 // generoso o bastante para caber um enunciado com texto de apoio.
@@ -56,7 +57,7 @@ const SCHEMA = {
         properties: {
           indice: {
             type: "integer",
-            description: "O indice da questao, como veio na lista enviada.",
+            description: "O numero N de [Q N], o rotulo da questao na lista enviada.",
           },
           dificuldade: CAMPO_DIFICULDADE,
           subcategoria: CAMPO_SUBCATEGORIA,
@@ -84,8 +85,11 @@ function textoDaQuestao(questao: Record<string, unknown>, indice: number) {
         .filter(Boolean)
     : [];
 
+  // Rotulo proprio, [Q N], diferente da numeracao da prova ("1.",
+  // "Questao 2") que costuma vir no texto: com "Questao 0", a IA confundia
+  // os dois numeros e a classificacao caia na questao vizinha.
   const linhas = [
-    `Questao ${indice}:`,
+    `[Q ${indice}]`,
     String(questao?.pergunta ?? "").slice(0, MAX_CARACTERES),
     ...alternativas.map((alt: string) => `- ${alt.slice(0, 300)}`),
   ];
@@ -134,10 +138,12 @@ Deno.serve(async (req) => {
     "",
     instrucaoSubcategoria(subcategoriasSugeridas),
     "",
-    "- Devolva uma classificação para cada questão, usando o número que aparece em 'Questao N' como 'indice'.",
+    `- Devolva exatamente ${lista.length} classificações, uma para cada questão, na mesma ordem, com 'indice' igual ao N do rótulo [Q N] (de 1 a ${lista.length}).`,
+    "- Ignore qualquer outra numeração que apareça no texto da questão: o que identifica a questão é só o rótulo [Q N].",
+    "- Classifique cada questão pelo próprio conteúdo dela, sem deixar a questão anterior ou a seguinte influenciar.",
     "- Não reescreva as questões. Apenas classifique.",
     "",
-    lista.map((questao, i) => textoDaQuestao(questao, i)).join("\n\n"),
+    lista.map((questao, i) => textoDaQuestao(questao, i + 1)).join("\n\n"),
   ]
     .filter(Boolean)
     .join("\n");
@@ -152,11 +158,13 @@ Deno.serve(async (req) => {
       // redigir questao nova - por isso "low" aqui e "medium" na
       // gerar-questoes.
       raciocinio: "low",
-      // Folga suficiente: a saida e pequena (10 objetos curtos), mas o
+      // Folga suficiente: a saida e pequena (ate 30 objetos curtos), mas o
       // raciocinio conta no mesmo teto, e estourar aqui devolveria JSON
       // cortado no meio.
       maxTokens: 8000,
-    })) as { classificacoes?: unknown[] } | null;
+    })) as {
+      classificacoes?: { indice?: unknown; dificuldade?: unknown; subcategoria?: unknown }[];
+    } | null;
 
     if (!resultado) {
       return json({ erro: "A IA não retornou classificações." }, 502);
@@ -170,14 +178,15 @@ Deno.serve(async (req) => {
     // criar_quiz_completo entende.
     const validas = (classificacoes ?? [])
       .filter(
-        (item) =>
-          item &&
+        (item): item is { indice: number; dificuldade?: unknown; subcategoria?: unknown } =>
+          Boolean(item) &&
           Number.isInteger(item.indice) &&
-          item.indice >= 0 &&
-          item.indice < lista.length,
+          (item.indice as number) >= 1 &&
+          (item.indice as number) <= lista.length,
       )
+      // [Q N] e 1-based; o cliente espera o indice da lista (0-based).
       .map((item) => ({
-        indice: item.indice,
+        indice: item.indice - 1,
         dificuldade: normalizarNivel(item.dificuldade, ""),
         subcategoria: normalizarSubcategoria(item.subcategoria),
       }));
@@ -203,6 +212,6 @@ Deno.serve(async (req) => {
       );
     }
 
-    return json({ erro: err?.message ?? "Falha ao classificar as questões." }, 500);
+    return json({ erro: (err as Error)?.message ?? "Falha ao classificar as questões." }, 500);
   }
 });

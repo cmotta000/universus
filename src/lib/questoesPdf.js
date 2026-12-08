@@ -21,8 +21,21 @@ const LETRAS = ["A", "B", "C", "D", "E"];
 // Padrões de texto
 // ---------------------------------------------------------------------
 
-// "1.", "2)", "03 -", "Questão 4:", "QUESTAO 5"
-const RE_QUESTAO = /^(?:quest(?:ão|ao)\s*)?(\d{1,3})\s*[).\-–—:]\s*(.*)$/i;
+// Com a palavra, a pontuação depois do número é opcional:
+// "Questão 4", "QUESTÃO 5 - DISCURSIVA", "Questão 19 – Qual é...", "Questão nº 3:".
+export const RE_QUESTAO_PALAVRA =
+  /^quest(?:ão|ao)\s*(?:n[º°o.]\s*)?0*(\d{1,3})(?!\d)\s*[).\-–—:]?\s*(.*)$/i;
+
+// Só o número exige pontuação: "1.", "2)", "03 -". E não pode ser número
+// com casas ("172.16.1.0", "2.5 horas"), que é conteúdo, não questão.
+export const RE_QUESTAO_NUMERO = /^0*(\d{1,3})\s*[).\-–—:](?!\d)\s*(.*)$/;
+
+// Quando a prova usa "Questão N" (pelo menos duas vezes), só esse
+// cabeçalho abre questão: as linhas "1.", "2." viram itens do enunciado
+// (instruções da capa, afirmativas numeradas, endereços IP).
+function provaComPalavraQuestao(linhas) {
+  return linhas.filter((linha) => RE_QUESTAO_PALAVRA.test(linha)).length >= 2;
+}
 
 // Marca de "esta e a certa" antes da letra: "*c)", "✓ c)", "(X) c)", "[x] c)".
 // "( ) c)" / "[ ] c)" (caixinha vazia) e aceito, mas nao marca nada.
@@ -400,6 +413,8 @@ export function parsearQuestoes(texto) {
 
   const questoes = [];
   const avisos = [];
+  const porPalavra = provaComPalavraQuestao(linhas);
+  const RE_QUESTAO = porPalavra ? RE_QUESTAO_PALAVRA : RE_QUESTAO_NUMERO;
 
   let atual = null;
   // Para onde vai uma linha de continuação: o enunciado ou a última alternativa.
@@ -439,7 +454,7 @@ export function parsearQuestoes(texto) {
     destino = null;
   }
 
-  for (const linha of linhas) {
+  for (let linha of linhas) {
     const alternativa = RE_ALTERNATIVA.exec(linha);
 
     // A checagem de alternativa vem antes da de resposta porque "a) Sim"
@@ -487,18 +502,41 @@ export function parsearQuestoes(texto) {
 
     const questao = RE_QUESTAO.exec(linha);
 
-    // Um número só reinicia a questão se a anterior já tiver alternativas.
-    // Sem isso, um enunciado que cite "em 1500, o Brasil..." cortaria a questão.
-    if (questao && (!atual || atual.alternativas.length > 0)) {
+    // Um número solto só reinicia a questão se a anterior já tiver
+    // alternativas, ou se for o seguinte da sequência (questão discursiva,
+    // sem alternativas, não engole a próxima). Sem isso, um enunciado que
+    // cite "em 1500, o Brasil..." cortaria a questão. "Questão N" sempre abre.
+    const numero = questao ? Number(questao[1]) : null;
+
+    if (
+      questao &&
+      (!atual || porPalavra || atual.alternativas.length > 0 || numero === atual.numero + 1)
+    ) {
       fechar();
 
-      atual = novaQuestao(Number(questao[1]), questao[2]);
+      atual = novaQuestao(numero, questao[2]);
       destino = "pergunta";
       continue;
     }
 
     if (!atual) {
       continue; // lixo antes da primeira questão (capa, instruções)
+    }
+
+    // "Questão 1" numa linha e "1. A figura..." na seguinte: o número
+    // repetido não entra no enunciado.
+    if (destino === "pergunta" && !atual.pergunta) {
+      const repetido = RE_QUESTAO_NUMERO.exec(linha);
+
+      if (repetido && Number(repetido[1]) === atual.numero) {
+        atual.pergunta = repetido[2].trim();
+        continue;
+      }
+    }
+
+    // "Questão 19" numa linha e "– Qual é..." na seguinte: tira o traço.
+    if (destino === "pergunta" && !atual.pergunta) {
+      linha = linha.replace(/^[-–—:.)]\s*/, "");
     }
 
     // Continuação: enunciado ou alternativa quebrados em várias linhas.
