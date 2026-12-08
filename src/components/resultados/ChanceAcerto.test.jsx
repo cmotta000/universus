@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ComparativoAlunos, PainelChanceAcerto, SeletorFonteChance, SeloOrigem } from "./ChanceAcerto";
-import { juntarChance, mediaChance, perguntasSoNaPrevia, previstoVsReal, resumoPorAluno } from "../../lib/chanceAcerto";
+import { diferencaSuavizada, juntarChance, leituraDiferenca, mediaChance, perguntasSoNaPrevia, previstoVsReal, resumoPorAluno } from "../../lib/chanceAcerto";
 
 afterEach(cleanup);
 
@@ -77,7 +77,8 @@ describe("PainelChanceAcerto", () => {
         ]}
       />
     );
-    expect(screen.getByText(/O modelo errou por 85 pontos/)).toBeTruthy();
+    expect(screen.getByText("Turma abaixo do previsto")).toBeTruthy();
+    expect(screen.queryByText(/pontos/)).toBeNull();
   });
 });
 
@@ -93,6 +94,31 @@ describe("previstoVsReal", () => {
     expect(r.previsto).toBeCloseTo(0.5);
     expect(r.real).toBeCloseTo(0.5);
     expect(r.grande).toBe(false);
+  });
+
+  it("suaviza: 1 de 3 com 66% previsto nao vira -33", () => {
+    const r = previstoVsReal([
+      linha({ p_acerto: 0.66, resultado: "acertou" }),
+      linha({ p_acerto: 0.66, resultado: "errou" }),
+      linha({ p_acerto: 0.66, resultado: "errou" }),
+    ]);
+    expect(r.real - r.previsto).toBeCloseTo(-0.327, 2);
+    expect(r.diferenca).toBeCloseTo(-0.1225, 3);
+    expect(r.grande).toBe(false);
+  });
+});
+
+describe("leituraDiferenca", () => {
+  it("troca o numero por palavras", () => {
+    expect(leituraDiferenca(null)).toBeNull();
+    expect(leituraDiferenca(0.05).texto).toBe("Dentro do previsto");
+    expect(leituraDiferenca(-0.12).texto).toBe("Um pouco abaixo do previsto");
+    expect(leituraDiferenca(0.3)).toEqual({ texto: "Acima do previsto", nivel: "grande" });
+  });
+
+  it("muitas respostas convergem para a diferenca crua", () => {
+    expect(diferencaSuavizada(10, 20, 30)).toBeCloseTo(-10 / 35);
+    expect(diferencaSuavizada(0, 0, 0)).toBeNull();
   });
 });
 
@@ -158,6 +184,7 @@ describe("comparativo por aluno (antes x depois no quiz inteiro)", () => {
     const r = resumoPorAluno(linhas);
     expect(r[0]).toMatchObject({ nome: "Ana", perguntas: 2, respondidas: 2, real: 1 });
     expect(r[0].previsto).toBeCloseTo(0.5);
+    expect(r[0].diferenca).toBeCloseTo(1 / 7);
     expect(r[1]).toMatchObject({ nome: "Bia", real: null, previa: true });
     expect(mediaChance(linhas)).toBeCloseTo(0.5667, 3);
     expect(mediaChance([])).toBeNull();
@@ -167,7 +194,8 @@ describe("comparativo por aluno (antes x depois no quiz inteiro)", () => {
     render(<ComparativoAlunos linhas={linhas} />);
     expect(screen.getByText("50%")).toBeTruthy();
     expect(screen.getByText("100%")).toBeTruthy();
-    expect(screen.getByText(/\+50 pontos · foi melhor que o previsto/)).toBeTruthy();
+    expect(screen.getByText("Um pouco acima do previsto")).toBeTruthy();
+    expect(screen.queryByText(/pontos/)).toBeNull();
     expect(screen.getByText("⏳ Ainda não começou")).toBeTruthy();
   });
 });
