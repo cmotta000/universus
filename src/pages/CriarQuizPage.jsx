@@ -499,13 +499,17 @@ function CriarQuizPage({ quizId = null }) {
           pergunta: questao.pergunta,
           alternativas,
           correta: questao.correta,
-          // Figura recortada do PDF e já enviada (UploadPdf, modo IA).
+          // Figura recortada do PDF e já enviada (UploadPdf, os dois modos).
           imagemUrl: questao.imagemUrl ?? "",
           subcategoria,
           dificuldade,
           // Só marca quando a IA de fato preencheu alguma coisa: no modo
           // importar sem rede os dois vêm vazios e não há o que conferir.
-          sugeridoPelaIa: Boolean(subcategoria || dificuldade || questao.imagemUrl),
+          // `figura` só existe quando foi a IA que escolheu a imagem; no
+          // modo importar ela vem da posição no PDF.
+          sugeridoPelaIa: Boolean(
+            subcategoria || dificuldade || (questao.figura && questao.imagemUrl)
+          ),
         };
       }),
     ]);

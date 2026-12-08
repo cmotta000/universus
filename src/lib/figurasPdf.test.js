@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { caixasDasImagens, filtrarCaixas } from "./figurasPdf";
+import { caixasDasImagens, figurasPorQuestao, filtrarCaixas } from "./figurasPdf";
 
 // Códigos falsos: a função só compara com a tabela que recebe.
 const OPS = {
@@ -73,5 +73,56 @@ describe("filtrarCaixas", () => {
     const [caixa] = filtrarCaixas([{ x: -50, y: 700, largura: 300, altura: 300 }], ...pagina);
 
     expect(caixa).toEqual({ x: 0, y: 700, largura: 250, altura: 142 });
+  });
+});
+
+describe("figurasPorQuestao", () => {
+  const linha = (pagina, topo, texto) => ({ pagina, topo, texto });
+  const figura = (id, pagina, topo) => ({ id, pagina, topo });
+
+  const linhas = [
+    linha(1, 0.05, "Prova de Ciências"),
+    linha(1, 0.1, "1. Qual região mais produziu?"),
+    linha(1, 0.4, "A) Norte"),
+    linha(1, 0.5, "2) Em qual mês faz mais frio?"),
+    linha(1, 0.8, "3 - Onde ocorre a fotossíntese?"),
+    linha(2, 0.1, "Questão 4: Qual a hipotenusa?"),
+    linha(2, 0.9, "Gabarito: 1-C, 2-C, 3-B, 4-B"),
+  ];
+
+  it("liga cada figura à questão em cujo trecho ela aparece, mesmo virando a página", () => {
+    const mapa = figurasPorQuestao(
+      [1, 2, 3, 4],
+      linhas,
+      [figura("F1", 1, 0.15), figura("F2", 1, 0.55), figura("F3", 2, 0.2)]
+    );
+
+    expect([...mapa.entries()]).toEqual([
+      [1, "F1"],
+      [2, "F2"],
+      [4, "F3"],
+    ]);
+  });
+
+  it("ignora figura antes da primeira questão e fica com uma figura por questão", () => {
+    const mapa = figurasPorQuestao(
+      [1, 2, 3, 4],
+      linhas,
+      [figura("F1", 1, 0.0), figura("F2", 1, 0.2), figura("F3", 1, 0.3)]
+    );
+
+    expect([...mapa.entries()]).toEqual([[1, "F2"]]);
+  });
+
+  it("não confunde o gabarito no fim com o início de uma questão", () => {
+    // A questão 3 começa na página 1; o "3-B" do gabarito vem depois da 4.
+    const mapa = figurasPorQuestao([1, 2, 3, 4], linhas, [figura("F1", 2, 0.95)]);
+
+    expect([...mapa.entries()]).toEqual([[4, "F1"]]);
+  });
+
+  it("sem figuras ou sem linhas, nada é ligado", () => {
+    expect(figurasPorQuestao([1, 2], linhas, []).size).toBe(0);
+    expect(figurasPorQuestao([1, 2], [], [figura("F1", 1, 0.5)]).size).toBe(0);
   });
 });
