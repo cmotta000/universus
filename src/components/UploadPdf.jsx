@@ -426,7 +426,7 @@ function UploadPdf({
                 onChange={(e) => setQuantidade(Number(e.target.value))}
                 disabled={carregando || semVagas}
               >
-                {[3, 5, 8, 10].map((valor) => (
+                {[5, 10, 15, 20, 25, 30].map((valor) => (
                   <option key={valor} value={valor}>
                     {valor} perguntas
                   </option>
