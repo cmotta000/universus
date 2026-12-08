@@ -452,10 +452,14 @@ enabled = true
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":80,\"commaStyle\":\"trailing\"}"
 
 
-# As duas edge functions do Universus. Ambas exigem usuario logado: o front
+# As edge functions do Universus. Ambas exigem usuario logado: o front
 # chama por supabase.functions.invoke, que ja envia o JWT da sessao.
 [functions.gerar-questoes]
 verify_jwt = true
 
 [functions.classificar-questoes]
+verify_jwt = true
+
+# Upload de imagem das perguntas (so professor; regra em _shared/imagens.ts).
+[functions.enviar-imagem]
 verify_jwt = true
