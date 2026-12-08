@@ -77,7 +77,8 @@ describe("PainelChanceAcerto", () => {
         ]}
       />
     );
-    expect(screen.getByText("Turma abaixo do previsto")).toBeTruthy();
+    expect(screen.getByLabelText("Abaixo do previsto").textContent).toBe("↓↓");
+    expect(screen.queryByText(/do previsto/)).toBeNull();
     expect(screen.queryByText(/pontos/)).toBeNull();
   });
 });
@@ -109,11 +110,13 @@ describe("previstoVsReal", () => {
 });
 
 describe("leituraDiferenca", () => {
-  it("troca o numero por palavras", () => {
+  it("troca o numero por seta discreta (texto so na dica)", () => {
     expect(leituraDiferenca(null)).toBeNull();
     expect(leituraDiferenca(0.05).texto).toBe("Dentro do previsto");
     expect(leituraDiferenca(-0.12).texto).toBe("Um pouco abaixo do previsto");
-    expect(leituraDiferenca(0.3)).toEqual({ texto: "Acima do previsto", nivel: "grande" });
+    expect(leituraDiferenca(0.05).simbolo).toBe("≈");
+    expect(leituraDiferenca(-0.12).simbolo).toBe("↓");
+    expect(leituraDiferenca(0.3)).toEqual({ texto: "Acima do previsto", nivel: "grande", simbolo: "↑↑" });
   });
 
   it("muitas respostas convergem para a diferenca crua", () => {
@@ -180,7 +183,7 @@ describe("comparativo por aluno (antes x depois no quiz inteiro)", () => {
     linha({ aluno_id: "a2", nome: "Bia", pergunta_id: "p1", p_acerto: 0.7, resultado: "nao_iniciou", previa: true }),
   ];
 
-  it("resume previsto e real por aluno, maior diferenca primeiro", () => {
+  it("resume previsto e real por aluno, em ordem alfabetica", () => {
     const r = resumoPorAluno(linhas);
     expect(r[0]).toMatchObject({ nome: "Ana", perguntas: 2, respondidas: 2, real: 1 });
     expect(r[0].previsto).toBeCloseTo(0.5);
@@ -194,7 +197,8 @@ describe("comparativo por aluno (antes x depois no quiz inteiro)", () => {
     render(<ComparativoAlunos linhas={linhas} />);
     expect(screen.getByText("50%")).toBeTruthy();
     expect(screen.getByText("100%")).toBeTruthy();
-    expect(screen.getByText("Um pouco acima do previsto")).toBeTruthy();
+    expect(screen.getByLabelText("Um pouco acima do previsto").textContent).toBe("↑");
+    expect(screen.queryByText(/do previsto/)).toBeNull();
     expect(screen.queryByText(/pontos/)).toBeNull();
     expect(screen.getByText("⏳ Ainda não começou")).toBeTruthy();
   });

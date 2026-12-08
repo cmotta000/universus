@@ -64,7 +64,21 @@ function dicaDiferenca(diferenca) {
   return `Diferença suavizada: ${pp > 0 ? "+" : ""}${pp} p.p. Com poucas respostas o valor fica perto de zero (conta como se houvesse mais ${PESO_SUAVIZACAO} respostas no ritmo previsto).`;
 }
 
-const COR_LEITURA = { ok: "#cbd5e1", leve: "#e2e8f0", grande: AMARELO };
+// Marcador discreto da diferenca: mesma cor neutra e tamanho pequeno em
+// todos os niveis, para nao chamar atencao no telao. O texto fica na dica.
+const COR_DISCRETA = "#94a3b8";
+
+function MarcadorDiferenca({ diferenca }) {
+  const leitura = leituraDiferenca(diferenca);
+  if (!leitura) return <span style={{ color: COR_DISCRETA }} aria-hidden="true">·</span>;
+
+  const dica = `${leitura.texto}. ${dicaDiferenca(diferenca)}`;
+  return (
+    <span style={{ color: COR_DISCRETA, fontSize: ".85rem" }} title={dica} aria-label={leitura.texto}>
+      {leitura.simbolo}
+    </span>
+  );
+}
 
 function Resultado({ resultado }) {
   const r = RESULTADOS[resultado] ?? { texto: "⏳ Ainda não respondeu", cor: "#cbd5e1" };
@@ -111,11 +125,7 @@ export function PainelChanceAcerto({ linhas = [], estado = "ok" }) {
             {" "}de acerto
           </span>
         )}
-        {comparacao?.grande && (
-          <span className="fw-semibold" style={{ color: AMARELO }} title={dicaDiferenca(comparacao.diferenca)}>
-            Turma {comparacao.diferenca > 0 ? "acima" : "abaixo"} do previsto
-          </span>
-        )}
+        {comparacao && <MarcadorDiferenca diferenca={comparacao.diferenca} />}
       </div>
 
       <div className="table-responsive">
@@ -167,13 +177,14 @@ export function ComparativoAlunos({ linhas = [], estado = "ok" }) {
             <th className="fw-semibold" style={{ color: "inherit" }}>Aluno</th>
             <th className="fw-semibold" style={{ color: "inherit" }}>Antes · chance prevista no quiz</th>
             <th className="fw-semibold" style={{ color: "inherit" }}>Depois · acerto real</th>
-            <th className="fw-semibold" style={{ color: "inherit" }}>Leitura</th>
+            <th className="fw-semibold" style={{ color: "inherit" }}
+                title="Seta discreta: ≈ dentro do previsto; ↑/↓ um pouco acima/abaixo; ↑↑/↓↓ acima/abaixo. Passe o mouse para o detalhe.">
+              <span aria-hidden="true">±</span><span className="visually-hidden">Comparação com o previsto</span>
+            </th>
           </tr>
         </thead>
         <tbody>
           {alunos.map((a) => {
-            const leitura = leituraDiferenca(a.diferenca);
-
             return (
               <tr key={a.aluno_id}>
                 <td className="text-white fw-semibold">{a.nome}</td>
@@ -192,11 +203,7 @@ export function ComparativoAlunos({ linhas = [], estado = "ok" }) {
                     </span>
                   )}
                 </td>
-                <td className="fw-semibold"
-                    style={{ color: leitura ? COR_LEITURA[leitura.nivel] : "#cbd5e1" }}
-                    title={leitura ? dicaDiferenca(a.diferenca) : undefined}>
-                  {leitura ? leitura.texto : "—"}
-                </td>
+                <td><MarcadorDiferenca diferenca={a.diferenca} /></td>
               </tr>
             );
           })}

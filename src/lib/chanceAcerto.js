@@ -18,14 +18,19 @@ export function diferencaSuavizada(acertos, esperado, respondidas) {
   return (acertos - esperado) / (respondidas + PESO_SUAVIZACAO);
 }
 
-// Leitura em palavras da diferenca suavizada (o numero fica so na dica).
+// Leitura da diferenca suavizada. Na tela vai so o `simbolo` (discreto,
+// pensado para telao: o aluno nao ve o proprio dado em destaque); o `texto`
+// fica na dica e no leitor de tela.
 export function leituraDiferenca(diferenca) {
   if (diferenca == null) return null;
   const abs = Math.abs(diferenca);
-  if (abs < DIFERENCA_PEQUENA) return { texto: "Dentro do previsto", nivel: "ok" };
-  const lado = diferenca > 0 ? "acima" : "abaixo";
-  if (abs < DIFERENCA_GRANDE) return { texto: `Um pouco ${lado} do previsto`, nivel: "leve" };
-  return { texto: `${lado === "acima" ? "Acima" : "Abaixo"} do previsto`, nivel: "grande" };
+  if (abs < DIFERENCA_PEQUENA) return { texto: "Dentro do previsto", nivel: "ok", simbolo: "≈" };
+  const acima = diferenca > 0;
+  const lado = acima ? "acima" : "abaixo";
+  if (abs < DIFERENCA_GRANDE) {
+    return { texto: `Um pouco ${lado} do previsto`, nivel: "leve", simbolo: acima ? "↑" : "↓" };
+  }
+  return { texto: `${acima ? "Acima" : "Abaixo"} do previsto`, nivel: "grande", simbolo: acima ? "↑↑" : "↓↓" };
 }
 
 // Previsto x real de quem ja respondeu (pulo fora; tempo esgotado = errou).
@@ -94,7 +99,7 @@ export function mediaChance(linhas) {
 //   real     = acertos / respondidas (depois; pulo fora, tempo = erro);
 //   null em `real` = ainda nao respondeu nada;
 //   diferenca = suavizada, so nas perguntas que ele respondeu.
-// Ordem: maior diferenca suavizada primeiro (onde o professor deve olhar).
+// Ordem: alfabetica (no telao, ninguem aparece no topo por ter ido mal).
 export function resumoPorAluno(linhas) {
   const porAluno = new Map();
 
@@ -121,11 +126,7 @@ export function resumoPorAluno(linhas) {
       diferenca: diferencaSuavizada(a.acertos, a.esperado, a.respondidas),
       previa: a.previa,
     }))
-    .sort((x, y) => {
-      const dx = x.diferenca == null ? -1 : Math.abs(x.diferenca);
-      const dy = y.diferenca == null ? -1 : Math.abs(y.diferenca);
-      return dy - dx || x.nome.localeCompare(y.nome);
-    });
+    .sort((x, y) => String(x.nome ?? "").localeCompare(String(y.nome ?? ""), "pt-BR"));
 }
 
 // Sempre em % (pedido do professor: a faixa baixa/media/alta confundia).
