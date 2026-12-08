@@ -4,9 +4,10 @@
 //
 //   "importar" — o PDF já traz as questões prontas (prova, lista de
 //     exercícios). O arquivo é lido no próprio navegador com o pdf.js e
-//     não sai da máquina. Só se o professor marcar "Classificar com IA" o
-//     **texto** das questões lidas vai para a IA sugerir dificuldade e
-//     subcategoria; por padrão a importação é 100% local e instantânea.
+//     não sai da máquina; só as figuras que ficam junto de uma questão sobem
+//     para o Storage, como imagem da pergunta. Se o professor marcar
+//     "Classificar com IA", o **texto** das questões lidas vai para a IA
+//     sugerir dificuldade e subcategoria.
 //
 //   "ia" — o PDF é material de estudo e as questões são escritas pela IA
 //     na Edge Function `gerar-questoes`. Aqui o arquivo inteiro é enviado
@@ -26,13 +27,18 @@ import {
 } from "../lib/gerarQuestoes";
 import { classificarQuestoes } from "../lib/classificarQuestoes";
 import { conferirAssinaturaPdf } from "../lib/arquivoPdf";
-import { extrairFigurasDoPdf } from "../lib/figurasPdf";
+import {
+  extrairFigurasDoPdf,
+  figurasPorQuestao,
+  lerFigurasDoPdf,
+} from "../lib/figurasPdf";
 import { enviarImagem } from "../lib/imagens";
 
 const MODOS = {
   importar: {
     titulo: "Questões prontas no PDF",
-    ajuda: "O arquivo já tem as perguntas e alternativas.",
+    ajuda:
+      "O arquivo já tem as perguntas e alternativas. Figuras junto de uma questão viram a imagem dela.",
     limite: "até 20 MB",
     validar: validarPdfLocal,
     botao: ["Importar", "Lendo..."],
@@ -135,6 +141,36 @@ function UploadPdf({
     );
   }
 
+  // Sobe as figuras usadas, uma vez cada. Falha numa figura não derruba a
+  // importação: a pergunta fica sem imagem e o professor é avisado.
+  async function anexarFiguras(ids, figuras) {
+    const urls = {};
+    const falhas = [];
+
+    for (const [i, id] of ids.entries()) {
+      setEtapa(`Anexando figuras às perguntas (${i + 1}/${ids.length})...`);
+      const figura = figuras.find((f) => f.id === id);
+
+      try {
+        if (figura) urls[id] = await enviarImagem(figura.imagem);
+      } catch (err) {
+        falhas.push(`Figura da página ${figura?.pagina ?? "?"}: ${err.message}`);
+      }
+    }
+
+    if (falhas.length > 0) {
+      falhas.push(
+        "As perguntas dessas figuras ficaram sem imagem; anexe pelo botão 📷 se quiser."
+      );
+    }
+
+    return { urls, falhas };
+  }
+
+  function comFigura(quantas) {
+    return quantas > 0 ? ` (${quantas} com figura do PDF)` : "";
+  }
+
   async function executar() {
     limparMensagens();
 
@@ -144,19 +180,43 @@ function UploadPdf({
       if (modo === "importar") {
         setEtapa("Lendo o PDF...");
 
-        const { questoes, avisos: encontrados } = await extrairQuestoesDoPdf(
+        const { questoes: lidas, avisos: lidos } = await extrairQuestoesDoPdf(
           arquivo
         );
 
-        if (questoes.length === 0) {
-          setAvisos(encontrados);
+        if (lidas.length === 0) {
+          setAvisos(lidos);
           setErro("Nenhuma questão pôde ser importada deste PDF.");
           return;
         }
 
+        // Figura de cada questão pela posição no PDF. Extra: se a leitura
+        // falhar, as questões entram do mesmo jeito, sem imagem.
+        setEtapa("Procurando figuras no PDF...");
+
+        const { figuras, linhas } = await lerFigurasDoPdf(arquivo).catch(() => ({
+          figuras: [],
+          linhas: [],
+        }));
+        const figuraDa = figurasPorQuestao(
+          lidas.map((q) => q.numero),
+          linhas,
+          figuras
+        );
+        const { urls, falhas } = await anexarFiguras(
+          [...new Set(figuraDa.values())],
+          figuras
+        );
+        const questoes = lidas.map((q) => ({
+          ...q,
+          imagemUrl: urls[figuraDa.get(q.numero)] ?? "",
+        }));
+        const encontrados = [...lidos, ...falhas];
+        const verbo = `importadas do PDF${comFigura(Object.keys(urls).length)}`;
+
         if (!classificarComIa) {
           setAvisos(encontrados);
-          aplicar(questoes, "importadas do PDF");
+          aplicar(questoes, verbo);
           return;
         }
 
@@ -173,7 +233,7 @@ function UploadPdf({
 
         setAvisos(aviso ? [...encontrados, aviso] : encontrados);
 
-        aplicar(classificadas, "importadas do PDF");
+        aplicar(classificadas, verbo);
         return;
       }
 
@@ -200,33 +260,16 @@ function UploadPdf({
       });
 
       // Só sobem as figuras que alguma questão usa, uma vez cada.
-      const usadas = [...new Set(questoes.map((q) => q.figura).filter(Boolean))];
-      const urls = {};
-      const falhas = [];
+      const { urls, falhas } = await anexarFiguras(
+        [...new Set(questoes.map((q) => q.figura).filter(Boolean))],
+        figuras
+      );
 
-      for (const [i, id] of usadas.entries()) {
-        setEtapa(`Anexando figuras às perguntas (${i + 1}/${usadas.length})...`);
-        const figura = figuras.find((f) => f.id === id);
-
-        try {
-          if (figura) urls[id] = await enviarImagem(figura.imagem);
-        } catch (err) {
-          falhas.push(`Figura da página ${figura?.pagina ?? "?"}: ${err.message}`);
-        }
-      }
-
-      if (falhas.length > 0) {
-        setAvisos([
-          ...falhas,
-          "As perguntas dessas figuras ficaram sem imagem; anexe pelo botão 📷 se quiser.",
-        ]);
-      }
+      if (falhas.length > 0) setAvisos(falhas);
 
       aplicar(
         questoes.map((q) => ({ ...q, imagemUrl: urls[q.figura] ?? "" })),
-        Object.keys(urls).length > 0
-          ? `geradas pela IA (${Object.keys(urls).length} com figura do PDF)`
-          : "geradas pela IA"
+        `geradas pela IA${comFigura(Object.keys(urls).length)}`
       );
     } catch (err) {
       setErro(err.message);
