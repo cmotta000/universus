@@ -94,7 +94,7 @@ function LoginPage() {
       <div className="auth-box">
         <LogoUniversus variante="hero" />
 
-        <h2 className="auth-title">Bem-vindo de volta!</h2>
+        <h2 className="auth-title">Bem-vindo!</h2>
         <p className="auth-subtitle">
           Entre na sua conta para continuar
         </p>

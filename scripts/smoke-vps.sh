@@ -103,6 +103,14 @@ fi
 st=$("${CURL[@]}" -o /dev/null -w '%{http_code}' -X OPTIONS \
   -H "Origin: $URL" -H 'Access-Control-Request-Method: POST' "$URL/functions/v1/gerar-questoes")
 if [[ "$st" =~ ^20[04]$ ]]; then ok "Edge Function gerar-questoes (preflight $st)"; else falha "Edge Function gerar-questoes (preflight)" "HTTP $st"; fi
+# enviar-imagem existe (404 = nao registrada) e recusa quem nao e
+# professor logado: so a anon key publica tem de dar 401.
+if [[ -n "${anon:-}" ]]; then
+  st=$("${CURL[@]}" -o /dev/null -w '%{http_code}' -X POST -H "apikey: $anon" \
+    -H "Authorization: Bearer $anon" -H 'Content-Type: application/json' \
+    -d '{"imagemBase64":"x"}' "$URL/functions/v1/enviar-imagem")
+  if [[ "$st" == 401 ]]; then ok "Edge Function enviar-imagem recusa anonimo (401)"; else falha "Edge Function enviar-imagem sem login" "HTTP $st (esperado 401)"; fi
+fi
 
 echo
 if [[ $falhas -eq 0 ]]; then echo "RESULTADO: tudo OK"; exit 0; fi
