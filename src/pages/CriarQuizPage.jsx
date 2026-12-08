@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import UploadPdf from "../components/UploadPdf";
+import CampoImagem from "../components/ui/CampoImagem";
 import { supabase } from "../lib/supabaseClient";
 import { usePerfil } from "../hooks/usePerfil";
 import {
@@ -30,6 +31,19 @@ const MAX_ALTERNATIVAS = 5;
 
 const LETRAS = ["A", "B", "C", "D", "E"];
 
+// Verdadeiro ou Falso é uma múltipla escolha de 2 alternativas fixas: o
+// banco corrige igual. O tipo só muda o desenho do formulário e do jogo.
+const TIPOS = [
+  { valor: "multipla", rotulo: "Múltipla escolha" },
+  { valor: "vf", rotulo: "Verdadeiro ou Falso" },
+];
+const ALTERNATIVAS_VF = ["Verdadeiro", "Falso"];
+
+// Sempre MAX_ALTERNATIVAS posições, como as alternativas de texto.
+function completarLista(lista) {
+  return Array.from({ length: MAX_ALTERNATIVAS }, (_, i) => lista?.[i] ?? "");
+}
+
 // `valor` é exatamente o que o CHECK do banco aceita e o que a IA
 // devolve — sem acento. `rotulo` é o que o professor lê. Manter os dois
 // no mesmo objeto evita o clássico de duas listas paralelas saírem de
@@ -48,6 +62,10 @@ function perguntaEmBranco() {
     // escolher. Sem resposta, o salvamento avisa em vez de aceitar calado.
     alternativas: Array(MAX_ALTERNATIVAS).fill(""),
     correta: null,
+    tipo: "multipla",
+    // URLs devolvidas pela function enviar-imagem ("" = sem imagem).
+    imagemUrl: "",
+    imagensAlternativas: Array(MAX_ALTERNATIVAS).fill(""),
     // Vazias = a pergunta herda a subcategoria e a dificuldade do quiz.
     subcategoria: "",
     dificuldade: "",
@@ -108,10 +126,8 @@ function lerRascunho(chave) {
       perguntas: dados.perguntas.slice(0, LIMITE_PERGUNTAS).map((p) => ({
         ...perguntaEmBranco(),
         ...p,
-        alternativas: Array.from(
-          { length: MAX_ALTERNATIVAS },
-          (_, i) => p?.alternativas?.[i] ?? ""
-        ),
+        alternativas: completarLista(p?.alternativas),
+        imagensAlternativas: completarLista(p?.imagensAlternativas),
       })),
     };
   } catch {
@@ -128,6 +144,8 @@ function formularioVazio(quiz, perguntas) {
     (p) =>
       !p.pergunta.trim() &&
       p.alternativas.every((alt) => !alt.trim()) &&
+      !p.imagemUrl &&
+      !(p.imagensAlternativas ?? []).some(Boolean) &&
       !p.subcategoria &&
       !p.dificuldade
   );
@@ -165,10 +183,8 @@ function paraFormulario(pergunta) {
   return {
     ...perguntaEmBranco(),
     ...pergunta,
-    alternativas: Array.from(
-      { length: MAX_ALTERNATIVAS },
-      (_, i) => pergunta.alternativas?.[i] ?? ""
-    ),
+    alternativas: completarLista(pergunta.alternativas),
+    imagensAlternativas: completarLista(pergunta.imagensAlternativas),
   };
 }
 
@@ -339,6 +355,41 @@ function CriarQuizPage({ quizId = null }) {
     setPerguntas(lista);
   }
 
+  function atualizarImagemPergunta(index, url) {
+    const lista = [...perguntas];
+    lista[index] = { ...lista[index], imagemUrl: url };
+    setPerguntas(lista);
+  }
+
+  function atualizarImagemAlternativa(pergunta, alternativa, url) {
+    const lista = [...perguntas];
+    const imagens = completarLista(lista[pergunta].imagensAlternativas);
+    imagens[alternativa] = url;
+    lista[pergunta] = { ...lista[pergunta], imagensAlternativas: imagens };
+    setPerguntas(lista);
+  }
+
+  // Ao virar V/F, as alternativas viram "Verdadeiro" e "Falso" e o gabarito
+  // só se mantém se já apontava para uma das duas primeiras.
+  function definirTipo(index, tipo) {
+    const lista = [...perguntas];
+    const atual = lista[index];
+
+    if (tipo === "vf") {
+      lista[index] = {
+        ...atual,
+        tipo,
+        alternativas: completarLista(ALTERNATIVAS_VF),
+        imagensAlternativas: Array(MAX_ALTERNATIVAS).fill(""),
+        correta: atual.correta === 0 || atual.correta === 1 ? atual.correta : null,
+      };
+    } else {
+      lista[index] = { ...atual, tipo };
+    }
+
+    setPerguntas(lista);
+  }
+
   function definirCorreta(pergunta, alternativa) {
     const lista = [...perguntas];
     lista[pergunta].correta = alternativa;
@@ -348,7 +399,9 @@ function CriarQuizPage({ quizId = null }) {
   function perguntaVazia(item) {
     return (
       !item.pergunta.trim() &&
-      item.alternativas.every((alt) => !alt.trim())
+      !item.imagemUrl &&
+      item.alternativas.every((alt) => !alt.trim()) &&
+      !(item.imagensAlternativas ?? []).some(Boolean)
     );
   }
 
@@ -365,14 +418,22 @@ function CriarQuizPage({ quizId = null }) {
 
       let correta = -1;
 
+      const vf = item.tipo === "vf";
+
       item.alternativas.forEach((alt, i) => {
-        if (!alt.trim()) return;
+        if (vf && i >= ALTERNATIVAS_VF.length) return;
+
+        const texto = vf ? ALTERNATIVAS_VF[i] : alt.trim();
+        const imagem = vf ? "" : item.imagensAlternativas?.[i] || "";
+
+        // Alternativa só com imagem vale (ex.: "qual destes gráficos...").
+        if (!texto && !imagem) return;
 
         if (i === item.correta) {
           correta = alternativas.length;
         }
 
-        alternativas.push(alt.trim());
+        alternativas.push({ texto, imagem_url: imagem || null });
       });
 
       if (!item.pergunta.trim()) {
@@ -395,6 +456,8 @@ function CriarQuizPage({ quizId = null }) {
         // em vez de criar outra). Na criacao fica de fora.
         ...(item.id ? { id: item.id } : {}),
         pergunta: item.pergunta.trim(),
+        tipo: item.tipo === "vf" ? "vf" : "multipla",
+        imagem_url: item.imagemUrl || null,
         alternativas,
         correta,
         // Sem valor próprio, o back-end herda o do quiz. `sugeridoPelaIa`
@@ -432,6 +495,7 @@ function CriarQuizPage({ quizId = null }) {
         const dificuldade = questao.dificuldade ?? "";
 
         return {
+          ...perguntaEmBranco(),
           pergunta: questao.pergunta,
           alternativas,
           correta: questao.correta,
@@ -1010,9 +1074,37 @@ function CriarQuizPage({ quizId = null }) {
                         </div>
                       </div>
 
+                      <div
+                        className="btn-group btn-group-sm mb-2"
+                        role="group"
+                        aria-label={`Tipo da pergunta ${indice + 1}`}
+                      >
+                        {TIPOS.map((tipo) => (
+                          <button
+                            key={tipo.valor}
+                            type="button"
+                            className={`btn ${
+                              (item.tipo ?? "multipla") === tipo.valor
+                                ? "btn-light"
+                                : "btn-outline-light"
+                            }`}
+                            aria-pressed={(item.tipo ?? "multipla") === tipo.valor}
+                            // Travado: o banco recusa trocar o tipo.
+                            disabled={bloqueado}
+                            onClick={() => definirTipo(indice, tipo.valor)}
+                          >
+                            {tipo.rotulo}
+                          </button>
+                        ))}
+                      </div>
+
                       <input
-                        className="form-control mb-3"
-                        placeholder="Digite a pergunta"
+                        className="form-control mb-2"
+                        placeholder={
+                          item.tipo === "vf"
+                            ? "Digite a afirmação (o aluno diz se é verdadeira ou falsa)"
+                            : "Digite a pergunta"
+                        }
                         value={item.pergunta}
                         onChange={(e) =>
                           atualizarPergunta(
@@ -1020,6 +1112,12 @@ function CriarQuizPage({ quizId = null }) {
                             e.target.value
                           )
                         }
+                      />
+
+                      <CampoImagem
+                        rotulo={`Imagem da pergunta ${indice + 1}`}
+                        url={item.imagemUrl}
+                        onChange={(url) => atualizarImagemPergunta(indice, url)}
                       />
 
                       {/* Um quiz de Matemática pode misturar assuntos e
@@ -1077,6 +1175,7 @@ function CriarQuizPage({ quizId = null }) {
                       </div>
 
                       {item.alternativas.map((alt, i) => (
+                        item.tipo === "vf" && i >= ALTERNATIVAS_VF.length ? null : (
                         <div
                           key={i}
                           className="input-group mb-3"
@@ -1118,11 +1217,17 @@ function CriarQuizPage({ quizId = null }) {
                             className="form-control"
                             placeholder={`Alternativa ${LETRAS[i]}${
                               i >= 2 ? " (opcional)" : ""
-                            }`}
-                            value={alt}
+                            } — texto, imagem ou os dois`}
+                            value={item.tipo === "vf" ? ALTERNATIVAS_VF[i] : alt}
+                            readOnly={item.tipo === "vf"}
                             // Travado: o numero de alternativas nao muda,
                             // entao campo vazio continua vazio.
-                            disabled={bloqueado && !alt.trim() && item.correta !== i}
+                            disabled={
+                              bloqueado &&
+                              !alt.trim() &&
+                              !item.imagensAlternativas?.[i] &&
+                              item.correta !== i
+                            }
                             onChange={(e) =>
                               atualizarAlternativa(
                                 indice,
@@ -1131,7 +1236,29 @@ function CriarQuizPage({ quizId = null }) {
                               )
                             }
                           />
+
+                          {item.tipo !== "vf" && (
+                            <span
+                              className="input-group-text"
+                              style={{ background: "rgba(255,255,255,.08)" }}
+                            >
+                              <CampoImagem
+                                compacto
+                                rotulo={`Imagem da alternativa ${LETRAS[i]}`}
+                                url={item.imagensAlternativas?.[i] || ""}
+                                disabled={
+                                  bloqueado &&
+                                  !alt.trim() &&
+                                  !item.imagensAlternativas?.[i]
+                                }
+                                onChange={(url) =>
+                                  atualizarImagemAlternativa(indice, i, url)
+                                }
+                              />
+                            </span>
+                          )}
                         </div>
+                        )
                       ))}
                     </div>
                   </div>

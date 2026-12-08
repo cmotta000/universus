@@ -434,6 +434,9 @@ def testar() -> bool:
         # ML: relatorio de promocao (AUC, Brier, log loss, criterios)
         passou, detalhe = psql_arquivo(RAIZ / "ml" / "tests" / "relatorio_promocao.sql")
         checa("ml/relatorio", passou, detalhe)
+        # Quiz: imagens e Verdadeiro ou Falso (20261210120000)
+        passou, detalhe = psql_arquivo(RAIZ / "supabase" / "tests" / "imagens_vf_teste.sql")
+        checa("quiz/imagens-vf", passou, detalhe)
         # ML: paridade Python (treino) x SQL (jogo), mesmos eventos, 1e-6
         passou, detalhe = paridade_ml()
         checa("ml/paridade", passou, detalhe)

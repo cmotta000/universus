@@ -711,7 +711,14 @@ function JogarAbertoPage() {
                 {!cartasAtivas && (
                   <CartasAjuda
                     usadas={cartasUsadas}
-                    desabilitada={Boolean(escolhida) || ocupado || perdeuOTempo}
+                    // Com 2 alternativas não há o que eliminar (o banco
+                    // sempre deixa 2): a carta seria gasta à toa.
+                    desabilitada={
+                      Boolean(escolhida) ||
+                      ocupado ||
+                      perdeuOTempo ||
+                      alternativas.length <= 2
+                    }
                     aoAtivar={abrirCartas}
                   />
                 )}
@@ -774,6 +781,15 @@ function JogarAbertoPage() {
                     </span>
                   )}
                 </div>
+              )}
+
+              {pergunta.tipo === "vf" && (
+                <span
+                  className="badge mb-2"
+                  style={{ background: "#6366F133", border: "1px solid #818CF8", color: "#fff" }}
+                >
+                  Verdadeiro ou Falso
+                </span>
               )}
 
               <h2 className="text-white mb-0">{pergunta.enunciado}</h2>
