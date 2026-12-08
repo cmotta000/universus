@@ -1,7 +1,9 @@
 // src/lib/figurasPdf.js
 //
 // Acha as figuras de um PDF (fotos, mapas, gráficos salvos como imagem)
-// para o modo "Gerar com IA" poder usá-las nas questões.
+// para as questões: no modo "Gerar com IA" a IA escolhe a figura de cada
+// questão; no modo "importar" vale a posição (a figura é da questão em
+// cujo trecho do PDF ela aparece).
 //
 // O recorte é feito aqui, com precisão: o pdf.js diz onde cada imagem
 // embutida foi desenhada na página. A IA recebe as figuras já recortadas,
@@ -184,15 +186,82 @@ function paraBase64(blob) {
   });
 }
 
+// Número que abre uma questão: "1.", "02)", "3 -", "Questão 4".
+const RE_INICIO_QUESTAO = /^(?:quest[ãa]o\s*)?0*(\d{1,3})\s*[.)\-–—:]/i;
+
 /**
- * Extrai as figuras do PDF, no navegador.
+ * Liga cada figura à questão em cujo trecho do PDF ela aparece. Função pura.
+ *
+ * A questão N "começa" na primeira linha que abre com o número N depois do
+ * começo da questão anterior (assim um "1-C" do gabarito no fim não conta).
+ * A figura é da última questão que começou antes dela; figura antes da
+ * primeira questão (capa, texto de apoio) fica de fora. Cada questão fica
+ * com uma figura só, a primeira.
+ *
+ * @param {number[]} numeros números das questões, na ordem do PDF
+ * @param {{pagina: number, topo: number, texto: string}[]} linhas
+ * @param {{id: string, pagina: number, topo: number}[]} figuras
+ * @returns {Map<number, string>} número da questão -> id da figura
+ */
+export function figurasPorQuestao(numeros, linhas, figuras) {
+  const antes = (a, b) => a.pagina < b.pagina || (a.pagina === b.pagina && a.topo <= b.topo);
+  const ordenadas = [...linhas].sort((a, b) => a.pagina - b.pagina || a.topo - b.topo);
+
+  const inicios = [];
+  let cursor = 0;
+  for (const numero of numeros) {
+    const achada = ordenadas.findIndex((linha, i) => {
+      if (i < cursor) return false;
+      const m = RE_INICIO_QUESTAO.exec(linha.texto.trim());
+      return m && Number(m[1]) === numero;
+    });
+    if (achada === -1) continue;
+    inicios.push({ numero, ...ordenadas[achada] });
+    cursor = achada + 1;
+  }
+
+  const resultado = new Map();
+  for (const figura of [...figuras].sort((a, b) => a.pagina - b.pagina || a.topo - b.topo)) {
+    const dona = inicios.filter((inicio) => antes(inicio, figura)).at(-1);
+    if (dona && !resultado.has(dona.numero)) resultado.set(dona.numero, figura.id);
+  }
+  return resultado;
+}
+
+// Linhas de texto da página com a altura relativa (0 = topo), para saber
+// onde cada questão começa.
+function linhasComPosicao(itens, alturaPagina, pagina) {
+  const porAltura = new Map();
+  for (const item of itens) {
+    if (!item.str || !item.str.trim()) continue;
+    const y = Math.round(item.transform[5]);
+    if (!porAltura.has(y)) porAltura.set(y, []);
+    porAltura.get(y).push({ x: item.transform[4], texto: item.str });
+  }
+  return [...porAltura.entries()].map(([y, pedacos]) => ({
+    pagina,
+    topo: 1 - y / alturaPagina,
+    texto: pedacos
+      .sort((a, b) => a.x - b.x)
+      .map((p) => p.texto)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim(),
+  }));
+}
+
+/**
+ * Lê as figuras do PDF e as linhas de texto com posição, no navegador.
  *
  * @param {File} arquivo
- * @returns {Promise<{id: string, pagina: number, base64: string, imagem: Blob}[]>}
+ * @returns {Promise<{
+ *   figuras: {id: string, pagina: number, topo: number, base64: string, imagem: Blob}[],
+ *   linhas: {pagina: number, topo: number, texto: string}[]
+ * }>}
  *   `base64` (JPEG pequeno) vai para a IA; `imagem` (WEBP até 1600 px)
  *   é o que sobe se alguma questão usar a figura.
  */
-export async function extrairFigurasDoPdf(arquivo, { maximo = MAX_FIGURAS } = {}) {
+export async function lerFigurasDoPdf(arquivo, { maximo = MAX_FIGURAS } = {}) {
   const pdfjs = await import("pdfjs-dist/build/pdf.mjs");
   const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -200,11 +269,22 @@ export async function extrairFigurasDoPdf(arquivo, { maximo = MAX_FIGURAS } = {}
   const tarefa = pdfjs.getDocument({ data: new Uint8Array(await arquivo.arrayBuffer()) });
   const documento = await tarefa.promise;
   const figuras = [];
+  const linhas = [];
 
   try {
-    for (let numero = 1; numero <= documento.numPages && figuras.length < maximo; numero += 1) {
+    for (let numero = 1; numero <= documento.numPages; numero += 1) {
       const pagina = await documento.getPage(numero);
       const base = pagina.getViewport({ scale: 1 });
+
+      linhas.push(
+        ...linhasComPosicao((await pagina.getTextContent()).items, base.height, numero)
+      );
+
+      if (figuras.length >= maximo) {
+        pagina.cleanup();
+        continue;
+      }
+
       // Escala que deixa a página com ~2000 px de largura: o recorte de uma
       // figura de meia página ainda sai com ~1000 px.
       const viewport = pagina.getViewport({ scale: Math.min(3, 2000 / base.width) });
@@ -231,6 +311,7 @@ export async function extrairFigurasDoPdf(arquivo, { maximo = MAX_FIGURAS } = {}
           figuras.push({
             id: `F${figuras.length + 1}`,
             pagina: numero,
+            topo: caixa.y / viewport.height,
             base64: await paraBase64(paraIa),
             imagem,
           });
@@ -243,5 +324,10 @@ export async function extrairFigurasDoPdf(arquivo, { maximo = MAX_FIGURAS } = {}
     await tarefa.destroy();
   }
 
-  return figuras;
+  return { figuras, linhas };
+}
+
+/** Só as figuras (modo "Gerar com IA"). */
+export async function extrairFigurasDoPdf(arquivo, opcoes) {
+  return (await lerFigurasDoPdf(arquivo, opcoes)).figuras;
 }
