@@ -146,3 +146,58 @@ describe("parsearQuestoes: o que não pode virar resposta", () => {
     expect(questoes[0].correta).toBeNull();
   });
 });
+
+// Cabeçalhos reais que quebravam a leitura (simulado de Redes 2014.2 e
+// lista de exercícios de enlace): "Questão N" sem pontuação, em caixa
+// alta, número repetido na linha seguinte, endereço IP no começo da linha
+// e questão discursiva sem alternativas no meio da prova.
+describe("cabeçalhos de questão", () => {
+  it('"Questão N" sem pontuação, QUESTÃO em caixa alta e número repetido', () => {
+    const texto = [
+      "INSTRUÇÕES",
+      "1. Use caneta preta.",
+      "2. Desligue o celular.",
+      "Questão 1",
+      "1. Qual camada roteia pacotes?",
+      "(A) Enlace",
+      "(B) Rede",
+      "QUESTÃO 2 - DISCURSIVA",
+      "Explique o DNS.",
+      "QUESTÃO 3",
+      "Qual comando configura rota estática?",
+      "(A) ip route",
+      "172.16.1.0 255.255.255.0",
+      "(B) router rip",
+      "Questão 4",
+      "– Qual é a porta do HTTP?",
+      "(A) 80",
+      "(B) 25",
+    ].join("\n");
+
+    const { questoes, avisos } = parsearQuestoes(texto);
+
+    expect(questoes.map((q) => q.numero)).toEqual([1, 3, 4]);
+    expect(questoes[0].pergunta).toBe("Qual camada roteia pacotes?");
+    expect(questoes[1].alternativas[0]).toBe("ip route 172.16.1.0 255.255.255.0");
+    expect(questoes[2].pergunta).toBe("Qual é a porta do HTTP?");
+    expect(avisos).toContain("Questão 2 ignorada: encontrei 0 alternativa(s), o mínimo é 2.");
+  });
+
+  it("questão discursiva numerada não engole a seguinte", () => {
+    const texto = [
+      "1. Quanto é 2 + 2?",
+      "a) 3",
+      "b) 4",
+      "2. Explique o que é um quadro.",
+      "3. Qual protocolo resolve endereço MAC?",
+      "a) ARP",
+      "b) DNS",
+    ].join("\n");
+
+    const { questoes } = parsearQuestoes(texto);
+
+    expect(questoes.map((q) => q.numero)).toEqual([1, 3]);
+    expect(questoes[1].pergunta).toBe("Qual protocolo resolve endereço MAC?");
+    expect(questoes[1].alternativas).toEqual(["ARP", "DNS"]);
+  });
+});

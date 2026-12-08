@@ -187,7 +187,9 @@ function paraBase64(blob) {
 }
 
 // Número que abre uma questão: "1.", "02)", "3 -", "Questão 4".
-const RE_INICIO_QUESTAO = /^(?:quest[ãa]o\s*)?0*(\d{1,3})\s*[.)\-–—:]/i;
+// Mesmo cabeçalho do leitor de questões (questoesPdf.js): "Questão 4"
+// (pontuação opcional) ou "4." (número com pontuação, sem casas decimais).
+const RE_INICIO_QUESTAO = /^(?:quest[ãa]o\s*(?:n[º°o.]\s*)?0*(\d{1,3})(?!\d)|0*(\d{1,3})\s*[.)\-–—:](?!\d))/i;
 
 /**
  * Liga cada figura à questão em cujo trecho do PDF ela aparece. Função pura.
@@ -213,7 +215,7 @@ export function figurasPorQuestao(numeros, linhas, figuras) {
     const achada = ordenadas.findIndex((linha, i) => {
       if (i < cursor) return false;
       const m = RE_INICIO_QUESTAO.exec(linha.texto.trim());
-      return m && Number(m[1]) === numero;
+      return m && Number(m[1] ?? m[2]) === numero;
     });
     if (achada === -1) continue;
     inicios.push({ numero, ...ordenadas[achada] });
