@@ -61,6 +61,9 @@ export async function gerarQuestoesDoPdf({
   // inventa um rótulo novo ("2ª Guerra", "Segunda Guerra") e o mesmo
   // assunto vira duas linhas no relatório do professor.
   subcategoriasSugeridas = [],
+  // Figuras recortadas do PDF (src/lib/figurasPdf.js). A IA devolve, em
+  // cada questão, o id da figura que ela usa ("" = nenhuma).
+  figuras = [],
 }) {
   const problema = validarPdf(arquivo) || (await conferirAssinaturaPdf(arquivo));
 
@@ -78,6 +81,7 @@ export async function gerarQuestoesDoPdf({
       dificuldade,
       categoria,
       subcategoriasSugeridas,
+      figuras: figuras.map(({ id, pagina, base64 }) => ({ id, pagina, base64 })),
     },
     timeout: TEMPO_LIMITE_MS,
   });
@@ -101,5 +105,6 @@ export async function gerarQuestoesDoPdf({
     // Vazios = o formulário deixa a pergunta herdando os valores do quiz.
     dificuldade: questao.dificuldade ?? "",
     subcategoria: questao.subcategoria ?? "",
+    figura: typeof questao.figura === "string" ? questao.figura : "",
   }));
 }

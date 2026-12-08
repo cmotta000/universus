@@ -12,7 +12,8 @@ import {
   normalizarSubcategoria,
   RUBRICA,
 } from "../_shared/dificuldade.ts";
-import { chaveIA, ehRecusa, gerarJson } from "../_shared/ia.ts";
+import { chaveIA, ehRecusa, gerarJson, type Parte } from "../_shared/ia.ts";
+import { base64ParaBytes, tipoDaImagem } from "../_shared/imagens.ts";
 import { ehTimeout } from "../_shared/tempo.ts";
 
 const CORS = {
@@ -40,7 +41,34 @@ const TEMPO_LIMITE_MS = 90_000;
 // O formulario mostra 5 campos (A-E), mas aceita de 2 a 5. Quem chama
 // decide (src/lib/gerarQuestoes.js manda `alternativas`), entao o schema
 // e montado por requisicao.
-const montarSchema = (porQuestao: number) => ({
+// Figuras extraidas do PDF pelo navegador (src/lib/figurasPdf.js). O
+// modelo ve cada uma com um rotulo (F1, F2...) e diz qual a questao usa.
+// O recorte e do navegador, exato; o modelo so escolhe.
+const MAX_FIGURAS = 12;
+const MAX_BYTES_FIGURA = 600 * 1024;
+
+type Figura = { id: string; pagina: number; mime: string; base64: string };
+
+function lerFiguras(bruto: unknown): Figura[] {
+  if (!Array.isArray(bruto)) return [];
+  const figuras: Figura[] = [];
+  for (const f of bruto.slice(0, MAX_FIGURAS)) {
+    if (!f || typeof f.id !== "string" || !/^F\d{1,2}$/.test(f.id)) continue;
+    if (typeof f.base64 !== "string" || (f.base64.length * 3) / 4 > MAX_BYTES_FIGURA) continue;
+    const bytes = base64ParaBytes(f.base64);
+    const tipo = bytes && tipoDaImagem(bytes);
+    if (!tipo || figuras.some((x) => x.id === f.id)) continue;
+    figuras.push({
+      id: f.id,
+      pagina: Number.isInteger(f.pagina) ? f.pagina : 0,
+      mime: tipo.mime,
+      base64: f.base64.replace(/^data:[^;]+;base64,/, ""),
+    });
+  }
+  return figuras;
+}
+
+const montarSchema = (porQuestao: number, idsFiguras: string[] = []) => ({
   type: "object",
   properties: {
     questoes: {
@@ -69,6 +97,16 @@ const montarSchema = (porQuestao: number) => ({
           // escrever a questao e quem melhor sabe o quanto ela exige.
           dificuldade: CAMPO_DIFICULDADE,
           subcategoria: CAMPO_SUBCATEGORIA,
+          ...(idsFiguras.length
+            ? {
+              figura: {
+                type: "string",
+                enum: ["", ...idsFiguras],
+                description:
+                  "Id da figura (F1, F2...) que a questão usa, ou \"\" se a questão não depende de figura.",
+              },
+            }
+            : {}),
         },
         // Os dois campos novos sao obrigatorios: com o schema estrito,
         // campo opcional so produz resposta inconsistente entre questoes.
@@ -78,6 +116,7 @@ const montarSchema = (porQuestao: number) => ({
           "correta",
           "dificuldade",
           "subcategoria",
+          ...(idsFiguras.length ? ["figura"] : []),
         ],
         additionalProperties: false,
       },
@@ -128,6 +167,9 @@ Deno.serve(async (req) => {
     subcategoriasSugeridas = [],
   } = corpo ?? {};
 
+  const figuras = lerFiguras(corpo?.figuras);
+  const idsFiguras = figuras.map((f) => f.id);
+
   if (typeof pdfBase64 !== "string" || !pdfBase64) {
     return json({ erro: "Envie o PDF no campo pdfBase64." }, 400);
   }
@@ -164,6 +206,16 @@ Deno.serve(async (req) => {
     RUBRICA,
     "",
     instrucaoSubcategoria(subcategoriasSugeridas),
+    figuras.length
+      ? [
+        "",
+        `Figuras: depois do PDF vêm ${figuras.length} figura(s) recortada(s) dele, cada uma precedida do seu id (F1, F2...).`,
+        "- Quando uma questão depender de olhar uma figura (gráfico, mapa, diagrama, foto), ponha o id dela no campo \"figura\" e escreva o enunciado como \"Observe a figura...\".",
+        "- Questão que se responde só com o texto leva \"figura\": \"\".",
+        "- Use figuras que tenham relação com o conteúdo. Ignore logotipos, ícones e enfeites.",
+        "- A mesma figura pode servir a mais de uma questão.",
+      ].join("\n")
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -173,9 +225,13 @@ Deno.serve(async (req) => {
       apiKey,
       partes: [
         { inlineData: { mimeType: "application/pdf", data: pdfBase64 } },
+        ...figuras.flatMap((f): Parte[] => [
+          { text: `Figura ${f.id}${f.pagina ? ` (página ${f.pagina})` : ""}:` },
+          { inlineData: { mimeType: f.mime, data: f.base64 } },
+        ]),
         { text: instrucoes },
       ],
-      schema: montarSchema(porQuestao),
+      schema: montarSchema(porQuestao, idsFiguras),
       timeoutMs: TEMPO_LIMITE_MS,
       raciocinio: "medium",
       maxTokens: 16000,
@@ -210,6 +266,10 @@ Deno.serve(async (req) => {
         ...q,
         dificuldade: normalizarNivel(q.dificuldade, nivelDoQuiz),
         subcategoria: normalizarSubcategoria(q.subcategoria),
+        // So ids que foram enviados; qualquer outra coisa vira "sem figura".
+        figura: ((f) => (typeof f === "string" && idsFiguras.includes(f) ? f : ""))(
+          (q as { figura?: unknown }).figura,
+        ),
       }));
 
     if (validas.length === 0) {
