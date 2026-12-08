@@ -1,0 +1,107 @@
+# Retreino automatico do modelo de ordem (ml/retreino_automatico.py).
+#
+# Toda segunda, 06:00 UTC (03:00 de Brasilia), ou a mao (Run workflow):
+#   1. exporta as respostas de producao (leitura, ml/exportar_eventos_vps.sh);
+#   2. le o modelo vigente e a base de apoio publica (fica na VPS em
+#      ~/universus/ml-apoio/, fora do git);
+#   3. treina um candidato e so publica se ele ganhar do vigente nas
+#      tentativas mais recentes (log loss menor, sem perder AUC);
+#   4. publica numa transacao: o vigente vira 'desligado' (historico, da
+#      para voltar) e o novo herda o modo (ativo continua ativo).
+# Com menos de 30 respostas novas desde o ultimo treino, nao faz nada.
+name: Retreino do modelo de ML
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: "Comparar mesmo com poucas respostas novas"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  retreino:
+    if: vars.VPS_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: producao
+    # Nao roda junto com uma entrega na VPS.
+    concurrency: { group: deploy-vps, cancel-in-progress: false }
+    env:
+      VPS: ${{ vars.VPS_USER }}@${{ vars.VPS_HOST }}
+      SSH_OPCOES: -o BatchMode=yes -o ConnectTimeout=30 -o ConnectionAttempts=3 -o ServerAliveInterval=30 -o ServerAliveCountMax=6
+      PSQL: cd ~/universus && docker compose --env-file .env.docker -f compose.yaml -f compose.vps.yaml exec -T db psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1
+      PSQL_LEITURA: cd ~/universus && docker compose --env-file .env.docker -f compose.yaml -f compose.vps.yaml exec -T -e PGOPTIONS='-c default_transaction_read_only=on' db psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: ml/requirements.txt }
+
+      - name: Dependencias
+        run: pip install -r ml/requirements.txt
+
+      - name: Chave SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Exportar respostas (so leitura)
+        run: SSH_CHAVE=~/.ssh/deploy bash ml/exportar_eventos_vps.sh
+
+      - name: Modelo vigente e base de apoio
+        run: |
+          mkdir -p ml/dados/publico
+          scp -i ~/.ssh/deploy $SSH_OPCOES "$VPS:universus/ml-apoio/assistments_2009_universus.csv" ml/dados/publico/
+          echo "select coalesce((select json_build_object('versao', versao, 'coeficientes', coeficientes, 'metricas', metricas)
+                  from public.modelo_ordem where modo in ('ativo', 'sombra')), '{}'::json);" \
+            | ssh -i ~/.ssh/deploy $SSH_OPCOES "$VPS" "$PSQL_LEITURA -At -f -" > vigente.json
+          python -c "import json; d = json.load(open('vigente.json')); print('vigente:', d.get('versao'), d.get('metricas', {}).get('respostas'))"
+
+      - name: Treinar e comparar
+        run: |
+          extra=""
+          if [ "${{ inputs.forcar }}" = "true" ]; then extra="--min-novas 0"; fi
+          python ml/retreino_automatico.py --csv ml/dados/producao/eventos_universus.csv \
+            --apoio ml/dados/publico/assistments_2009_universus.csv \
+            --vigente vigente.json --saida decisao.json $extra
+
+      - name: Publicar o modelo novo
+        id: publicar
+        run: |
+          publicar=$(python -c "import json; print(str(json.load(open('decisao.json'))['publicar']).lower())")
+          echo "publicar=$publicar" >> "$GITHUB_OUTPUT"
+          if [ "$publicar" != "true" ]; then echo "Modelo vigente mantido."; exit 0; fi
+          sql=$(python -c "import json; print(json.load(open('decisao.json'))['sql'])")
+          versao=$(python -c "import json; print(json.load(open('decisao.json'))['versao'])")
+          ssh -i ~/.ssh/deploy $SSH_OPCOES "$VPS" "$PSQL -f -" < "$sql"
+          vigente=$(echo "select versao || '|' || modo || '|' || ordena from public.modelo_ordem where modo in ('ativo', 'sombra');" \
+            | ssh -i ~/.ssh/deploy $SSH_OPCOES "$VPS" "$PSQL -At -f -")
+          echo "vigente agora: $vigente"
+          case "$vigente" in "$versao|"*) ;; *) echo "::error::o modelo publicado nao ficou vigente"; exit 1 ;; esac
+
+      - name: Resumo
+        if: always()
+        run: |
+          [ -f decisao.json ] || exit 0
+          python - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          d = json.load(open("decisao.json"))
+          print("## Retreino do modelo de ML\n")
+          print(f"**{'Modelo novo publicado: ' + d['versao'] if d['publicar'] else 'Modelo vigente mantido'}**\n")
+          print(f"- {d['motivo']}")
+          print(f"- respostas: {d.get('respostas')} (novas desde o vigente: {d.get('novas', '-')})")
+          for nome in ("candidato", "vigente"):
+              if nome in d:
+                  m = d[nome]
+                  print(f"- {nome}: AUC {m['auc']}, log loss {m['logloss']}, acerto {m['acerto']}")
+          PY
