@@ -205,6 +205,30 @@ begin
   end if;
   raise notice 'ok caso 6: travado troca imagem, nao tipo';
 
+  -- caso 7: enunciado repetido (mesmo PDF importado duas vezes) da
+  -- mensagem clara, e nao o erro cru do UNIQUE.
+  perform pg_temp.como(v_prof);
+  begin
+    perform public.criar_quiz_completo('Repetido', 'Teste', 'Facil', 30, jsonb_build_array(jsonb_build_object(
+      'pergunta', 'O Sol e uma estrela.', 'tipo', 'vf',
+      'alternativas', jsonb_build_array('Verdadeiro', 'Falso'), 'correta', 0)));
+    v_falhou := false;
+  exception when others then
+    v_falhou := sqlerrm like 'A pergunta 1 ("O Sol e uma estrela.") ja existe em outro quiz seu%';
+    if not v_falhou then raise exception 'mensagem inesperada: %', sqlerrm; end if;
+  end;
+  if not v_falhou then raise exception 'aceitou enunciado repetido'; end if;
+  begin
+    perform public.criar_quiz_completo('Repetido', 'Teste', 'Facil', 30, jsonb_build_array(
+      jsonb_build_object('pergunta', 'Pergunta nova igual', 'alternativas', jsonb_build_array('A', 'B'), 'correta', 0),
+      jsonb_build_object('pergunta', 'Pergunta nova igual', 'alternativas', jsonb_build_array('A', 'B'), 'correta', 0)));
+    v_falhou := false;
+  exception when others then v_falhou := sqlerrm like 'A pergunta 2 (%ja existe%';
+  end;
+  if not v_falhou then raise exception 'aceitou enunciado repetido no mesmo envio'; end if;
+  reset role;
+  raise notice 'ok caso 7: enunciado repetido com mensagem clara';
+
   raise notice 'imagens_vf: OK';
 end $$;
 
