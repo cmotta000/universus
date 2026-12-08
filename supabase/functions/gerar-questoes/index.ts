@@ -38,6 +38,11 @@ const MAX_BYTES = 10 * 1024 * 1024; // 10 MB de PDF
 // noticia.
 const TEMPO_LIMITE_MS = 90_000;
 
+// Quantas questoes por pedido (o quiz aceita ate 30) e quantas por chamada
+// ao modelo. Acima de POR_LOTE, a geracao vira lotes em paralelo.
+const MAX_QUESTOES = 30;
+const POR_LOTE = 10;
+
 // O formulario mostra 5 campos (A-E), mas aceita de 2 a 5. Quem chama
 // decide (src/lib/gerarQuestoes.js manda `alternativas`), entao o schema
 // e montado por requisicao.
@@ -179,15 +184,25 @@ Deno.serve(async (req) => {
     return json({ erro: "PDF maior que 10 MB." }, 413);
   }
 
-  const total = Math.min(Math.max(Number(quantidade) || 5, 1), 10);
+  const total = Math.min(Math.max(Number(quantidade) || 5, 1), MAX_QUESTOES);
   const porQuestao = Math.min(Math.max(Number(alternativas) || 5, 2), 5);
 
   // Sem acento e ja validado: e o valor que vira fallback de qualquer
   // questao cujo rotulo o modelo devolver fora do enum.
   const nivelDoQuiz = normalizarNivel(dificuldade, "Medio");
 
-  const instrucoes = [
-    `Gere exatamente ${total} questões de múltipla escolha em português do Brasil`,
+  // Ate 10 questoes por chamada; acima disso, lotes em paralelo, cada um
+  // focado num trecho do PDF. Uma chamada unica de 30 levaria ~2 min e
+  // bateria no teto de 150 s do caminho (Caddy/Kong/edge); em paralelo o
+  // tempo fica o de um lote.
+  const nLotes = Math.ceil(total / POR_LOTE);
+  const tamanhos = Array.from(
+    { length: nLotes },
+    (_, i) => Math.floor(total / nLotes) + (i < total % nLotes ? 1 : 0),
+  );
+
+  const instrucoesDoLote = (qtd: number, lote: number) => [
+    `Gere exatamente ${qtd} questões de múltipla escolha em português do Brasil`,
     "com base no conteúdo do PDF anexado.",
     "",
     "Regras:",
@@ -202,6 +217,11 @@ Deno.serve(async (req) => {
     // ela e o centro de gravidade do conjunto, nao um carimbo.
     `- O quiz como um todo é de nível ${dificuldade}: a maior parte das questões deve ficar nesse nível, mas varie.`,
     categoria ? `- Contexto/matéria: ${categoria}.` : "",
+    nLotes > 1
+      ? `- Este pedido é a parte ${lote + 1} de ${nLotes} de um conjunto maior, gerado em paralelo. ` +
+        `Divida o PDF em ${nLotes} trechos iguais, pela ordem das páginas, e tire as questões ` +
+        `principalmente do trecho ${lote + 1}, para não repetir o que as outras partes cobrem.`
+      : "",
     "",
     RUBRICA,
     "",
@@ -209,10 +229,14 @@ Deno.serve(async (req) => {
     figuras.length
       ? [
         "",
-        `Figuras: depois do PDF vêm ${figuras.length} figura(s) recortada(s) dele, cada uma precedida do seu id (F1, F2...).`,
-        "- Quando uma questão depender de olhar uma figura (gráfico, mapa, diagrama, foto), ponha o id dela no campo \"figura\" e escreva o enunciado como \"Observe a figura...\".",
+        `Figuras: depois do PDF vêm ${figuras.length} figura(s) recortada(s) dele, cada uma precedida do seu id (F1, F2...) e da página.`,
+        "- O PDF tem figuras: USE-AS. Toda figura com conteúdo (gráfico, mapa, tabela, diagrama, foto, esquema) " +
+          (nLotes > 1 ? "das páginas do seu trecho " : "") +
+          "deve render pelo menos uma questão que só se responde olhando para ela " +
+          "(ler um valor do gráfico, comparar barras, identificar no mapa, interpretar o esquema).",
+        "- Nessas questões, ponha o id da figura no campo \"figura\" e escreva o enunciado como \"Observe a figura...\" ou \"De acordo com o gráfico...\".",
         "- Questão que se responde só com o texto leva \"figura\": \"\".",
-        "- Use figuras que tenham relação com o conteúdo. Ignore logotipos, ícones e enfeites.",
+        "- Ignore logotipos, ícones, enfeites e fotos sem relação com o conteúdo.",
         "- A mesma figura pode servir a mais de uma questão.",
       ].join("\n")
       : "",
@@ -220,40 +244,19 @@ Deno.serve(async (req) => {
     .filter(Boolean)
     .join("\n");
 
-  try {
-    const resultado = (await gerarJson({
-      apiKey,
-      partes: [
-        { inlineData: { mimeType: "application/pdf", data: pdfBase64 } },
-        ...figuras.flatMap((f): Parte[] => [
-          { text: `Figura ${f.id}${f.pagina ? ` (página ${f.pagina})` : ""}:` },
-          { inlineData: { mimeType: f.mime, data: f.base64 } },
-        ]),
-        { text: instrucoes },
-      ],
-      schema: montarSchema(porQuestao, idsFiguras),
-      timeoutMs: TEMPO_LIMITE_MS,
-      raciocinio: "medium",
-      maxTokens: 16000,
-    })) as { questoes?: unknown[] } | null;
-
-    if (!resultado) {
-      return json({ erro: "A IA não retornou questões." }, 502);
-    }
-
-    const { questoes } = resultado;
-
-    // Descarta qualquer questão fora do formato esperado pelo formulário.
-    // O enunciado, as alternativas e o gabarito sao inegociaveis: sem
-    // eles nao ha questao.
-    const validas = (questoes ?? [])
+  // Descarta qualquer questão fora do formato esperado pelo formulário.
+  // O enunciado, as alternativas e o gabarito sao inegociaveis: sem
+  // eles nao ha questao.
+  // deno-lint-ignore no-explicit-any
+  const validar = (questoes: any[]) =>
+    questoes
       .filter(
         (q) =>
           q &&
           typeof q.pergunta === "string" &&
           Array.isArray(q.alternativas) &&
           q.alternativas.length === porQuestao &&
-          q.alternativas.every((alt) => typeof alt === "string" && alt.trim()) &&
+          q.alternativas.every((alt: unknown) => typeof alt === "string" && alt.trim()) &&
           Number.isInteger(q.correta) &&
           q.correta >= 0 &&
           q.correta < porQuestao,
@@ -267,10 +270,47 @@ Deno.serve(async (req) => {
         dificuldade: normalizarNivel(q.dificuldade, nivelDoQuiz),
         subcategoria: normalizarSubcategoria(q.subcategoria),
         // So ids que foram enviados; qualquer outra coisa vira "sem figura".
-        figura: ((f) => (typeof f === "string" && idsFiguras.includes(f) ? f : ""))(
-          (q as { figura?: unknown }).figura,
-        ),
+        figura: typeof q.figura === "string" && idsFiguras.includes(q.figura) ? q.figura : "",
       }));
+
+  const gerarLote = async (qtd: number, lote: number) => {
+    const resultado = (await gerarJson({
+      apiKey,
+      partes: [
+        { inlineData: { mimeType: "application/pdf", data: pdfBase64 } },
+        ...figuras.flatMap((f): Parte[] => [
+          { text: `Figura ${f.id}${f.pagina ? ` (página ${f.pagina})` : ""}:` },
+          { inlineData: { mimeType: f.mime, data: f.base64 } },
+        ]),
+        { text: instrucoesDoLote(qtd, lote) },
+      ],
+      schema: montarSchema(porQuestao, idsFiguras),
+      timeoutMs: TEMPO_LIMITE_MS,
+      raciocinio: "medium",
+      maxTokens: 16000,
+    })) as { questoes?: unknown[] } | null;
+
+    return validar(resultado?.questoes ?? []).slice(0, qtd);
+  };
+
+  try {
+    // Um lote que falha nao derruba os outros; so da erro se todos falharem
+    // (e ai o erro do primeiro e tratado abaixo, como antes).
+    const lotes = await Promise.allSettled(tamanhos.map((qtd, i) => gerarLote(qtd, i)));
+    const prontos = lotes.flatMap((l) => (l.status === "fulfilled" ? [l.value] : []));
+
+    if (prontos.length === 0) {
+      throw (lotes[0] as PromiseRejectedResult).reason;
+    }
+
+    // Lotes paralelos podem coincidir num enunciado: fica o primeiro.
+    const vistos = new Set<string>();
+    const validas = prontos.flat().filter((q) => {
+      const chave = q.pergunta.trim().toLowerCase().replace(/\s+/g, " ");
+      if (vistos.has(chave)) return false;
+      vistos.add(chave);
+      return true;
+    });
 
     if (validas.length === 0) {
       return json(
@@ -306,7 +346,7 @@ Deno.serve(async (req) => {
     }
 
     return json(
-      { erro: err?.message ?? "Falha ao gerar as questões." },
+      { erro: (err as Error)?.message ?? "Falha ao gerar as questões." },
       500,
     );
   }
