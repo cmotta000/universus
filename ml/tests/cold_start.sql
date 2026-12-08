@@ -79,7 +79,7 @@ begin
 
   -- Um modelo em sombra so para este teste (o que houver sai do caminho;
   -- o rollback devolve tudo como estava).
-  update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';
+  update public.modelo_ordem set modo = 'desligado' where modo in ('sombra', 'ativo');
   insert into public.modelo_ordem (versao, modo, coeficientes)
   values ('teste-cold-start-' || gen_random_uuid(), 'sombra',
           '{"intercepto": 0, "w": {"facilidade_pergunta": 1, "habilidade_geral": 1, "desvio_topico": 1,

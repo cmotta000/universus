@@ -41,7 +41,7 @@ begin
   values (v_quiz, v_dono, upper(substr(md5(random()::text), 1, 6)), v_turma, 'assincrono', false, 3)
   returning id into v_sala;
 
-  update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';
+  update public.modelo_ordem set modo = 'desligado' where modo in ('sombra', 'ativo');
   insert into public.modelo_ordem (versao, modo, coeficientes)
   values ('teste-nivel-' || gen_random_uuid(), 'sombra',
           '{"intercepto": 0.3, "w": {"facilidade_pergunta": 0.8, "habilidade_geral": 0.7, "desvio_topico": 0.3,
@@ -120,10 +120,12 @@ begin
   end if;
   raise notice 'ok caso 4: p_stat e a ordem intactos';
 
-  -- Caso 5: padrao da sala = v1 (nivel do aluno); RPCs mostram p_nivel; previa = foto
-  if (select chance_acerto_fonte from public.salas where id = v_sala) <> 'v1' then
-    raise exception 'caso 5: padrao da fonte deveria ser v1';
+  -- Caso 5: padrao da sala = v2 (modelo ativo, 20261211140000); com a
+  -- fonte em v1 (nivel do aluno) as RPCs mostram p_nivel; previa = foto
+  if (select chance_acerto_fonte from public.salas where id = v_sala) <> 'v2' then
+    raise exception 'caso 5: padrao da fonte deveria ser v2 (modelo ativo)';
   end if;
+  update public.salas set chance_acerto_fonte = 'v1' where id = v_sala;
   perform pg_temp.como('dono');
   if exists (select 1 from public.probabilidade_acerto_sala(v_sala) where origem <> 'v1') then
     raise exception 'caso 5: origem deveria ser v1';

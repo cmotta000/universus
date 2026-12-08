@@ -28,7 +28,7 @@ begin
   values (v_quiz, v_prof, upper(substr(md5(random()::text), 1, 6)), 'assincrono', 4) returning id into v_sala;
   insert into public.sala_jogadores (sala_id, player_id, nome) values (v_sala, v_al, 'Aluno RP') returning id into v_jog;
 
-  update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';
+  update public.modelo_ordem set modo = 'desligado' where modo in ('sombra', 'ativo');
   insert into public.modelo_ordem (versao, modo, coeficientes, metricas)
   values ('teste-rp-' || gen_random_uuid(), 'sombra',
           '{"intercepto": 0, "w": {"facilidade_pergunta": 1, "habilidade_geral": 1, "desvio_topico": 0,

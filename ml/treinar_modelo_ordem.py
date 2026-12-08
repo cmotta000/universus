@@ -407,15 +407,17 @@ def principal():
     json.dump({"versao": versao, "coeficientes": coef, "metricas": metricas},
               open(base + ".json", "w", encoding="utf-8"), indent=2, ensure_ascii=False)
 
-    # O novo modelo herda `ordena` do que sai da sombra (migration
-    # 20261211130000): retreinar nao pode desligar a ordem pelo modelo.
+    # O novo modelo herda modo e `ordena` do modelo vigente (migrations
+    # 20261211130000 e 20261211140000): retreinar um modelo ATIVO deixa o
+    # novo ativo; sem modelo vigente, o novo entra em sombra.
     sql = (
         "begin;\n"
-        "create temp table _ordena on commit drop as\n"
-        "  select coalesce(bool_or(ordena), false) as ordena from public.modelo_ordem where modo = 'sombra';\n"
-        "update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';\n"
+        "create temp table _vigente on commit drop as\n"
+        "  select coalesce(max(modo), 'sombra') as modo, coalesce(bool_or(ordena), false) as ordena\n"
+        "    from public.modelo_ordem where modo in ('sombra', 'ativo');\n"
+        "update public.modelo_ordem set modo = 'desligado' where modo in ('sombra', 'ativo');\n"
         "insert into public.modelo_ordem (versao, modo, ordena, coeficientes, metricas)\n"
-        f"select '{versao}', 'sombra', ordena, '{json.dumps(coef)}'::jsonb, '{json.dumps(metricas)}'::jsonb from _ordena;\n"
+        f"select '{versao}', modo, ordena, '{json.dumps(coef)}'::jsonb, '{json.dumps(metricas)}'::jsonb from _vigente;\n"
         "commit;\n"
     )
     open(base + ".sql", "w", encoding="utf-8").write(sql)

@@ -14,7 +14,7 @@ import { CORES } from "../ui/formato";
 import { DIFERENCA_GRANDE, formatarChance, previstoVsReal, resumoPorAluno } from "../../lib/chanceAcerto";
 
 export const AVISO_CHANCE =
-  "Estimativa estatística a partir do histórico do aluno e da pergunta; não é nota.";
+  "Estimativa a partir do histórico do aluno e da pergunta; não é nota.";
 
 const AMARELO = "#f59e0b";
 
@@ -197,8 +197,9 @@ export function ComparativoAlunos({ linhas = [], estado = "ok" }) {
   );
 }
 
-// Fonte da estimativa na sala (so o dono troca). Padrao: pelo nivel do
-// aluno (v1, 20261207120000). A v2 promovida e configuracao no banco.
+// Fonte da estimativa na sala (so o dono troca). Padrao: o modelo de ML
+// ativo (v2, 20261211140000); desmarcando, volta para a estimativa pelo
+// nivel do aluno (v1).
 export function SeletorFonteChance({ origem, onTrocar, desabilitado }) {
   const modelo = origem !== "v1";
 
@@ -208,10 +209,10 @@ export function SeletorFonteChance({ origem, onTrocar, desabilitado }) {
         type="checkbox"
         className="form-check-input mt-0"
         checked={modelo}
-        disabled={desabilitado || origem === "v2"}
-        onChange={(e) => onTrocar(e.target.checked ? "v2_experimental" : "v1")}
+        disabled={desabilitado}
+        onChange={(e) => onTrocar(e.target.checked ? "v2" : "v1")}
       />
-      Comparar com o modelo de ML (em validação)
+      Chance pelo modelo de ML
     </label>
   );
 }

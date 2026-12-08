@@ -67,7 +67,7 @@ begin
   raise notice 'ok caso 1: sala nova nasce com ordem adaptativa';
 
   -- caso 2: modelo que ordena e discorda da v1 -> Dificil primeiro
-  update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';
+  update public.modelo_ordem set modo = 'desligado' where modo in ('sombra', 'ativo');
   insert into public.modelo_ordem (versao, modo, ordena, coeficientes)
   values ('teste-ordena-' || gen_random_uuid(), 'sombra', true,
           ('{"intercepto": 0, "w": {' || v_w || ', "facilidade_rotulo": -6}}')::jsonb);
@@ -107,7 +107,7 @@ begin
 
   -- caso 4: modelo que falha (peso que nao e numero: a conta da erro, a foto
   -- nao e gravada) -> v1, sem erro
-  update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';
+  update public.modelo_ordem set modo = 'desligado' where modo in ('sombra', 'ativo');
   insert into public.modelo_ordem (versao, modo, ordena, coeficientes)
   values ('teste-ordena-falha-' || gen_random_uuid(), 'sombra', true,
           ('{"intercepto": 0, "w": {' || replace(v_w, '"recencia": 0', '"recencia": "quebrado"') || ', "facilidade_rotulo": -6}}')::jsonb);
@@ -131,7 +131,7 @@ begin
   -- caso 5: embaralhamento. Quiz de 8 perguntas de mesmo rotulo e modelo
   -- que da a mesma chance a todas: so o sorteio decide. 15 alunos nao
   -- podem receber todos a mesma ordem.
-  update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';
+  update public.modelo_ordem set modo = 'desligado' where modo in ('sombra', 'ativo');
   insert into public.modelo_ordem (versao, modo, ordena, coeficientes)
   values ('teste-ordena-emb-' || gen_random_uuid(), 'sombra', true,
           ('{"intercepto": 0, "w": {' || v_w || ', "facilidade_rotulo": 0}}')::jsonb);
