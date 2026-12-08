@@ -407,11 +407,15 @@ def principal():
     json.dump({"versao": versao, "coeficientes": coef, "metricas": metricas},
               open(base + ".json", "w", encoding="utf-8"), indent=2, ensure_ascii=False)
 
+    # O novo modelo herda `ordena` do que sai da sombra (migration
+    # 20261211130000): retreinar nao pode desligar a ordem pelo modelo.
     sql = (
         "begin;\n"
+        "create temp table _ordena on commit drop as\n"
+        "  select coalesce(bool_or(ordena), false) as ordena from public.modelo_ordem where modo = 'sombra';\n"
         "update public.modelo_ordem set modo = 'desligado' where modo = 'sombra';\n"
-        "insert into public.modelo_ordem (versao, modo, coeficientes, metricas)\n"
-        f"values ('{versao}', 'sombra', '{json.dumps(coef)}'::jsonb, '{json.dumps(metricas)}'::jsonb);\n"
+        "insert into public.modelo_ordem (versao, modo, ordena, coeficientes, metricas)\n"
+        f"select '{versao}', 'sombra', ordena, '{json.dumps(coef)}'::jsonb, '{json.dumps(metricas)}'::jsonb from _ordena;\n"
         "commit;\n"
     )
     open(base + ".sql", "w", encoding="utf-8").write(sql)
