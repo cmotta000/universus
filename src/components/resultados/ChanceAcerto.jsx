@@ -11,7 +11,7 @@
 // E uma estimativa estatistica, nao nota: a cor vem sempre com o numero.
 
 import { CORES } from "../ui/formato";
-import { DIFERENCA_GRANDE, formatarChance, previstoVsReal, resumoPorAluno } from "../../lib/chanceAcerto";
+import { PESO_SUAVIZACAO, formatarChance, leituraDiferenca, previstoVsReal, resumoPorAluno } from "../../lib/chanceAcerto";
 
 export const AVISO_CHANCE =
   "Estimativa a partir do histórico do aluno e da pergunta; não é nota.";
@@ -57,6 +57,14 @@ const RESULTADOS = {
   pulou: { texto: "⏭️ Pulou", cor: "#cbd5e1" },
   nao_iniciou: { texto: "⏳ Ainda não começou", cor: "#cbd5e1" },
 };
+
+// Dica (title) com o numero suavizado, para quem quiser o detalhe.
+function dicaDiferenca(diferenca) {
+  const pp = Math.round(diferenca * 100);
+  return `Diferença suavizada: ${pp > 0 ? "+" : ""}${pp} p.p. Com poucas respostas o valor fica perto de zero (conta como se houvesse mais ${PESO_SUAVIZACAO} respostas no ritmo previsto).`;
+}
+
+const COR_LEITURA = { ok: "#cbd5e1", leve: "#e2e8f0", grande: AMARELO };
 
 function Resultado({ resultado }) {
   const r = RESULTADOS[resultado] ?? { texto: "⏳ Ainda não respondeu", cor: "#cbd5e1" };
@@ -104,8 +112,8 @@ export function PainelChanceAcerto({ linhas = [], estado = "ok" }) {
           </span>
         )}
         {comparacao?.grande && (
-          <span className="fw-semibold" style={{ color: AMARELO }}>
-            ⚠️ O modelo errou por {Math.round(Math.abs(comparacao.real - comparacao.previsto) * 100)} pontos
+          <span className="fw-semibold" style={{ color: AMARELO }} title={dicaDiferenca(comparacao.diferenca)}>
+            Turma {comparacao.diferenca > 0 ? "acima" : "abaixo"} do previsto
           </span>
         )}
       </div>
@@ -159,13 +167,12 @@ export function ComparativoAlunos({ linhas = [], estado = "ok" }) {
             <th className="fw-semibold" style={{ color: "inherit" }}>Aluno</th>
             <th className="fw-semibold" style={{ color: "inherit" }}>Antes · chance prevista no quiz</th>
             <th className="fw-semibold" style={{ color: "inherit" }}>Depois · acerto real</th>
-            <th className="fw-semibold" style={{ color: "inherit" }}>Diferença</th>
+            <th className="fw-semibold" style={{ color: "inherit" }}>Leitura</th>
           </tr>
         </thead>
         <tbody>
           {alunos.map((a) => {
-            const dif = a.real == null ? null : Math.round((a.real - a.previsto) * 100);
-            const grande = dif != null && Math.abs(dif) >= DIFERENCA_GRANDE * 100;
+            const leitura = leituraDiferenca(a.diferenca);
 
             return (
               <tr key={a.aluno_id}>
@@ -185,8 +192,10 @@ export function ComparativoAlunos({ linhas = [], estado = "ok" }) {
                     </span>
                   )}
                 </td>
-                <td className="fw-semibold" style={{ color: grande ? AMARELO : "#cbd5e1" }}>
-                  {dif == null ? "—" : `${dif > 0 ? "+" : ""}${dif} pontos${grande ? (dif > 0 ? " · foi melhor que o previsto" : " · foi pior que o previsto") : ""}`}
+                <td className="fw-semibold"
+                    style={{ color: leitura ? COR_LEITURA[leitura.nivel] : "#cbd5e1" }}
+                    title={leitura ? dicaDiferenca(a.diferenca) : undefined}>
+                  {leitura ? leitura.texto : "—"}
                 </td>
               </tr>
             );
