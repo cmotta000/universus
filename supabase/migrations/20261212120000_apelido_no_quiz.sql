@@ -12,12 +12,12 @@
 --   * definir_apelido(sala, apelido): o aluno grava o proprio;
 --   * entrar_sala devolve 'apelido' e 'apelido_sugerido' (o ultimo usado);
 --   * detalhe_sala_professor, probabilidade_acerto_sala e
---     probabilidade_acerto_previa devolvem o apelido ao lado do nome
---     real. A tela do professor abre mostrando o apelido (seguro para o
---     telao) e tem "Mostrar nomes" para ele saber quem e quem: o
---     professor nunca perde a rastreabilidade.
+--     probabilidade_acerto_previa mostram o apelido no lugar do nome.
+--     Quem ainda nao entrou na sala aparece como "Aguardando apelido".
+--     Linhas antigas, sem apelido, continuam com o nome de antes.
 --
--- Corpos copiados das versoes vigentes:
+-- O nome real continua em profiles (turma, notas); so o relatorio da
+-- sala troca. Corpos copiados das versoes vigentes:
 --   entrar_sala                 20261004120000
 --   detalhe_sala_professor      20261115222721
 --   probabilidade_acerto_sala   20261207120000
@@ -151,8 +151,7 @@ $fn$;
 
 
 -- ---------------------------------------------------------------------
--- 3. Relatorio da sala: apelido ao lado do nome real
---    (as duas de chance mudam o retorno: drop + create)
+-- 3. Relatorio da sala: apelido no lugar do nome
 -- ---------------------------------------------------------------------
 
 CREATE OR REPLACE FUNCTION public.detalhe_sala_professor(p_sala_id uuid)
@@ -183,7 +182,6 @@ begin
              'posicao', o.pos,
              'player_id', o.pid,
              'nome', o.nome,
-             'apelido', o.apelido,
              'pontos', o.pts,
              'acertos', o.ok,
              'respondidas', o.qtd,
@@ -194,13 +192,12 @@ begin
     into v_jogadores
     from (
       select
-        b.pid, b.nome, b.apelido, b.pts, b.ok, b.qtd, b.streak,
+        b.pid, b.nome, b.pts, b.ok, b.qtd, b.streak,
         row_number() over (order by b.pts desc, b.ok desc, b.entrou asc)::int as pos
       from (
         select
           sj.player_id as pid,
-          coalesce(p.name, sj.nome) as nome,
-          sj.apelido as apelido,
+          coalesce(sj.apelido, p.name, sj.nome) as nome,
           sj.pontos as pts,
           sj.acertos as ok,
           sj.melhor_streak as streak,
@@ -289,8 +286,6 @@ begin
 end;
 $function$;
 
-drop function if exists public.probabilidade_acerto_sala(uuid, uuid);
-
 create or replace function public.probabilidade_acerto_sala(
   p_sala_id     uuid,
   p_pergunta_id uuid default null
@@ -298,7 +293,6 @@ create or replace function public.probabilidade_acerto_sala(
 returns table (
   aluno_id          uuid,
   nome              text,
-  apelido           text,
   pergunta_id       uuid,
   tentativa         int,
   p_acerto          numeric,
@@ -332,7 +326,8 @@ begin
   with snap as (
     select distinct on (s.jogador_id, s.pergunta_id)
            s.jogador_id, s.tentativa, s.pergunta_id, s.p_stat, s.p_ml, s.p_nivel,
-           s.n_hist, s.cold_start, s.criado_em, sj.player_id, sj.nome, sj.apelido
+           s.n_hist, s.cold_start, s.criado_em, sj.player_id,
+           coalesce(sj.apelido, sj.nome) as nome
       from public.sala_ordem_sombra s
       join public.sala_jogadores sj on sj.id = s.jogador_id
      where sj.sala_id = p_sala_id
@@ -356,7 +351,7 @@ begin
                  and r.tentativa = snap.tentativa
                  and r.pergunta_id = snap.pergunta_id
   )
-  select x.player_id, x.nome, x.apelido, x.pergunta_id, x.tentativa,
+  select x.player_id, x.nome, x.pergunta_id, x.tentativa,
          round(x.p, 4),
          private.faixa_chance(x.p),
          case v_fonte when 'v1' then 'v1' when 'v2' then 'v2' else 'v2-experimental' end,
@@ -370,11 +365,6 @@ begin
 end;
 $$;
 
-revoke all on function public.probabilidade_acerto_sala(uuid, uuid) from public, anon;
-grant execute on function public.probabilidade_acerto_sala(uuid, uuid) to authenticated;
-
-drop function if exists public.probabilidade_acerto_previa(uuid, uuid);
-
 create or replace function public.probabilidade_acerto_previa(
   p_sala_id     uuid,
   p_pergunta_id uuid default null
@@ -382,7 +372,6 @@ create or replace function public.probabilidade_acerto_previa(
 returns table (
   aluno_id          uuid,
   nome              text,
-  apelido           text,
   pergunta_id       uuid,
   ordem             int,
   enunciado         text,
@@ -420,16 +409,15 @@ begin
 
   return query
   with alunos as (
-    select distinct on (a.player_id) a.player_id, a.nome, a.apelido
+    select distinct on (a.player_id) a.player_id, a.nome
       from (
-        select sj.player_id, sj.nome, sj.apelido, 0 as prioridade
+        select sj.player_id, coalesce(sj.apelido, sj.nome) as nome, 0 as prioridade
           from public.sala_jogadores sj
          where sj.sala_id = p_sala_id
         union all
-        select ta.aluno_id, pr.name, null::text, 1
+        select ta.aluno_id, 'Aguardando apelido'::text, 1
           from public.salas s
           join public.turma_alunos ta on ta.turma_id = s.turma_id
-          join public.profiles pr     on pr.id = ta.aluno_id
          where s.id = p_sala_id
       ) a
      order by a.player_id, a.prioridade
@@ -444,7 +432,7 @@ begin
       join public.sala_ordem_sombra so on so.jogador_id = sj.id
      where sj.sala_id = p_sala_id
   ), x as (
-    select a.player_id, a.nome, a.apelido, k.pergunta_id,
+    select a.player_id, a.nome, k.pergunta_id,
            case when v_modelo.id is null then private.chance_exibida(k.d_pergunta, k.dificuldade, k.obs_n, k.taxa_topico)
                 else private.prever_ml(
                        v_modelo.coeficientes, a.player_id, p_sala_id, k.pergunta_id,
@@ -454,7 +442,7 @@ begin
      cross join lateral private.candidatos_previa(p_sala_id, a.player_id) k
      where p_pergunta_id is null or k.pergunta_id = p_pergunta_id
   )
-  select x.player_id, x.nome, x.apelido, x.pergunta_id,
+  select x.player_id, x.nome, x.pergunta_id,
          qp.ordem, pg.enunciado,
          round(x.p, 4),
          private.faixa_chance(x.p),
@@ -475,17 +463,3 @@ begin
    order by qp.ordem, x.p, x.nome;
 end;
 $$;
-
-revoke all on function public.probabilidade_acerto_previa(uuid, uuid) from public, anon;
-grant execute on function public.probabilidade_acerto_previa(uuid, uuid) to authenticated;
-
-
--- ---------------------------------------------------------------------
--- 4. Chance de acerto: so o modelo de ML
---    A tela do professor nao oferece mais a v1 ("pelo nivel do aluno");
---    salas que tinham voltado para ela passam ao modelo ativo.
--- ---------------------------------------------------------------------
-
-update public.salas set chance_acerto_fonte = 'v2'
- where chance_acerto_fonte <> 'v2'
-   and exists (select 1 from public.modelo_ordem where modo = 'ativo');
