@@ -168,7 +168,9 @@ export async function meusTemasEstudo() {
 // Porta de entrada por código. O aluno digita os 6 caracteres que o
 // professor passou e o banco o coloca (ou o devolve) dentro da sala.
 //
-// Devolve `{ sala_id, jogador_id, codigo, modo, estado, finalizado }`.
+// Devolve `{ sala_id, jogador_id, codigo, modo, estado, finalizado,
+// apelido, apelido_sugerido }`. `apelido` null = o aluno ainda nao
+// escolheu o apelido desta sala; `apelido_sugerido` e o ultimo que usou.
 // `modo` vem sempre `"assincrono"` — a chave sobreviveu à remoção do
 // modo ao vivo só para não quebrar quem já lia esse JSON. `finalizado`
 // diz se este aluno já terminou; quem já terminou entra normalmente e a
@@ -177,6 +179,12 @@ export function entrarSala(codigo) {
   return chamar("entrar_sala", {
     p_codigo: (codigo ?? "").trim().toUpperCase(),
   });
+}
+
+// Apelido do aluno nesta sala: e o que o relatorio do professor mostra no
+// lugar do nome. O banco normaliza os espacos, valida e recusa repetido.
+export function definirApelido(salaId, apelido) {
+  return chamar("definir_apelido", { p_sala_id: salaId, p_apelido: apelido });
 }
 
 // Vitrine: os quizzes abertos que o aluno pode jogar, o que fecha

@@ -12,6 +12,7 @@ import { useAudioSettings } from "../hooks/useAudioSettings";
 import BarraTempo from "../components/partida/BarraTempo";
 import CartaoAlternativa from "../components/partida/CartaoAlternativa";
 import CartasAjuda from "../components/partida/CartasAjuda";
+import EscolherApelido from "../components/partida/EscolherApelido";
 import {
   nivelDoXp,
   progressoDoNivel,
@@ -19,6 +20,7 @@ import {
   XP_POR_NIVEL,
 } from "../lib/pontuacao";
 import {
+  definirApelido,
   entrarSala,
   finalizarParticipacao,
   perguntaAberta,
@@ -78,6 +80,9 @@ function JogarAbertoPage() {
   const { playSfx } = useAudioSettings();
 
   const [salaId, setSalaId] = useState(null);
+  // Antes da 1a pergunta: { salaId, sugerido } enquanto o aluno nao
+  // escolheu o apelido desta sala (o cronometro ainda nao comecou).
+  const [pedindoApelido, setPedindoApelido] = useState(null);
   const [dados, setDados] = useState(null);
   const [escolhida, setEscolhida] = useState(null);
   const [resultado, setResultado] = useState(null);
@@ -217,26 +222,40 @@ function JogarAbertoPage() {
     }
   };
 
-  // entrar_sala e a unica porta de entrada por codigo, nos dois modos;
-  // logo depois, pergunta_aberta serve a tela inteira numa chamada so.
+  // pergunta_aberta serve a tela inteira numa chamada so (e e ela que
+  // comeca o cronometro da pergunta).
+  const abrirSala = useCallback(async (id, ativo = () => ativoRef.current) => {
+    const [payload, cartasBanco] = await Promise.all([
+      perguntaAberta(id),
+      estadoCartas(id),
+    ]);
+
+    if (!ativo()) return;
+
+    setSalaId(id);
+    receberPayload(payload);
+    setCartasUsadas(Boolean(cartasBanco?.usadas));
+    setCartasSalvas(cartasBanco);
+    setErro("");
+  }, [receberPayload]);
+
+  // entrar_sala e a unica porta de entrada por codigo, nos dois modos.
+  // Sem apelido nesta sala (e ainda jogando), pede antes da 1a pergunta.
   useEffect(() => {
     let ativo = true;
 
     async function abrir() {
       try {
         const info = await entrarSala(codigo);
-        const [payload, cartasBanco] = await Promise.all([
-          perguntaAberta(info.sala_id),
-          estadoCartas(info.sala_id),
-        ]);
 
-        if (!ativo) return;
+        if (!info.apelido && !info.finalizado) {
+          if (ativo) {
+            setPedindoApelido({ salaId: info.sala_id, sugerido: info.apelido_sugerido ?? "" });
+          }
+          return;
+        }
 
-        setSalaId(info.sala_id);
-        receberPayload(payload);
-        setCartasUsadas(Boolean(cartasBanco?.usadas));
-        setCartasSalvas(cartasBanco);
-        setErro("");
+        await abrirSala(info.sala_id, () => ativo);
       } catch (err) {
         if (ativo) setErro(err.message);
       } finally {
@@ -249,7 +268,14 @@ function JogarAbertoPage() {
     return () => {
       ativo = false;
     };
-  }, [codigo, receberPayload]);
+  }, [codigo, abrirSala]);
+
+  // Erro aqui volta para o formulario (apelido repetido, invalido...).
+  const confirmarApelido = async (apelido) => {
+    await definirApelido(pedindoApelido.salaId, apelido);
+    await abrirSala(pedindoApelido.salaId);
+    if (ativoRef.current) setPedindoApelido(null);
+  };
 
   const ativarCongelamento = async () => {
     if (poderUsado || congelando || escolhida || ocupado || vencidaNaAbertura) return;
@@ -489,6 +515,14 @@ function JogarAbertoPage() {
             </Link>
           )}
         </div>
+      </div>
+    );
+  }
+
+  if (pedindoApelido && !dados) {
+    return (
+      <div className="container-fluid aberto-secao">
+        <EscolherApelido sugerido={pedindoApelido.sugerido} aoConfirmar={confirmarApelido} />
       </div>
     );
   }
