@@ -108,14 +108,13 @@ begin
   end if;
   raise notice 'ok caso 1: candidatos_previa = candidatos_ordem';
 
-  -- Caso 2: o dono ve toda a turma, inclusive quem nao entrou (sem o
-  -- nome real: ainda nao escolheu apelido, 20261212120000)
+  -- Caso 2: o dono ve toda a turma, inclusive quem nao entrou
   perform pg_temp.como('dono');
   select count(*) into v_n from public.probabilidade_acerto_previa(v_sala);
   if v_n <> 9 then raise exception 'caso 2: deveria ver 9 linhas (3 alunos x 3 perguntas), viu %', v_n; end if;
   if (select string_agg(distinct nome || '=' || ja_iniciou, ',' order by nome || '=' || ja_iniciou)
         from public.probabilidade_acerto_previa(v_sala))
-       <> 'Aguardando apelido=false,Aluno 1=true,Aluno 2=true' then
+       <> 'Aluno 1=true,Aluno 2=true,Aluno 3=false' then
     raise exception 'caso 2: ja_iniciou errado';
   end if;
   if exists (select 1 from public.probabilidade_acerto_previa(v_sala)
@@ -126,7 +125,7 @@ begin
 
   -- Caso 3: historico pesa: Aluno 2 (9/10) > Aluno 3 (1/10); cold start so no Aluno 1
   if (select avg(p_acerto) from public.probabilidade_acerto_previa(v_sala) where nome = 'Aluno 2')
-     <= (select avg(p_acerto) from public.probabilidade_acerto_previa(v_sala) where aluno_id = current_setting('teste.a3')::uuid) then
+     <= (select avg(p_acerto) from public.probabilidade_acerto_previa(v_sala) where nome = 'Aluno 3') then
     raise exception 'caso 3: quem acerta mais no topico deveria ter chance maior';
   end if;
   if (select string_agg(distinct nome, ',') from public.probabilidade_acerto_previa(v_sala) where cold_start)

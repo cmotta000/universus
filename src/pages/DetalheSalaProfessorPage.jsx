@@ -6,12 +6,11 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
-  definirFonteChance,
   detalheSalaProfessor,
   probabilidadeAcertoPrevia,
   probabilidadeAcertoSala,
 } from "../lib/professor";
-import { juntarChance, perguntasSoNaPrevia } from "../lib/chanceAcerto";
+import { juntarChance, nomeNaTela, perguntasSoNaPrevia } from "../lib/chanceAcerto";
 import {
   CRITERIOS_NOTA,
   definirCriterioNota,
@@ -27,8 +26,6 @@ import {
   AVISO_CHANCE,
   ComparativoAlunos,
   PainelChanceAcerto,
-  SeletorFonteChance,
-  SeloOrigem,
 } from "../components/resultados/ChanceAcerto";
 import { CompartilharSala } from "../components/compartilhamento/CompartilharQuiz";
 import {
@@ -78,6 +75,9 @@ function DetalheSalaProfessorPage() {
   // recarregar placar e tentativas com os numeros novos.
   const [versao, setVersao] = useState(0);
   const [compartilhando, setCompartilhando] = useState(false);
+  // A tela abre com os apelidos (segura para o telao); o professor liga
+  // para saber quem e quem. Nao fica salvo: toda visita abre com apelidos.
+  const [mostrarNomes, setMostrarNomes] = useState(false);
   // ADR 0007: chance de acerto. "Depois" = foto do inicio da tentativa;
   // "antes" = previa calculada agora para quem ainda nao comecou.
   // null = falhou; carrega uma vez ao abrir a sala (e quando a versao
@@ -141,21 +141,6 @@ function DetalheSalaProfessorPage() {
     }
   }
 
-  async function trocarFonteChance(fonte) {
-    try {
-      setSalvandoConfig(true);
-      setErro("");
-
-      await definirFonteChance(salaId, fonte);
-
-      setVersao((atual) => atual + 1);
-    } catch (err) {
-      setErro(err.message);
-    } finally {
-      setSalvandoConfig(false);
-    }
-  }
-
   async function trocarCriterio(criterio) {
     if (!criterio || criterio === tentativas?.criterio_nota) return;
 
@@ -198,7 +183,12 @@ function DetalheSalaProfessorPage() {
     );
   }
 
-  const { sala, jogadores = [], perguntas = [] } = detalhe;
+  const { sala, perguntas = [] } = detalhe;
+  const jogadores = (detalhe.jogadores ?? []).map((jogador) => ({
+    ...jogador,
+    nome: nomeNaTela(jogador, mostrarNomes),
+  }));
+  const chanceNaTela = chance?.map((linha) => ({ ...linha, nome: nomeNaTela(linha, mostrarNomes) }));
 
   const respondidas = jogadores.reduce(
     (total, jogador) => total + (jogador.respondidas ?? 0),
@@ -242,12 +232,11 @@ function DetalheSalaProfessorPage() {
   const maxTentativas = tentativas?.max_tentativas ?? 1;
 
   const chancePorPergunta = new Map();
-  for (const linha of chance ?? []) {
+  for (const linha of chanceNaTela ?? []) {
     const lista = chancePorPergunta.get(linha.pergunta_id) ?? [];
     lista.push(linha);
     chancePorPergunta.set(linha.pergunta_id, lista);
   }
-  const origemChance = chance?.[0]?.origem ?? "v1";
   // Perguntas que ninguem respondeu ainda: so a previa fala delas.
   const perguntasSemResposta = perguntasSoNaPrevia(previas, perguntas);
 
@@ -286,6 +275,19 @@ function DetalheSalaProfessorPage() {
           {rotuloTema(sala.categoria, sala.subcategoria)} · {sala.dificuldade} ·
           sala <strong>{sala.codigo}</strong> · {formatarData(sala.criada_em)}
         </p>
+
+        <div className="form-check form-switch mt-2 mb-0">
+          <input
+            id="mostrar-nomes"
+            type="checkbox"
+            className="form-check-input"
+            checked={mostrarNomes}
+            onChange={(evento) => setMostrarNomes(evento.target.checked)}
+          />
+          <label htmlFor="mostrar-nomes" className="form-check-label text-light small">
+            Mostrar nomes (desligado, aparecem os apelidos: seguro para projetar)
+          </label>
+        </div>
       </div>
 
       {!ehDono && (
@@ -506,25 +508,13 @@ function DetalheSalaProfessorPage() {
 
       <div id="chance" className="card border-0 mb-3" style={PAINEL}>
         <div className="card-body py-3">
-          <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
-            <span className="text-white fw-bold">Chance de acerto por aluno</span>
-            <SeloOrigem origem={origemChance} />
-          </div>
+          <span className="text-white fw-bold">Chance de acerto por aluno</span>
           <p className="text-light mb-2" style={{ fontSize: ".9rem" }}>
-            <strong className="text-white">Antes:</strong> a chance (em %) de cada aluno acertar,
-            calculada antes de ele responder: parte da dificuldade da pergunta e sobe ou desce
-            conforme o acerto do aluno no tópico (quem acerta mais tem chance maior).{" "}
-            <strong className="text-white">Depois:</strong> o que ele realmente fez. Em cada
-            pergunta, a chance prevista da turma aparece ao lado do acerto real. {AVISO_CHANCE}
+            <strong className="text-white">Antes:</strong> a chance (em %) que o modelo de ML
+            previu para cada aluno acertar.{" "}
+            <strong className="text-white">Depois:</strong> o que ele realmente fez. {AVISO_CHANCE}
           </p>
-        {ehDono && (
-          <SeletorFonteChance
-            origem={origemChance}
-            onTrocar={trocarFonteChance}
-            desabilitado={salvandoConfig}
-          />
-        )}
-          <ComparativoAlunos estado={estadoChance} linhas={chance ?? []} />
+          <ComparativoAlunos estado={estadoChance} linhas={chanceNaTela ?? []} />
         </div>
       </div>
 

@@ -42,7 +42,8 @@ function EscolherApelido({ sugerido = "", tituloQuiz = "", aoConfirmar }) {
           {tituloQuiz && <p className="text-light mb-1">{tituloQuiz}</p>}
 
           <p className="text-light mb-4">
-            É com ele que você aparece no relatório deste quiz. O tempo só começa
+            É com ele que você aparece no relatório deste quiz quando ele é
+            projetado. O professor continua sabendo quem você é. O tempo só começa
             depois que você confirmar.
           </p>
 

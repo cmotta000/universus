@@ -106,10 +106,6 @@ export async function probabilidadeAcertoPrevia(salaId, perguntaId = null) {
   );
 }
 
-// So o dono: "v2" (modelo de ML ativo, padrao) ou "v1" (nivel do aluno).
-export function definirFonteChance(salaId, fonte) {
-  return chamar("definir_fonte_chance", { p_sala_id: salaId, p_fonte: fonte });
-}
 
 // Aproveitamento da turma por materia/subcategoria, pior primeiro.
 export async function desempenhoProfessorPorTema(turma = TODAS) {
