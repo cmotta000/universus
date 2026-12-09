@@ -22,19 +22,6 @@ function corDaChance(p) {
   return p < 0.4 ? CORES.vermelho : p < 0.7 ? AMARELO : CORES.verde;
 }
 
-export function SeloOrigem({ origem }) {
-  const texto = {
-    "v2-experimental": "modelo de ML (em validação)",
-    v2: "modelo de ML",
-  }[origem] ?? "pelo nível de cada aluno";
-
-  return (
-    <span className="badge" style={{ background: "rgba(139,92,246,.3)", color: "#fff", fontSize: ".8rem" }}>
-      {texto}
-    </span>
-  );
-}
-
 function BarraChance({ p }) {
   const cor = corDaChance(p);
 
@@ -210,25 +197,5 @@ export function ComparativoAlunos({ linhas = [], estado = "ok" }) {
         </tbody>
       </table>
     </div>
-  );
-}
-
-// Fonte da estimativa na sala (so o dono troca). Padrao: o modelo de ML
-// ativo (v2, 20261211140000); desmarcando, volta para a estimativa pelo
-// nivel do aluno (v1).
-export function SeletorFonteChance({ origem, onTrocar, desabilitado }) {
-  const modelo = origem !== "v1";
-
-  return (
-    <label className="d-flex align-items-center gap-2 small text-light mb-0">
-      <input
-        type="checkbox"
-        className="form-check-input mt-0"
-        checked={modelo}
-        disabled={desabilitado}
-        onChange={(e) => onTrocar(e.target.checked ? "v2" : "v1")}
-      />
-      Chance pelo modelo de ML
-    </label>
   );
 }

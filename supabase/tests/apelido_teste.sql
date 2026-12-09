@@ -88,17 +88,19 @@ begin
   end if;
   reset role;
 
-  -- Professor ve apelidos, nunca o nome real.
+  -- Professor recebe o apelido E o nome real (rastreabilidade); a tela
+  -- decide qual mostrar.
   perform pg_temp.como(prof);
-  select array_agg(j->>'nome' order by j->>'nome') into v_nomes
+  select array_agg(coalesce(j->>'apelido', '-') || '=' || (j->>'nome') order by j->>'apelido') into v_nomes
     from jsonb_array_elements(public.detalhe_sala_professor(v_sala)->'jogadores') j;
-  if v_nomes <> array['Coruja', 'Fênix Azul'] then
+  if v_nomes <> array['Coruja=bia.apelido', 'Fênix Azul=ana.apelido'] then
     raise exception 'FALHOU: detalhe mostrou %', v_nomes;
   end if;
 
-  select array_agg(distinct nome order by nome) into v_nomes
+  select array_agg(distinct coalesce(apelido, '-') || '=' || nome order by coalesce(apelido, '-') || '=' || nome)
+    into v_nomes
     from public.probabilidade_acerto_previa(v_sala);
-  if v_nomes <> array['Aguardando apelido', 'Coruja', 'Fênix Azul'] then
+  if v_nomes <> array['-=caio.apelido', 'Coruja=bia.apelido', 'Fênix Azul=ana.apelido'] then
     raise exception 'FALHOU: previa mostrou %', v_nomes;
   end if;
   reset role;

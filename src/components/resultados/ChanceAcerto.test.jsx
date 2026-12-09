@@ -1,10 +1,10 @@
 // ADR 0007: estados do painel "Chance de acerto" e a garantia de que ele
 // nunca entra na visao do aluno.
 import { readFileSync } from "node:fs";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { ComparativoAlunos, PainelChanceAcerto, SeletorFonteChance, SeloOrigem } from "./ChanceAcerto";
-import { diferencaSuavizada, juntarChance, leituraDiferenca, mediaChance, perguntasSoNaPrevia, previstoVsReal, resumoPorAluno } from "../../lib/chanceAcerto";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { ComparativoAlunos, PainelChanceAcerto } from "./ChanceAcerto";
+import { diferencaSuavizada, juntarChance, leituraDiferenca, mediaChance, nomeNaTela, perguntasSoNaPrevia, previstoVsReal, resumoPorAluno } from "../../lib/chanceAcerto";
 
 afterEach(cleanup);
 
@@ -61,11 +61,6 @@ describe("PainelChanceAcerto", () => {
     expect(nomes[0]).toMatch(/^Bia/);
     expect(nomes[0]).toMatch(/sem histórico/);
     expect(nomes[1]).not.toMatch(/sem histórico/);
-  });
-
-  it("v2 experimental aparece com selo em validacao", () => {
-    render(<SeloOrigem origem="v2-experimental" />);
-    expect(screen.getByText(/modelo de ML \(em validação\)/)).toBeTruthy();
   });
 
   it("destaca diferenca grande entre previsto e real", () => {
@@ -204,21 +199,11 @@ describe("comparativo por aluno (antes x depois no quiz inteiro)", () => {
   });
 });
 
-describe("SeletorFonteChance (modelo ativo, 20261211140000)", () => {
-  it("com v2 vem marcado, liberado, e desmarcar volta para v1", () => {
-    const onTrocar = vi.fn();
-    render(<SeletorFonteChance origem="v2" onTrocar={onTrocar} />);
-    const caixa = screen.getByRole("checkbox", { name: /Chance pelo modelo de ML/ });
-    expect(caixa.checked).toBe(true);
-    expect(caixa.disabled).toBe(false);
-    fireEvent.click(caixa);
-    expect(onTrocar).toHaveBeenCalledWith("v1");
-  });
-
-  it("com v1, marcar escolhe o modelo (v2)", () => {
-    const onTrocar = vi.fn();
-    render(<SeletorFonteChance origem="v1" onTrocar={onTrocar} />);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Chance pelo modelo de ML/ }));
-    expect(onTrocar).toHaveBeenCalledWith("v2");
+describe("nomeNaTela (apelido x nome real)", () => {
+  it("abre com o apelido e mostra o nome real so quando pedido", () => {
+    const linha = { nome: "Ana Souza", apelido: "Fênix" };
+    expect(nomeNaTela(linha, false)).toBe("Fênix");
+    expect(nomeNaTela(linha, true)).toBe("Ana Souza");
+    expect(nomeNaTela({ nome: "Bia" }, false)).toBe("Sem apelido");
   });
 });

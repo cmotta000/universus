@@ -52,6 +52,14 @@ export function previstoVsReal(linhas) {
   };
 }
 
+// Nome na tela do professor. Por padrao o apelido (a tela costuma ir para
+// o telao); com "Mostrar nomes" ligado, o nome real. Sem apelido: quem
+// jogou antes do apelido existir, ou quem ainda nao entrou na sala.
+export function nomeNaTela(linha, mostrarNomes) {
+  if (mostrarNomes) return linha.nome;
+  return linha.apelido || "Sem apelido";
+}
+
 // Antes e depois numa lista so, por aluno x pergunta:
 //   - "depois" (foto): quem ja comecou a tentativa. Vale a foto tirada no
 //     inicio (probabilidade_acerto_sala), com o resultado ao lado.
