@@ -16,7 +16,7 @@ COPY docker/supabase/edge/main/index.ts /root/index.ts
 WORKDIR /app
 COPY supabase/functions/ /app/supabase/functions/
 
-ENV SUPABASE_INTERNAL_FUNCTIONS_CONFIG='{"classificar-questoes":{"verifyJWT":true,"entrypointPath":"supabase/functions/classificar-questoes/index.ts"},"gerar-questoes":{"verifyJWT":true,"entrypointPath":"supabase/functions/gerar-questoes/index.ts"},"enviar-imagem":{"verifyJWT":true,"entrypointPath":"supabase/functions/enviar-imagem/index.ts"}}'
+ENV SUPABASE_INTERNAL_FUNCTIONS_CONFIG='{"classificar-questoes":{"verifyJWT":true,"entrypointPath":"supabase/functions/classificar-questoes/index.ts"},"gerar-questoes":{"verifyJWT":true,"entrypointPath":"supabase/functions/gerar-questoes/index.ts"},"enviar-imagem":{"verifyJWT":true,"entrypointPath":"supabase/functions/enviar-imagem/index.ts"},"classificar-pendentes":{"verifyJWT":true,"entrypointPath":"supabase/functions/classificar-pendentes/index.ts"}}'
 
 EXPOSE 8081
 

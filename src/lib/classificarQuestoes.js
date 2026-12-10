@@ -79,6 +79,8 @@ export async function classificarQuestoes({
           ...questao,
           dificuldade: achado.dificuldade || "",
           subcategoria: achado.subcategoria || "",
+          conceito: achado.conceito || null,
+          dificuldadeIa: Number.isInteger(achado.dificuldade_ia) ? achado.dificuldade_ia : null,
         };
       }),
       aviso: "",

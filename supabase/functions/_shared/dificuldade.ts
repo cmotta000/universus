@@ -103,3 +103,48 @@ export function normalizarSubcategoria(valor: unknown): string | null {
 
   return limpo ? limpo.slice(0, 60) : null;
 }
+
+// ---------------------------------------------------------------------
+// Conteudo da pergunta (modelo de ordem v4, migration 20261213120000)
+// ---------------------------------------------------------------------
+
+// Escala de 0 a 100, com ancora, para a ordem do quiz conseguir separar
+// duas perguntas "Medio". A ordem segue esse numero enquanto os dados das
+// respostas nao disserem outra coisa.
+export const RUBRICA_DIFICULDADE_IA = [
+  "Preencha 'dificuldade_ia' (0 a 100) = a chance de um aluno mediano da materia ERRAR a questao:",
+  "- 0 a 20: lembrar um termo ou definicao que esta escrito no material;",
+  "- 21 a 45: entender/relacionar duas ideias, ou aplicar um conceito direto;",
+  "- 46 a 70: aplicar o conceito a um caso novo, ou um calculo de poucos passos;",
+  "- 71 a 100: calculo de varios passos, conversoes (binario/hexadecimal etc.), inferencia ou comparar trechos.",
+  "- Use a escala inteira e seja coerente com o campo 'dificuldade' (Facil ~0-35, Medio ~30-65, Dificil ~60-100).",
+].join("\n");
+
+export const CAMPO_DIFICULDADE_IA = {
+  type: "integer",
+  description: "Chance (0 a 100) de um aluno mediano errar, conforme a escala informada.",
+  minimum: 0,
+  maximum: 100,
+};
+
+export const CAMPO_CONCEITO = {
+  type: "string",
+  description:
+    "O conceito exato que a questao cobra, mais especifico que a subcategoria, em 1 a 5 palavras. " +
+    "Ex.: 'Mascara de sub-rede', 'Conversao hexadecimal-decimal', 'Camada de enlace (OSI)'.",
+};
+
+export const INSTRUCAO_CONCEITO = [
+  "- Preencha 'conceito' com o conceito exato que a questao cobra (1 a 5 palavras), mais especifico que a subcategoria.",
+  "- Questoes que cobram a mesma coisa devem receber exatamente o mesmo texto em 'conceito'.",
+].join("\n");
+
+export function normalizarConceito(valor: unknown): string | null {
+  const limpo = String(valor ?? "").trim().replace(/\s+/g, " ");
+  return limpo.length >= 2 ? limpo.slice(0, 60) : null;
+}
+
+export function normalizarDificuldadeIa(valor: unknown): number | null {
+  const n = Number(valor);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n) : null;
+}

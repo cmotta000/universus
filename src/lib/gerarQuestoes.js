@@ -105,6 +105,9 @@ export async function gerarQuestoesDoPdf({
     // Vazios = o formulário deixa a pergunta herdando os valores do quiz.
     dificuldade: questao.dificuldade ?? "",
     subcategoria: questao.subcategoria ?? "",
+    // Conteudo para a ordem do quiz (modelo v4): vai ao banco, nao a tela.
+    conceito: questao.conceito ?? null,
+    dificuldadeIa: Number.isInteger(questao.dificuldade_ia) ? questao.dificuldade_ia : null,
     figura: typeof questao.figura === "string" ? questao.figura : "",
   }));
 }
