@@ -4,13 +4,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  blocosMarkdown,
   conversaSalva,
   limparConversa,
   perguntarAssistente,
   salvarConversa,
-  trechosNegrito,
 } from "../lib/assistente";
+import { blocosMarkdown, trechosNegrito } from "../lib/markdownSimples";
 
 const SUGESTOES = [
   "Como foi minha última turma?",

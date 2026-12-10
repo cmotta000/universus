@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blocosMarkdown, trechosNegrito } from "./assistente";
+import { blocosMarkdown, trechosNegrito } from "./markdownSimples";
 
 describe("blocosMarkdown", () => {
   it("separa titulo, paragrafo e listas", () => {
