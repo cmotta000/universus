@@ -1,7 +1,8 @@
 -- Exporta as respostas de producao no formato que
 -- `ml/treinar_modelo_ordem.py --csv <arquivo> --fonte db` le
 -- (eventos_arquivo): sessao, aluno, turma, questao, topico, rotulo,
--- acertou, pulou, na ordem cronologica.
+-- acertou, pulou, conceito, dificuldade_ia (v4, 20261213120000), na
+-- ordem cronologica.
 --
 -- E a MESMA consulta de eventos_db() no treino (mesma uniao, mesmos joins,
 -- mesma ordem). Mudou uma, mude a outra: o replay depende da ordem.
@@ -22,7 +23,9 @@ copy (
          private.chave_topico(coalesce(nullif(btrim(pg.subcategoria), ''), q.subcategoria)) as topico,
          private.normalizar_dificuldade(pg.dificuldade)                       as rotulo,
          case when r.correta then 1 else 0 end                                as acertou,
-         case when r.pulou   then 1 else 0 end                                as pulou
+         case when r.pulou   then 1 else 0 end                                as pulou,
+         private.chave_topico(pg.conceito)                                    as conceito,
+         pg.dificuldade_ia                                                    as dificuldade_ia
     from (select jogador_id, tentativa, pergunta_id, correta, pulou, respondida_em from public.sala_respostas
           union all
           select jogador_id, tentativa, pergunta_id, correta, pulou, respondida_em from public.sala_respostas_tentativas) r

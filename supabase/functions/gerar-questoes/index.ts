@@ -5,13 +5,21 @@
 //   ANTHROPIC_API_KEY=... (ver _shared/claude.ts)
 
 import {
+  CAMPO_CONCEITO,
   CAMPO_DIFICULDADE,
+  CAMPO_DIFICULDADE_IA,
   CAMPO_SUBCATEGORIA,
+  INSTRUCAO_CONCEITO,
   instrucaoSubcategoria,
+  normalizarConceito,
+  normalizarDificuldadeIa,
   normalizarNivel,
   normalizarSubcategoria,
   RUBRICA,
+  RUBRICA_DIFICULDADE_IA,
 } from "../_shared/dificuldade.ts";
+import { faltaApoio, REGRAS_AUTOSSUFICIENCIA } from "../_shared/apoio.ts";
+import { buscarCalibracao, instrucaoCalibracao } from "../_shared/calibracao.ts";
 import { chaveIA, ehRecusa, gerarJson, type Parte } from "../_shared/ia.ts";
 import { base64ParaBytes, tipoDaImagem } from "../_shared/imagens.ts";
 import { ehTimeout } from "../_shared/tempo.ts";
@@ -42,6 +50,10 @@ const TEMPO_LIMITE_MS = 90_000;
 // ao modelo. Acima de POR_LOTE, a geracao vira lotes em paralelo.
 const MAX_QUESTOES = 30;
 const POR_LOTE = 10;
+
+// Questao que cita texto/imagem que nao veio junto e descartada (ver
+// _shared/apoio.ts). Cada lote pede esta folga a mais para repor.
+const FOLGA = 0.3;
 
 // O formulario mostra 5 campos (A-E), mas aceita de 2 a 5. Quem chama
 // decide (src/lib/gerarQuestoes.js manda `alternativas`), entao o schema
@@ -102,6 +114,8 @@ const montarSchema = (porQuestao: number, idsFiguras: string[] = []) => ({
           // escrever a questao e quem melhor sabe o quanto ela exige.
           dificuldade: CAMPO_DIFICULDADE,
           subcategoria: CAMPO_SUBCATEGORIA,
+          conceito: CAMPO_CONCEITO,
+          dificuldade_ia: CAMPO_DIFICULDADE_IA,
           ...(idsFiguras.length
             ? {
               figura: {
@@ -121,6 +135,8 @@ const montarSchema = (porQuestao: number, idsFiguras: string[] = []) => ({
           "correta",
           "dificuldade",
           "subcategoria",
+          "conceito",
+          "dificuldade_ia",
           ...(idsFiguras.length ? ["figura"] : []),
         ],
         additionalProperties: false,
@@ -201,6 +217,11 @@ Deno.serve(async (req) => {
     (_, i) => Math.floor(total / nLotes) + (i < total % nLotes ? 1 : 0),
   );
 
+  // Regua da dificuldade_ia ajustada pelos dados reais (uma busca por pedido).
+  const calibracao = instrucaoCalibracao(
+    await buscarCalibracao(req.headers.get("authorization"), String(categoria ?? "")),
+  );
+
   const instrucoesDoLote = (qtd: number, lote: number) => [
     `Gere exatamente ${qtd} questões de múltipla escolha em português do Brasil`,
     "com base no conteúdo do PDF anexado.",
@@ -223,9 +244,15 @@ Deno.serve(async (req) => {
         `principalmente do trecho ${lote + 1}, para não repetir o que as outras partes cobrem.`
       : "",
     "",
+    REGRAS_AUTOSSUFICIENCIA,
+    "",
     RUBRICA,
     "",
+    RUBRICA_DIFICULDADE_IA,
+    calibracao,
+    "",
     instrucaoSubcategoria(subcategoriasSugeridas),
+    INSTRUCAO_CONCEITO,
     figuras.length
       ? [
         "",
@@ -235,6 +262,7 @@ Deno.serve(async (req) => {
           "deve render pelo menos uma questão que só se responde olhando para ela " +
           "(ler um valor do gráfico, comparar barras, identificar no mapa, interpretar o esquema).",
         "- Nessas questões, ponha o id da figura no campo \"figura\" e escreva o enunciado como \"Observe a figura...\" ou \"De acordo com o gráfico...\".",
+        "- Figura que é só logotipo, propaganda, foto de pessoa ou miniatura de outro artigo NÃO vira questão.",
         "- Questão que se responde só com o texto leva \"figura\": \"\".",
         "- Ignore logotipos, ícones, enfeites e fotos sem relação com o conteúdo.",
         "- A mesma figura pode servir a mais de uma questão.",
@@ -269,11 +297,16 @@ Deno.serve(async (req) => {
         ...q,
         dificuldade: normalizarNivel(q.dificuldade, nivelDoQuiz),
         subcategoria: normalizarSubcategoria(q.subcategoria),
+        conceito: normalizarConceito(q.conceito),
+        dificuldade_ia: normalizarDificuldadeIa(q.dificuldade_ia),
         // So ids que foram enviados; qualquer outra coisa vira "sem figura".
         figura: typeof q.figura === "string" && idsFiguras.includes(q.figura) ? q.figura : "",
-      }));
+      }))
+      // Cita texto/imagem que o aluno nao vai ver: fora.
+      .filter((q) => !faltaApoio(q.pergunta, Boolean(q.figura)));
 
   const gerarLote = async (qtd: number, lote: number) => {
+    const pedidas = Math.min(POR_LOTE + 3, Math.ceil(qtd * (1 + FOLGA)));
     const resultado = (await gerarJson({
       apiKey,
       partes: [
@@ -282,7 +315,7 @@ Deno.serve(async (req) => {
           { text: `Figura ${f.id}${f.pagina ? ` (página ${f.pagina})` : ""}:` },
           { inlineData: { mimeType: f.mime, data: f.base64 } },
         ]),
-        { text: instrucoesDoLote(qtd, lote) },
+        { text: instrucoesDoLote(pedidas, lote) },
       ],
       schema: montarSchema(porQuestao, idsFiguras),
       timeoutMs: TEMPO_LIMITE_MS,

@@ -72,6 +72,33 @@ FEATURES_V3 = FEATURES + ["elo", "recencia", "facilidade_topico"]
 ELO_A, ELO_B, ALFA_RECENCIA, K_TOPICO_Q = 0.4, 0.2, 0.3, 5  # escolhidos em ml/experimento_features.py
 CONTA_FEATURES_V3 = "20261208120000"
 
+# v4 (migration 20261213120000): as 9 da v3 + o CONTEUDO da pergunta, que a
+# IA marca ao gerar/importar (perguntas.conceito e perguntas.dificuldade_ia):
+#   facilidade_ia        logit(1 - dificuldade_ia/100); sem marca, a do rotulo
+#   facilidade_conceito  logit do acerto de todos no conceito, suavizado para 0,5
+#   desvio_conceito      acerto do aluno no conceito (suavizado para a geral
+#                        dele) menos a geral, em logit
+FEATURES_V4 = FEATURES_V3 + ["facilidade_ia", "facilidade_conceito", "desvio_conceito"]
+K_CONCEITO = 5  # mesmo valor de private.v3_k('k_conceito')
+CONTA_FEATURES_V4 = "20261213120000"
+
+# Sinal travado em >= 0 no ajuste: mais facil / aluno melhor nunca pode
+# BAIXAR a chance. Sem a trava, com ~500 respostas, as features da pergunta
+# se confundem entre si e o rotulo saiu negativo (Dificil "mais facil" que
+# Facil). Os log_n so medem quanto ja se sabe: ficam livres.
+FEATURES_POSITIVAS = {
+    "facilidade_pergunta", "habilidade_geral", "desvio_topico", "facilidade_rotulo",
+    "elo", "recencia", "facilidade_topico", "facilidade_ia", "facilidade_conceito",
+    "desvio_conceito",
+}
+
+# Piso de peso: a dificuldade que a IA da a pergunta (0 a 100) e o que a
+# ordem do quiz segue enquanto os dados nao contradizem. Com ~600 respostas
+# o rotulo nao separava acerto de erro e o ajuste o zerava: a ordem virava
+# so topico/aluno e o quiz nao ia do facil para o dificil. Com 0,5, uma
+# pergunta 20 contra uma 80 ja tem ~30 pontos de chance de diferenca.
+PISO_PESO = {"facilidade_ia": 0.5}
+
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SAIDA = os.path.join(AQUI, "saida")
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:54322/postgres")
@@ -135,6 +162,8 @@ def eventos_csv(pasta):
             "rotulo": rotulo[gab[r["questao_id"]]["dificuldade_declarada"]],
             "acertou": int(r["acertou"]),
             "pulou": False,
+            "conceito": None,
+            "dificuldade_ia": None,
         }
         for r in resp
     ]
@@ -155,6 +184,9 @@ def eventos_arquivo(caminho):
                 "rotulo": r["rotulo"] or "Medio",
                 "acertou": int(r["acertou"]),
                 "pulou": r["pulou"] == "1",
+                # v4: colunas opcionais (a base publica nao tem).
+                "conceito": chave_topico(r.get("conceito")),
+                "dificuldade_ia": int(r["dificuldade_ia"]) if (r.get("dificuldade_ia") or "").strip() else None,
             }
             for r in csv.DictReader(f)
         ]
@@ -177,7 +209,8 @@ def eventos_db():
             select r.jogador_id::text || ':' || r.tentativa, sj.player_id::text,
                    coalesce(s.turma_id, s.id)::text, r.pergunta_id::text,
                    private.chave_topico(coalesce(nullif(btrim(pg.subcategoria), ''), q.subcategoria)),
-                   private.normalizar_dificuldade(pg.dificuldade), r.correta, r.pulou
+                   private.normalizar_dificuldade(pg.dificuldade), r.correta, r.pulou,
+                   private.chave_topico(pg.conceito), pg.dificuldade_ia
               from (select jogador_id, tentativa, pergunta_id, correta, pulou, respondida_em from public.sala_respostas
                     union all
                     select jogador_id, tentativa, pergunta_id, correta, pulou, respondida_em from public.sala_respostas_tentativas) r
@@ -190,8 +223,8 @@ def eventos_db():
 
     return [
         {"sessao": s, "aluno": a, "turma": tu, "questao": q, "topico": t, "rotulo": d,
-         "acertou": int(bool(c)), "pulou": bool(p)}
-        for s, a, tu, q, t, d, c, p in linhas
+         "acertou": int(bool(c)), "pulou": bool(p), "conceito": co, "dificuldade_ia": di}
+        for s, a, tu, q, t, d, c, p, co, di in linhas
     ]
 
 
@@ -201,12 +234,14 @@ def eventos_db():
 # ---------------------------------------------------------------------------
 
 def montar_exemplos(eventos, k_pergunta=K_PERGUNTA, k_aluno=K_ALUNO, k_turma=K_TURMA,
-                    v3=False, elo_a=ELO_A, elo_b=ELO_B, alfa=ALFA_RECENCIA):
+                    v3=False, elo_a=ELO_A, elo_b=ELO_B, alfa=ALFA_RECENCIA, v4=False):
     """Os k padrao sao os do banco (private.ordem_k); outros valores so
     servem para testar a suavizacao (ml/testar_suavizacao.py).
 
     v3=True acrescenta as 3 colunas de FEATURES_V3 (espelho dos contadores
-    que private.gravar_resposta mantem desde a 20261208120000)."""
+    que private.gravar_resposta mantem desde a 20261208120000).
+    v4=True (implica v3) acrescenta as 3 de FEATURES_V4 (20261213120000)."""
+    v3 = v3 or v4
     theta, n_aluno, ema = defaultdict(float), defaultdict(int), {}
     beta, n_q = {}, defaultdict(int)
     top_a, top_n = defaultdict(int), defaultdict(int)
@@ -215,6 +250,11 @@ def montar_exemplos(eventos, k_pergunta=K_PERGUNTA, k_aluno=K_ALUNO, k_turma=K_T
     geral = defaultdict(lambda: [0, 0])     # aluno -> soma de prof (so topicos nao nulos)
     turma = defaultdict(lambda: [0, 0])     # turma -> [acertos, respostas validas] (com ou sem topico)
     rotulo = {e["questao"]: e["rotulo"] for e in eventos}
+    # v4: o conceito e a dificuldade da IA sao da pergunta (o valor de hoje).
+    conceito_de = {e["questao"]: e.get("conceito") for e in eventos}
+    dif_ia_de = {e["questao"]: e.get("dificuldade_ia") for e in eventos}
+    con_a, con_n = defaultdict(int), defaultdict(int)
+    prof_con = defaultdict(lambda: [0, 0])  # (aluno, conceito) -> [acertos, respostas]
     topico_de = {e["questao"]: e["topico"] for e in eventos}
     questoes_da_sessao = defaultdict(set)
     for e in eventos:
@@ -252,6 +292,17 @@ def montar_exemplos(eventos, k_pergunta=K_PERGUNTA, k_aluno=K_ALUNO, k_turma=K_T
                     ft = ((top_a[topico] + K_TOPICO_Q * 0.5) / (top_n[topico] + K_TOPICO_Q)
                           if topico else 0.5)
                     feats += [theta[aluno] - beta.get(q, beta_inicial(rotulo[q])), logit(rec), logit(ft)]
+                if v4:
+                    di = dif_ia_de.get(q)
+                    fia = logit(1 - prior) if di is None else logit(1 - di / 100)
+                    con = conceito_de.get(q)
+                    if con:
+                        fc = (con_a[con] + K_CONCEITO * 0.5) / (con_n[con] + K_CONCEITO)
+                        ca, cn = prof_con[(aluno, con)]
+                        dc = logit((ca + k_aluno * g) / (cn + k_aluno)) - logit(g)
+                    else:
+                        fc, dc = 0.5, 0.0
+                    feats += [fia, logit(fc), dc]
                 foto[s][q] = (feats, 1 - d_ef)
 
         if e["pulou"]:
@@ -278,6 +329,12 @@ def montar_exemplos(eventos, k_pergunta=K_PERGUNTA, k_aluno=K_ALUNO, k_turma=K_T
             if e["topico"]:
                 top_a[e["topico"]] += acerto
                 top_n[e["topico"]] += 1
+        if v4 and conceito_de.get(q):
+            con = conceito_de[q]
+            con_a[con] += e["acertou"]
+            con_n[con] += 1
+            prof_con[(aluno, con)][0] += e["acertou"]
+            prof_con[(aluno, con)][1] += 1
         obs_n[q] = obs_n[q] * LAMBDA + 1
         obs_a[q] = obs_a[q] * LAMBDA + e["acertou"]
         turma[e["turma"]][0] += e["acertou"]
@@ -301,15 +358,57 @@ def medir(y, p):
     }
 
 
-def ajustar(X, y, C, apoio=None, peso_apoio=0.0):
+def nomes_das_features(n_colunas):
+    return {len(FEATURES): FEATURES, len(FEATURES_V3): FEATURES_V3, len(FEATURES_V4): FEATURES_V4}[n_colunas]
+
+
+class RegressaoRestrita:
+    """Regressao logistica com L2 (a mesma perda do LogisticRegression do
+    sklearn: 0,5*|w|^2 + C*soma(logloss ponderada)) e os pesos de
+    FEATURES_POSITIVAS travados em >= 0 (L-BFGS-B com limites)."""
+
+    def __init__(self, C, nomes):
+        self.C, self.nomes = C, nomes
+
+    def fit(self, X, y, sample_weight):
+        from scipy.optimize import minimize
+
+        X1 = np.hstack([X, np.ones((len(X), 1))])
+        sw = sample_weight * self.C
+
+        def perda(theta):
+            z = X1 @ theta
+            p = 1 / (1 + np.exp(-np.clip(z, -30, 30)))
+            ll = np.sum(sw * (np.logaddexp(0, z) - y * z))
+            grad = X1.T @ (sw * (p - y))
+            grad[:-1] += theta[:-1]
+            return ll + 0.5 * theta[:-1] @ theta[:-1], grad
+
+        limites = [(PISO_PESO.get(n, 0), None) if n in FEATURES_POSITIVAS else (None, None)
+                   for n in self.nomes] + [(None, None)]
+        r = minimize(perda, np.zeros(X1.shape[1]), jac=True, method="L-BFGS-B", bounds=limites,
+                     options={"maxiter": 5000})
+        self.coef_ = r.x[None, :-1]
+        self.intercept_ = r.x[-1:]
+        return self
+
+    def predict_proba(self, X):
+        p = 1 / (1 + np.exp(-np.clip(X @ self.coef_[0] + self.intercept_[0], -30, 30)))
+        return np.column_stack([1 - p, p])
+
+
+def ajustar(X, y, C, apoio=None, peso_apoio=0.0, restrito=True):
     """Regressao logistica nos dados proprios + (opcional) base de apoio.
     O peso TOTAL do apoio e peso_apoio vezes o dos dados proprios: com 0.5,
-    a base publica pesa metade, por maior que seja."""
+    a base publica pesa metade, por maior que seja. restrito=True trava o
+    sinal das features de FEATURES_POSITIVAS (ver la)."""
     w = np.ones(len(y))
     if apoio is not None and peso_apoio > 0:
         Xa, ya = apoio
         X, y = np.vstack([X, Xa]), np.concatenate([y, ya])
         w = np.concatenate([w, np.full(len(ya), peso_apoio * len(w) / len(ya))])
+    if restrito:
+        return RegressaoRestrita(C, nomes_das_features(X.shape[1])).fit(X, y, sample_weight=w)
     return LogisticRegression(C=C, max_iter=3000).fit(X, y, sample_weight=w)
 
 
@@ -335,8 +434,9 @@ def principal():
     fonte.add_argument("--db", action="store_true", help="le sala_respostas(+_tentativas) de DATABASE_URL")
     ap.add_argument("--publicar", action="store_true", help="aplica o modelo em sombra no banco LOCAL")
     ap.add_argument("--minimo", type=int, default=500, help="respostas minimas para treinar")
-    ap.add_argument("--modelo", choices=["v2", "v3"], default="v3",
-                    help="v3 = 9 features (exige a migration 20261208120000 no banco); v2 = as 6 antigas")
+    ap.add_argument("--modelo", choices=["v2", "v3", "v4"], default="v4",
+                    help="v4 = 12 features, com o conteudo da pergunta (exige 20261213120000); "
+                         "v3 = 9 (20261208120000); v2 = as 6 antigas")
     ap.add_argument("--C", type=float, default=0.1,
                     help="regularizacao da regressao (menor = mais forte); padrao 0.1")
     ap.add_argument("--apoio", help="arquivo de eventos de uma base publica para juntar ao treino")
@@ -348,17 +448,18 @@ def principal():
                                     "use 'db' para um export do banco lido com --csv")
     args = ap.parse_args()
 
-    v3 = args.modelo == "v3"
-    nomes = FEATURES_V3 if v3 else FEATURES
+    v4 = args.modelo == "v4"
+    v3 = args.modelo in ("v3", "v4")
+    nomes = FEATURES_V4 if v4 else FEATURES_V3 if v3 else FEATURES
     eventos = carregar_eventos(args.csv)
-    X, y, p_v1, sessao, _ = montar_exemplos(eventos, v3=v3)
+    X, y, p_v1, sessao, _ = montar_exemplos(eventos, v3=v3, v4=v4)
 
     if len(y) < args.minimo:
         sys.exit(f"So {len(y)} respostas (minimo {args.minimo}). Junte mais dados antes de treinar.")
 
     apoio = None
     if args.apoio:
-        Xa, ya, *_ = montar_exemplos(carregar_eventos(args.apoio), v3=v3)
+        Xa, ya, *_ = montar_exemplos(carregar_eventos(args.apoio), v3=v3, v4=v4)
         idx = np.random.default_rng(0).choice(len(ya), size=min(args.amostra_apoio, len(ya)), replace=False)
         apoio = (Xa[idx], ya[idx])
 
@@ -373,7 +474,7 @@ def principal():
     metricas = {
         # Versao da conta de features (ultima migration que a mudou). O
         # relatorio de promocao exige que bata com a do banco (paridade).
-        "conta_features": CONTA_FEATURES_V3 if v3 else CONTA_FEATURES,
+        "conta_features": CONTA_FEATURES_V4 if v4 else CONTA_FEATURES_V3 if v3 else CONTA_FEATURES,
         "modelo": args.modelo,
         "fonte": args.fonte or (("csv" if os.path.isdir(args.csv) else "publico") if args.csv else "db"),
         "respostas": int(len(y)),
@@ -395,7 +496,8 @@ def principal():
 
     if v3:
         metricas["parametros"] = {"elo_a": ELO_A, "elo_b": ELO_B, "alfa_recencia": ALFA_RECENCIA,
-                                  "k_topico_q": K_TOPICO_Q}
+                                  "k_topico_q": K_TOPICO_Q, **({"k_conceito": K_CONCEITO} if v4 else {})}
+    metricas["sinais_travados"] = True
     versao = f"{args.modelo}-{metricas['fonte']}-{datetime.now(timezone.utc):%Y%m%d%H%M}"
     coef = {
         "intercepto": round(float(final.intercept_[0]), 6),

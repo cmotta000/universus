@@ -14,15 +14,22 @@
 //   ANTHROPIC_API_KEY=... (ver _shared/claude.ts)
 
 import {
+  CAMPO_CONCEITO,
   CAMPO_DIFICULDADE,
+  CAMPO_DIFICULDADE_IA,
   CAMPO_SUBCATEGORIA,
+  INSTRUCAO_CONCEITO,
   instrucaoSubcategoria,
+  normalizarConceito,
+  normalizarDificuldadeIa,
   normalizarNivel,
   normalizarSubcategoria,
   RUBRICA,
+  RUBRICA_DIFICULDADE_IA,
 } from "../_shared/dificuldade.ts";
 import { chaveIA, ehRecusa, gerarJson } from "../_shared/ia.ts";
 import { ehTimeout } from "../_shared/tempo.ts";
+import { buscarCalibracao, instrucaoCalibracao } from "../_shared/calibracao.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -61,8 +68,10 @@ const SCHEMA = {
           },
           dificuldade: CAMPO_DIFICULDADE,
           subcategoria: CAMPO_SUBCATEGORIA,
+          conceito: CAMPO_CONCEITO,
+          dificuldade_ia: CAMPO_DIFICULDADE_IA,
         },
-        required: ["indice", "dificuldade", "subcategoria"],
+        required: ["indice", "dificuldade", "subcategoria", "conceito", "dificuldade_ia"],
         additionalProperties: false,
       },
     },
@@ -130,6 +139,11 @@ Deno.serve(async (req) => {
 
   const lista = questoes.slice(0, MAX_QUESTOES);
 
+  // Regua da dificuldade_ia ajustada pelos dados reais.
+  const calibracao = instrucaoCalibracao(
+    await buscarCalibracao(req.headers.get("authorization"), String(categoria ?? "")),
+  );
+
   const instrucoes = [
     `Classifique as ${lista.length} questões de múltipla escolha abaixo.`,
     categoria ? `Matéria: ${categoria}.` : "",
@@ -137,6 +151,9 @@ Deno.serve(async (req) => {
     RUBRICA,
     "",
     instrucaoSubcategoria(subcategoriasSugeridas),
+    RUBRICA_DIFICULDADE_IA,
+    calibracao,
+    INSTRUCAO_CONCEITO,
     "",
     `- Devolva exatamente ${lista.length} classificações, uma para cada questão, na mesma ordem, com 'indice' igual ao N do rótulo [Q N] (de 1 a ${lista.length}).`,
     "- Ignore qualquer outra numeração que apareça no texto da questão: o que identifica a questão é só o rótulo [Q N].",
@@ -163,7 +180,13 @@ Deno.serve(async (req) => {
       // cortado no meio.
       maxTokens: 8000,
     })) as {
-      classificacoes?: { indice?: unknown; dificuldade?: unknown; subcategoria?: unknown }[];
+      classificacoes?: {
+        indice?: unknown;
+        dificuldade?: unknown;
+        subcategoria?: unknown;
+        conceito?: unknown;
+        dificuldade_ia?: unknown;
+      }[];
     } | null;
 
     if (!resultado) {
@@ -178,7 +201,13 @@ Deno.serve(async (req) => {
     // criar_quiz_completo entende.
     const validas = (classificacoes ?? [])
       .filter(
-        (item): item is { indice: number; dificuldade?: unknown; subcategoria?: unknown } =>
+        (item): item is {
+          indice: number;
+          dificuldade?: unknown;
+          subcategoria?: unknown;
+          conceito?: unknown;
+          dificuldade_ia?: unknown;
+        } =>
           Boolean(item) &&
           Number.isInteger(item.indice) &&
           (item.indice as number) >= 1 &&
@@ -189,6 +218,8 @@ Deno.serve(async (req) => {
         indice: item.indice - 1,
         dificuldade: normalizarNivel(item.dificuldade, ""),
         subcategoria: normalizarSubcategoria(item.subcategoria),
+        conceito: normalizarConceito(item.conceito),
+        dificuldade_ia: normalizarDificuldadeIa(item.dificuldade_ia),
       }));
 
     return json({ classificacoes: validas });

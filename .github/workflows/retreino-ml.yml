@@ -55,6 +55,26 @@ jobs:
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
 
+      # Modelo v4: perguntas sem conceito/dificuldade_ia ganham os dois pela
+      # IA (classificar-pendentes, ja calibrada pela taxa real de erro de
+      # cada conceito). Chamada de dentro da VPS (kong nao sai para fora);
+      # 2 lotes por chamada para caber no limite de 150 s da edge function.
+      # Falhar aqui nao para o retreino: a pergunta so fica sem a feature.
+      - name: Classificar perguntas pendentes (IA)
+        continue-on-error: true
+        run: |
+          ssh -i ~/.ssh/deploy $SSH_OPCOES "$VPS" 'bash -s' <<'REMOTO'
+          set -eu
+          cd ~/universus
+          dc() { docker compose --env-file .env.docker -f compose.yaml -f compose.vps.yaml "$@"; }
+          chave=$(dc exec -T functions printenv SUPABASE_SERVICE_ROLE_KEY)
+          for i in 1 2 3 4 5 6 7 8; do
+            resp=$(dc exec -T -e K="$chave" auth sh -c 'wget -qO- -T 160 --header "apikey: $K" --header "Authorization: Bearer $K" --header "Content-Type: application/json" --post-data "{\"lotes\":2}" http://kong:8000/functions/v1/classificar-pendentes')
+            echo "rodada $i: $resp"
+            case "$resp" in *'"restantes":0'*|*'"classificadas":0'*) break ;; esac
+          done
+          REMOTO
+
       - name: Exportar respostas (so leitura)
         run: SSH_CHAVE=~/.ssh/deploy bash ml/exportar_eventos_vps.sh
 

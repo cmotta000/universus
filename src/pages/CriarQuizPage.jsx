@@ -1,5 +1,6 @@
 // src/pages/CriarQuizPage.jsx
 
+import { AVISO_APOIO, faltaApoio } from "../lib/apoioQuestao";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import UploadPdf from "../components/UploadPdf";
@@ -72,6 +73,10 @@ function perguntaEmBranco() {
     // Só para a tela: marca que estes dois campos vieram da IA e merecem
     // uma conferida. Não é enviado ao banco.
     sugeridoPelaIa: false,
+    // Conteúdo marcado pela IA para a ordem do quiz (modelo v4). Null =
+    // a classificação de pendentes preenche depois.
+    conceito: null,
+    dificuldadeIa: null,
   };
 }
 
@@ -464,6 +469,8 @@ function CriarQuizPage({ quizId = null }) {
         // fica de fora: é marca de tela, não dado da pergunta.
         subcategoria: item.subcategoria?.trim() || null,
         dificuldade: item.dificuldade?.trim() || null,
+        conceito: item.conceito || null,
+        dificuldade_ia: Number.isInteger(item.dificuldadeIa) ? item.dificuldadeIa : null,
       });
     });
 
@@ -503,6 +510,8 @@ function CriarQuizPage({ quizId = null }) {
           imagemUrl: questao.imagemUrl ?? "",
           subcategoria,
           dificuldade,
+          conceito: questao.conceito ?? null,
+          dificuldadeIa: questao.dificuldadeIa ?? null,
           // Só marca quando a IA de fato preencheu alguma coisa: no modo
           // importar sem rede os dois vêm vazios e não há o que conferir.
           // `figura` só existe quando foi a IA que escolheu a imagem; no
@@ -1063,6 +1072,23 @@ function CriarQuizPage({ quizId = null }) {
                               }}
                             >
                               ✨ sugerido pela IA — confira
+                            </span>
+                          )}
+
+                          {faltaApoio(item.pergunta, Boolean(item.imagemUrl)) && (
+                            <span
+                              className="badge"
+                              title={AVISO_APOIO[faltaApoio(item.pergunta, Boolean(item.imagemUrl))]}
+                              style={{
+                                background: "rgba(245,158,11,.2)",
+                                border: "1px solid rgba(245,158,11,.6)",
+                                color: "#FCD34D",
+                                fontWeight: 500,
+                              }}
+                            >
+                              ⚠️ {faltaApoio(item.pergunta, Boolean(item.imagemUrl)) === "imagem"
+                                ? "cita imagem que não veio"
+                                : "cita texto que não veio"}
                             </span>
                           )}
 

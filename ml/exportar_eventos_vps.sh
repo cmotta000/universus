@@ -37,7 +37,7 @@ ssh "${ssh_args[@]}" "$VPS" \
      psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -f -" \
   < "$CONSULTA" > "$tmp"
 
-cabecalho="sessao,aluno,turma,questao,topico,rotulo,acertou,pulou"
+cabecalho="sessao,aluno,turma,questao,topico,rotulo,acertou,pulou,conceito,dificuldade_ia"
 if [[ "$(head -1 "$tmp" | tr -d '\r')" != "$cabecalho" ]]; then
   echo "Saida inesperada (cabecalho diferente). Nada foi gravado em $SAIDA:" >&2
   head -5 "$tmp" >&2
