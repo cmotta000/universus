@@ -10,12 +10,16 @@ import {
   salvarConversa,
 } from "../lib/assistente";
 import { blocosMarkdown, trechosNegrito } from "../lib/markdownSimples";
+import GraficoAssistente from "../components/assistente/GraficoAssistente";
+import TabelaAssistente from "../components/assistente/TabelaAssistente";
 
 const SUGESTOES = [
   "Como foi minha última turma?",
   "Quais alunos precisam de atenção?",
-  "Em que assuntos a turma mais erra?",
-  "Quais perguntas quase ninguém acertou?",
+  "Gráfico dos assuntos que a turma mais erra",
+  "Gráfico da evolução da turma por quiz",
+  "Planilha com as respostas do último quiz",
+  "Quem não terminou ou não jogou os quizzes?",
   "O que significa a chance de acerto?",
 ];
 
@@ -25,6 +29,11 @@ const NOMES_CONSULTA = {
   desempenho_por_topico: "assuntos",
   historico_aluno: "histórico do aluno",
   perguntas_mais_erradas: "perguntas",
+  evolucao: "evolução",
+  engajamento: "engajamento",
+  comparar_turmas: "turmas",
+  distribuicao_notas: "distribuição das notas",
+  respostas_detalhadas: "respostas",
   buscar_ajuda: "base de ajuda",
 };
 
@@ -70,8 +79,8 @@ export default function AssistenteProfessorPage() {
     setErro("");
     setPensando(true);
     try {
-      const { resposta, consultas } = await perguntarAssistente(nova);
-      setMensagens([...nova, { role: "assistant", content: resposta, consultas }]);
+      const { resposta, consultas, anexos } = await perguntarAssistente(nova);
+      setMensagens([...nova, { role: "assistant", content: resposta, consultas, anexos }]);
     } catch (err) {
       setErro(err.message || "Falha ao falar com o assistente.");
     } finally {
@@ -128,11 +137,19 @@ export default function AssistenteProfessorPage() {
             <div
               className="rounded-3 px-3 py-2 text-white"
               style={{
-                maxWidth: "85%",
+                maxWidth: m.anexos?.length ? "100%" : "85%",
+                width: m.anexos?.length ? "100%" : undefined,
                 background: m.role === "user" ? "rgba(124,58,237,.35)" : "rgba(255,255,255,.07)",
               }}
             >
               {m.role === "user" ? <p className="mb-0">{m.content}</p> : <TextoMarkdown texto={m.content} />}
+              {m.anexos?.map((a, j) =>
+                a.tipo === "grafico" ? (
+                  <GraficoAssistente key={j} anexo={a} />
+                ) : a.tipo === "tabela" ? (
+                  <TabelaAssistente key={j} anexo={a} />
+                ) : null
+              )}
               {m.role === "assistant" && m.consultas?.length > 0 && (
                 <small className="d-block text-secondary mt-1">
                   Consultou: {[...new Set(m.consultas.map((c) => NOMES_CONSULTA[c] ?? c))].join(", ")}

@@ -10,6 +10,7 @@ export default defineConfig({
   // npm test (vitest): testes de componente em jsdom.
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.{js,jsx}'],
+    // + testes das edge functions que nao dependem do Deno (modulos puros).
+    include: ['src/**/*.test.{js,jsx}', 'supabase/functions/**/*.test.ts'],
   },
 })

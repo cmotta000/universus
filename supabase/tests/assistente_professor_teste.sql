@@ -74,6 +74,21 @@ begin
     raise exception 'FALHOU aluno: %', v_ret;
   end if;
 
+  v_ret := public.assistente_respostas(v_sala);
+  if jsonb_array_length(v_ret) <> 4 then
+    raise exception 'FALHOU respostas: %', v_ret;
+  end if;
+
+  v_ret := public.assistente_evolucao(v_turma, null, 'quiz');
+  if jsonb_array_length(v_ret) <> 1 or (v_ret->0->>'aproveitamento')::int <> 75 then
+    raise exception 'FALHOU evolucao: %', v_ret;
+  end if;
+
+  v_ret := public.assistente_distribuicao(v_turma, null);
+  if (v_ret->2->>'alunos')::int <> 1 or (v_ret->4->>'alunos')::int <> 1 then
+    raise exception 'FALHOU distribuicao: %', v_ret;
+  end if;
+
   v_ret := public.assistente_visao_geral();
   if jsonb_array_length(v_ret->'quizzes_aplicados') <> 1 then
     raise exception 'FALHOU visao geral: %', v_ret;
@@ -86,7 +101,12 @@ begin
      or jsonb_array_length(public.assistente_alunos(v_turma, v_sala, 10)) <> 0
      or jsonb_array_length(public.assistente_topicos(null, v_sala, null, 'subcategoria')) <> 0
      or jsonb_array_length(public.assistente_visao_geral()->'quizzes_aplicados') <> 0
-     or (public.assistente_aluno('ana')->>'encontrado')::boolean then
+     or (public.assistente_aluno('ana')->>'encontrado')::boolean
+     or jsonb_array_length(public.assistente_evolucao(null, null, 'quiz')) <> 0
+     or jsonb_array_length(public.assistente_engajamento(v_turma, v_sala)->'quizzes') <> 0
+     or jsonb_array_length(public.assistente_engajamento(v_turma, null)->'matriculados_sem_jogar') <> 0
+     or jsonb_array_length(public.assistente_comparar_turmas()) <> 0
+     or jsonb_array_length(public.assistente_respostas(v_sala)) <> 0 then
     raise exception 'FALHOU: outro professor viu dados alheios';
   end if;
   reset role;
