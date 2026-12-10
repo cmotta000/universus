@@ -7,13 +7,19 @@
 // ferramenta buscar_ajuda e o RAG da base de conhecimento (como o sistema
 // funciona e como ler os numeros).
 //
+// Graficos e planilhas: gerar_grafico/gerar_tabela apontam para o
+// resultado de uma consulta ja feita (consulta_id) e escolhem colunas. Os
+// numeros saem desse resultado guardado aqui no servidor: a IA nunca
+// digita um valor de grafico ou de planilha.
+//
 // Corpo: { mensagens: [{ role: "user" | "assistant", content: string }] }
-// Resposta: { resposta: string, consultas: string[] }
+// Resposta: { resposta, consultas: string[], anexos: Anexo[] }
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import { chaveIA } from "../_shared/ia.ts";
 import { modeloConfigurado } from "../_shared/claude.ts";
 import { buscarAjuda } from "./base_conhecimento.ts";
+import { type Anexo, montarGrafico, montarTabela, paraIA } from "./anexos.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -23,7 +29,8 @@ const CORS = {
 
 const MAX_MENSAGENS = 16;
 const MAX_CARACTERES = 2000;
-const MAX_RODADAS = 6;
+const MAX_RODADAS = 8;
+const MAX_ANEXOS = 4;
 // Abaixo do limite de 150 s da edge function e dos 120 s do cliente.
 const PRAZO_MS = 100_000;
 
@@ -83,6 +90,93 @@ const FERRAMENTAS: Anthropic.Tool[] = [
     },
   },
   {
+    name: "evolucao",
+    description:
+      "Aproveitamento ao longo do tempo, por quiz aplicado (padrão) ou por semana. Filtre por turma e/ou um aluno. " +
+      "Bom para gráfico de linha.",
+    input_schema: {
+      type: "object",
+      properties: { turma_id: UUID, aluno_id: UUID, agrupar: { type: "string", enum: ["quiz", "semana"] } },
+    },
+  },
+  {
+    name: "engajamento",
+    description:
+      "Por quiz aplicado: alunos que entraram, terminaram, refizeram, perguntas puladas, tempo médio e matriculados. " +
+      "Com turma_id, lista também os matriculados que não jogaram nenhum quiz da turma.",
+    input_schema: { type: "object", properties: { turma_id: UUID, sala_id: UUID } },
+  },
+  {
+    name: "comparar_turmas",
+    description: "Uma linha por turma do professor: quizzes, alunos, respostas, aproveitamento e tempo médio.",
+    input_schema: { type: "object", properties: {} },
+  },
+  {
+    name: "distribuicao_notas",
+    description: "Quantos alunos estão em cada faixa de aproveitamento (0-19%, 20-39%, ... 80-100%). Bom para gráfico de barras.",
+    input_schema: { type: "object", properties: { turma_id: UUID, sala_id: UUID } },
+  },
+  {
+    name: "respostas_detalhadas",
+    description:
+      "Uma linha por aluno x pergunta de UM quiz aplicado (sala_id obrigatório): o que marcou, certo/errado/pulou, tempo e pontos. " +
+      "Use para planilha completa de respostas.",
+    input_schema: { type: "object", properties: { sala_id: UUID }, required: ["sala_id"] },
+  },
+  {
+    name: "gerar_grafico",
+    description:
+      "Anexa um gráfico à resposta, montado a partir do resultado de uma consulta já feita (consulta_id). " +
+      "Você escolhe a lista, o campo dos rótulos e de 1 a 4 campos numéricos. tipo 'barras' para comparar itens " +
+      "(alunos, assuntos, faixas, turmas); 'linha' para evolução no tempo. Não invente valores: eles vêm da consulta.",
+    input_schema: {
+      type: "object",
+      properties: {
+        consulta_id: { type: "string", description: "O consulta_id devolvido pela consulta (ex.: c2)." },
+        lista: { type: "string", description: "Nome da lista dentro do resultado, se ele for um objeto (ex.: quizzes_aplicados, quizzes, topicos). Omita se o resultado já for uma lista." },
+        tipo: { type: "string", enum: ["barras", "linha"] },
+        titulo: { type: "string" },
+        rotulo: { type: "string", description: "Campo usado como rótulo de cada barra/ponto (ex.: nome, topico, periodo, faixa)." },
+        valores: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { campo: { type: "string" }, nome: { type: "string", description: "Nome legível da série." } },
+            required: ["campo"],
+          },
+          description: "1 a 4 campos numéricos (ex.: aproveitamento).",
+        },
+        unidade: { type: "string", description: "'%' para porcentagem; vazio para contagem." },
+        limite: { type: "integer", description: "Máximo de barras/pontos (padrão 20, máx. 40)." },
+      },
+      required: ["consulta_id", "tipo", "titulo", "rotulo", "valores"],
+    },
+  },
+  {
+    name: "gerar_tabela",
+    description:
+      "Anexa uma planilha (com botão para baixar CSV) montada a partir do resultado de uma consulta já feita. " +
+      "Escolha a lista e as colunas (campo + nome legível); sem colunas, usa todas as simples. Não invente valores.",
+    input_schema: {
+      type: "object",
+      properties: {
+        consulta_id: { type: "string" },
+        lista: { type: "string" },
+        titulo: { type: "string" },
+        colunas: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { campo: { type: "string" }, nome: { type: "string" } },
+            required: ["campo"],
+          },
+        },
+        arquivo: { type: "string", description: "Nome do arquivo sem extensão (ex.: respostas-quiz-redes)." },
+      },
+      required: ["consulta_id", "titulo"],
+    },
+  },
+  {
     name: "buscar_ajuda",
     description:
       "Busca na base de conhecimento do Universus: como o sistema funciona (salas, tentativas, nota, chance de acerto, " +
@@ -105,6 +199,10 @@ Regras:
 - Diga quando a amostra é pequena (menos de 5 respostas por aluno ou tópico) e trate como indício.
 - Seja respeitoso com os alunos: descreva desempenho, não rotule pessoas ("está com 40% em frações", e não "é fraco").
 - Termine, quando fizer sentido, com 1 ou 2 sugestões práticas para a aula.
+- Gráficos e planilhas: quando o professor pedir (ou quando um gráfico ajudar muito), primeiro faça a consulta,
+  depois chame gerar_grafico ou gerar_tabela com o consulta_id dela. Nunca escreva tabelas grandes no texto:
+  anexe a planilha e comente em 2 ou 3 frases o que ela mostra. Barras para comparar itens; linha para evolução.
+  Não use gráfico para um número só. "Planilha", "Excel", "CSV" e "exportar" pedem gerar_tabela.
 - Você só consulta; não altera notas, quizzes nem salas. Se pedirem isso, explique onde o professor faz na plataforma.
 - Os nomes são reais: se o professor disser que vai projetar a tela, sugira usar só iniciais.`;
 
@@ -156,6 +254,20 @@ async function executar(autorizacao: string, nome: string, e: Record<string, unk
       return rpc(autorizacao, "assistente_perguntas_dificeis", {
         p_turma_id: ehUuid(e.turma_id), p_sala_id: ehUuid(e.sala_id), p_limite: Number(e.limite) || 10,
       });
+    case "evolucao":
+      return rpc(autorizacao, "assistente_evolucao", {
+        p_turma_id: ehUuid(e.turma_id), p_aluno_id: ehUuid(e.aluno_id),
+        p_agrupar: e.agrupar === "semana" ? "semana" : "quiz",
+      });
+    case "engajamento":
+      return rpc(autorizacao, "assistente_engajamento", { p_turma_id: ehUuid(e.turma_id), p_sala_id: ehUuid(e.sala_id) });
+    case "comparar_turmas":
+      return rpc(autorizacao, "assistente_comparar_turmas", {});
+    case "distribuicao_notas":
+      return rpc(autorizacao, "assistente_distribuicao", { p_turma_id: ehUuid(e.turma_id), p_sala_id: ehUuid(e.sala_id) });
+    case "respostas_detalhadas":
+      if (!ehUuid(e.sala_id)) throw new Error("Informe o sala_id (use visao_geral para achar).");
+      return rpc(autorizacao, "assistente_respostas", { p_sala_id: ehUuid(e.sala_id) });
     case "buscar_ajuda":
       return buscarAjuda(String(e.consulta ?? "")).map((s) => ({ titulo: s.titulo, texto: s.texto }));
     default:
@@ -204,13 +316,15 @@ Deno.serve(async (req) => {
   const modelo = Deno.env.get("ASSISTENTE_MODEL")?.trim() || modeloConfigurado();
   const mensagens: Anthropic.MessageParam[] = [...historico];
   const consultas: string[] = [];
+  const guardadas = new Map<string, unknown>();
+  const anexos: Anexo[] = [];
   const inicio = Date.now();
 
   try {
     for (let rodada = 0; rodada < MAX_RODADAS; rodada++) {
       const resposta = await cliente.messages.create({
         model: modelo,
-        max_tokens: 2000,
+        max_tokens: 3000,
         system: SISTEMA,
         tools: FERRAMENTAS,
         messages: mensagens,
@@ -224,16 +338,33 @@ Deno.serve(async (req) => {
           .join("\n")
           .trim();
         console.log(JSON.stringify({ assistente: modelo, rodadas: rodada + 1, consultas, ms: Date.now() - inicio }));
-        return json({ resposta: texto || "Não consegui montar uma resposta. Tente reformular.", consultas });
+        return json({ resposta: texto || "Não consegui montar uma resposta. Tente reformular.", consultas, anexos });
       }
 
       mensagens.push({ role: "assistant", content: resposta.content });
       const resultados: Anthropic.ToolResultBlockParam[] = [];
       for (const uso of usos) {
-        consultas.push(uso.name);
+        const entrada = (uso.input ?? {}) as Record<string, unknown>;
         try {
-          const dado = await executar(autorizacao, uso.name, (uso.input ?? {}) as Record<string, unknown>);
-          resultados.push({ type: "tool_result", tool_use_id: uso.id, content: JSON.stringify(dado).slice(0, 40_000) });
+          if (uso.name === "gerar_grafico" || uso.name === "gerar_tabela") {
+            if (anexos.length >= MAX_ANEXOS) throw new Error(`No máximo ${MAX_ANEXOS} anexos por resposta.`);
+            const id = String(entrada.consulta_id ?? "");
+            if (!guardadas.has(id)) throw new Error(`consulta_id '${id}' não existe. Use o consulta_id de uma consulta feita nesta resposta.`);
+            const anexo = uso.name === "gerar_grafico"
+              ? montarGrafico(guardadas.get(id), entrada)
+              : montarTabela(guardadas.get(id), entrada);
+            anexos.push(anexo);
+            const resumo = anexo.tipo === "grafico"
+              ? `Gráfico anexado (${anexo.rotulos.length} itens).`
+              : `Planilha anexada (${anexo.total} linhas, ${anexo.colunas.length} colunas).`;
+            resultados.push({ type: "tool_result", tool_use_id: uso.id, content: resumo });
+            continue;
+          }
+          consultas.push(uso.name);
+          const dado = await executar(autorizacao, uso.name, entrada);
+          const id = `c${guardadas.size + 1}`;
+          guardadas.set(id, dado);
+          resultados.push({ type: "tool_result", tool_use_id: uso.id, content: paraIA(id, dado) });
         } catch (err) {
           resultados.push({
             type: "tool_result", tool_use_id: uso.id, is_error: true,
@@ -248,6 +379,7 @@ Deno.serve(async (req) => {
     return json({
       resposta: "A pergunta exigiu consultas demais. Tente algo mais específico (uma turma, um quiz ou um aluno).",
       consultas,
+      anexos,
     });
   } catch (err) {
     console.error("assistente-professor:", err);

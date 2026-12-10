@@ -19,7 +19,11 @@ export async function perguntarAssistente(mensagens) {
   });
   if (error) throw new Error(await descreverErro(error, "assistente-professor"));
   if (data?.erro) throw new Error(data.erro);
-  return { resposta: String(data?.resposta ?? ""), consultas: data?.consultas ?? [] };
+  return {
+    resposta: String(data?.resposta ?? ""),
+    consultas: data?.consultas ?? [],
+    anexos: Array.isArray(data?.anexos) ? data.anexos : [],
+  };
 }
 
 export function conversaSalva() {
