@@ -24,6 +24,7 @@ import DetalheSalaProfessorPage from "./pages/DetalheSalaProfessorPage";
 import TemasPage from "./pages/TemasPage";
 import RankingPage from "./pages/RankingPage";
 import SalasPage from "./pages/SalasPage";
+import AssistenteProfessorPage from "./pages/AssistenteProfessorPage";
 import TurmasPage from "./pages/TurmasPage";
 import DetalheTurmaPage from "./pages/DetalheTurmaPage";
 import PerfilPage from "./pages/PerfilPage";
@@ -122,6 +123,16 @@ export const router = createBrowserRouter([
         element: (
           <RotaProtegida papel="professor">
             <SalasPage />
+          </RotaProtegida>
+        ),
+      },
+
+      // Assistente: perguntas sobre turmas, quizzes e alunos do professor.
+      {
+        path: "assistente",
+        element: (
+          <RotaProtegida papel="professor">
+            <AssistenteProfessorPage />
           </RotaProtegida>
         ),
       },

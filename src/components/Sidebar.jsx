@@ -94,6 +94,13 @@ function Sidebar({ aberta = false, aoFechar }) {
             </NavLink>
           )}
 
+          {ehProfessor && (
+            <NavLink to="/dashboard/assistente" className="sidebar-link" onClick={handleNavegar}>
+              <i className="fas fa-robot"></i>
+              <span>Assistente</span>
+            </NavLink>
+          )}
+
           <NavLink to="/dashboard/turmas" className="sidebar-link" onClick={handleNavegar}>
             <i className="fas fa-graduation-cap"></i>
             <span>Turmas</span>

@@ -468,3 +468,7 @@ verify_jwt = true
 # So a chave de servico (retreino semanal); a funcao confere o papel.
 [functions.classificar-pendentes]
 verify_jwt = true
+
+# Assistente do professor (so professor; a funcao confere pelo banco).
+[functions.assistente-professor]
+verify_jwt = true
