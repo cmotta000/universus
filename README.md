@@ -2,6 +2,8 @@
 
 Repositório institucional de Projeto Integrador criado a partir do template do CEUB.
 
+> **Aviso:** a parte de CI/CD deste projeto está no projeto de uma organização. Caso queira mais detalhes, entre em contato.
+
 > **Professor(a):** Sérgio Cozzetti
 >
 >- Leia as AS DIRETRIZES INSTITUCIONAIS constantes no repositório [DIRETRIZES](https://github.com/CAMPUSCEUB/DIRETRIZES), em especial o [Guia dos Professores](https://github.com/CAMPUSCEUB/DIRETRIZES/guias/github-enterprise-campus-ceub.md) e o [checklist do GitHub Enterprise](https://github.com/CAMPUSCEUB/DIRETRIZES/guias/github-enterprise-campus-ceub.md).
